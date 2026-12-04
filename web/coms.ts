@@ -1,0 +1,91 @@
+/*! Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved. */
+/**
+ * The COMS rack's engine, run by the Ward-Beck Audio Tap (apps/inserts coms.rs, /api/coms): the M451's mics, the
+ * talk buses, the coms lines, the party bus, the IFBs and every crosspoint between them.
+ *
+ * Polled ten times a second while the tab shows. A change from here is shown at once and sent; the next poll has the
+ * TAP's word on it.
+ */
+
+const DAEMON = 'http://localhost:8467';
+
+export const SOURCES = ['TALK', 'PROGRAM', 'LINE1', 'LINE2', 'LINE3', 'LINE4'] as const;
+export const DESTS = ['TB1', 'TB2', 'TB3', 'TB4', 'LINE1', 'LINE2', 'LINE3', 'LINE4', 'PARTY'] as const;
+export type Src = typeof SOURCES[number];
+export type Dst = typeof DESTS[number];
+export type RxSlot = 'op' | 'prod' | 'program' | 'line1' | 'line2' | 'line3' | 'line4' | 'ifb1' | 'ifb2';
+
+export interface Xp { on: boolean; db: number }
+export interface Ifb { n: number; bus: string; depth_db: number; keyed: boolean; flow: string; dbfs: number }
+export interface Coms {
+  rx: Record<RxSlot, { flow: string; label: string }>;
+  op_talk: boolean; prod_talk: boolean; slate: boolean;
+  threshold_db: number; level_db: number; gr_db: number;
+  xp: Record<string, Xp>;
+  ifb: Ifb[];
+  src_dbfs: Record<string, number>; dst_dbfs: Record<string, number>;
+  flows: Record<string, string>;
+  error: string;
+}
+
+const blank = (): Coms => ({
+  rx: Object.fromEntries((['op', 'prod', 'program', 'line1', 'line2', 'line3', 'line4', 'ifb1', 'ifb2'] as RxSlot[]).map((k) => [k, { flow: '', label: '' }])) as Coms['rx'],
+  op_talk: false, prod_talk: false, slate: false, threshold_db: -20, level_db: 0, gr_db: 0,
+  xp: {}, ifb: [1, 2].map((n) => ({ n, bus: n === 1 ? 'TB1' : 'TB2', depth_db: -24, keyed: false, flow: `wbs-coms-ifb${n}`, dbfs: -120 })),
+  src_dbfs: {}, dst_dbfs: {}, flows: {}, error: '',
+});
+
+class ComsClient {
+  s: Coms = blank();
+  online = false;
+  private listeners = new Set<() => void>();
+  private shape = '';
+  private timer = 0;
+  private busy = false;
+
+  onChange(cb: () => void): void { this.listeners.add(cb); }
+  private emit(): void { this.listeners.forEach((cb) => cb()); }
+
+  watch(visible: () => boolean): void {
+    if (this.timer) return;
+    this.timer = window.setInterval(() => { if (visible()) void this.poll(); }, 100);
+  }
+
+  xp(src: string, dst: string): Xp { return this.s.xp[`${src}>${dst}`] ?? { on: false, db: 0 }; }
+
+  private async poll(): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      this.s = { ...blank(), ...(await (await fetch(`${DAEMON}/api/coms`, { cache: 'no-store' })).json()) };
+      this.online = true;
+    } catch {
+      if (this.online) { this.online = false; this.shape = ''; this.emit(); }
+      return;
+    } finally {
+      this.busy = false;
+    }
+    // redraw when anything but the meters changed
+    const { src_dbfs: _a, dst_dbfs: _b, gr_db: _c, ...rest } = this.s;
+    const shape = JSON.stringify({ ...rest, ifb: rest.ifb.map((f) => [f.bus, f.depth_db]) });
+    if (shape !== this.shape) { this.shape = shape; this.emit(); }
+  }
+
+  /** Send a change (the body of POST /api/coms); shown at once. Null, or why not. */
+  set(body: Record<string, unknown>): string | null {
+    if (!this.online) return 'no TAP';
+    if (body.xp) {
+      const x = body.xp as { src: string; dst: string; on?: boolean; db?: number };
+      const k = `${x.src}>${x.dst}`;
+      this.s.xp[k] = { ...this.xp(x.src, x.dst), ...(x.on !== undefined ? { on: x.on } : {}), ...(x.db !== undefined ? { db: x.db } : {}) };
+    }
+    for (const k of ['op_talk', 'prod_talk', 'slate', 'threshold_db', 'level_db'] as const) if (k in body) (this.s as any)[k] = body[k];
+    void fetch(`${DAEMON}/api/coms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(async (r) => { if (r.ok) this.s = { ...blank(), ...(await r.json()) }; })
+      .catch(() => {})
+      .finally(() => { this.shape = ''; void this.poll(); });
+    return null;
+  }
+}
+
+export const coms = new ComsClient();
