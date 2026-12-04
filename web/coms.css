@@ -15,11 +15,13 @@
 .coms-matrix th { font-weight: 800; letter-spacing: 0.03em; padding: 0; position: relative; }
 .coms-matrix thead th { height: 40px; vertical-align: bottom; }
 .coms-matrix thead th span { display: block; writing-mode: vertical-rl; transform: rotate(180deg); margin: 0 auto 4px; white-space: nowrap; }
-.coms-matrix tbody th { text-align: left; width: 84px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 5px; }
+.coms-matrix thead th:first-child { width: 104px; }
+.coms-matrix tbody th { text-align: left; width: 104px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 5px; }
 .coms-matrix tbody th b { opacity: 0.6; font-weight: 800; }
 .coms-matrix .coms-sect th { padding: 5px 0 1px; text-align: left; font-size: 0.46rem; letter-spacing: 0.12em; opacity: 0.7; border-top: 1px solid currentColor; }
 .coms-matrix .wr-td-crosspoint { padding: 1px; border-bottom: 0; text-align: center; }
-.coms-matrix .wr-matrix-btn.coms-xp { width: 30px; height: 30px; flex-direction: column; gap: 1px; position: relative; }
+/* eight coms lines: 13 destinations by 16 sources, still inside one 3U module */
+.coms-matrix .wr-matrix-btn.coms-xp { width: 24px; height: 24px; min-width: 0; min-height: 0; flex-direction: column; gap: 1px; position: relative; }
 .coms-matrix .coms-db { position: absolute; bottom: 1px; left: 0; right: 0; font: 800 0.42rem ui-monospace, monospace; line-height: 1; color: currentColor; }
 .coms-matrix .coms-xp-none { background: repeating-linear-gradient(45deg, transparent 0 3px, rgba(0, 0, 0, 0.35) 3px 6px); }
 /* each row's and column's level: a thin bar */

@@ -9,11 +9,13 @@
 
 const DAEMON = 'http://localhost:8467';
 
-export const SOURCES = ['TALK', 'PROGRAM', 'LINE1', 'LINE2', 'LINE3', 'LINE4', 'MXL67-1', 'MXL67-2', 'MXL67-3', 'MXL67-4', 'MXL67-5', 'MXL67-6'] as const;
-export const DESTS = ['TB1', 'TB2', 'TB3', 'TB4', 'LINE1', 'LINE2', 'LINE3', 'LINE4', 'PARTY'] as const;
+/** the coms lines, M494s (user, 2026-12-04: "make it 8 coms lines") */
+export const LINES = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+export const SOURCES = ['TALK', 'PROGRAM', 'LINE1', 'LINE2', 'LINE3', 'LINE4', 'LINE5', 'LINE6', 'LINE7', 'LINE8', 'MXL67-1', 'MXL67-2', 'MXL67-3', 'MXL67-4', 'MXL67-5', 'MXL67-6'] as const;
+export const DESTS = ['TB1', 'TB2', 'TB3', 'TB4', 'LINE1', 'LINE2', 'LINE3', 'LINE4', 'LINE5', 'LINE6', 'LINE7', 'LINE8', 'PARTY'] as const;
 export type Src = typeof SOURCES[number];
 export type Dst = typeof DESTS[number];
-export type RxSlot = 'op' | 'prod' | 'program' | 'line1' | 'line2' | 'line3' | 'line4' | 'ifb1' | 'ifb2';
+export type RxSlot = 'op' | 'prod' | 'program' | `line${typeof LINES[number]}` | 'ifb1' | 'ifb2';
 
 export interface Xp { on: boolean; db: number }
 export interface Ifb { n: number; bus: string; depth_db: number; keyed: boolean; flow: string; dbfs: number }
@@ -31,7 +33,7 @@ export interface Coms {
 }
 
 const blank = (): Coms => ({
-  rx: Object.fromEntries((['op', 'prod', 'program', 'line1', 'line2', 'line3', 'line4', 'ifb1', 'ifb2'] as RxSlot[]).map((k) => [k, { flow: '', label: '' }])) as Coms['rx'],
+  rx: Object.fromEntries((['op', 'prod', 'program', ...LINES.map((n) => `line${n}`), 'ifb1', 'ifb2'] as RxSlot[]).map((k) => [k, { flow: '', label: '' }])) as Coms['rx'],
   op_talk: false, prod_talk: false, slate: false, threshold_db: -20, level_db: 0, gr_db: 0,
   xp: {}, ifb: [1, 2].map((n) => ({ n, bus: n === 1 ? 'TB1' : 'TB2', depth_db: -24, keyed: false, flow: `wbs-coms-ifb${n}`, dbfs: -120 })),
   src_dbfs: {}, dst_dbfs: {}, flows: {}, error: '',
@@ -48,9 +50,12 @@ class ComsClient {
   onChange(cb: () => void): void { this.listeners.add(cb); }
   private emit(): void { this.listeners.forEach((cb) => cb()); }
 
+  private seen: Array<() => boolean> = [];
+  /** Poll while any of the views watching shows (the COMS rack; the IFBs in the Monitoring rack). */
   watch(visible: () => boolean): void {
+    this.seen.push(visible);
     if (this.timer) return;
-    this.timer = window.setInterval(() => { if (visible()) void this.poll(); }, 100);
+    this.timer = window.setInterval(() => { if (this.seen.some((v) => v())) void this.poll(); }, 100);
   }
 
   xp(src: string, dst: string): Xp { return this.s.xp[`${src}>${dst}`] ?? { on: false, db: 0 }; }

@@ -3,24 +3,27 @@
  * The COMS rack (user, 2026-12-04: "a whole rack called COMS … the M451, the talkback, the headphone interrupt, the bus
  * slating, the coms line, the transmit, the receiver, the party bus … like talk busses … an operator mic … a push
  * button that routes to all of them … these crosspoints and send levels should be adjustable … 32ME, that ilk screen";
- * four talk buses and four coms lines). One rack, nine modules:
+ * four talk buses and four coms lines; 2026-12-04: "make it 8 coms lines"). The COMS rack: the M451, eight M494s, the
+ * MATRIX. The two IFBs are drawn in the Monitoring rack (user, 2026-12-04: "these belong in the monitoring section"):
+ * the same view, `part: 'ifb'`, mounted there by the host.
  *
  *   M451 TALKBACK  (1977) OPERATOR and PRODUCER mics, each heard while its TALK key is in; THRESHOLD (the 5:1
  *                  compressor), LEVEL; SLATE (the 25 Hz slating oscillator); the routing keys TB 1 … 4, PARTY, ALL.
- *   M494 LINE ×4   a coms line: what comes back (its receiver), TALK (the M451 down the line), CUE (PROGRAM down the
+ *   M494 LINE ×8   a coms line: what comes back (its receiver), TALK (the M451 down the line), CUE (PROGRAM down the
  *                  line), PARTY (on the party bus, hearing it less its own voice), the TALK and CUE send levels.
- *   IFB ×2         the headphone interrupt: a program receiver, the bus that interrupts it, how far it goes DOWN.
+ *   IFB ×2         (in the Monitoring rack) the headphone interrupt: a program receiver, the bus that interrupts it, how far it goes DOWN.
  *   MATRIX         two modules wide, the 32ME's kind of screen: every source × destination, lit when on, its send
  *                  level in it (click: on / off; wheel or drag: level; double-click: 0 dB). PROGRAM's receiver under it.
  *
  * The TAP does the audio (apps/inserts coms.rs → /api/coms); the talk buses, line transmits, the party bus and the
- * IFBs are MXL flows (wbs-coms-tb1 …), there for the router and every receiver. Without the TAP the modules are dim.
+ * IFBs are MXL flows (wbs-coms-tb1 …), there for the router and every receiver. Without the TAP the modules are
+ * drawn in colour, nothing lit, and the receivers say 'no TAP'.
  */
 
 import { installKnobDefs, panelHtml, toT, fromT, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
 import { racks } from '../../src/audio/engine/racks';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
-import { coms, SOURCES, DESTS, type RxSlot } from './coms';
+import { coms, SOURCES, DESTS, LINES, type RxSlot } from './coms';
 
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -87,7 +90,6 @@ const IFB_PANEL: Panel = {
   ],
 };
 
-const LINES = [1, 2, 3, 4];
 const IFBS = [1, 2];
 
 /** A knob's value and what turning it sends, by module and key. */
@@ -105,13 +107,17 @@ function knobOf(mod: string, key: string): { k: PanelKnob; get: () => number; se
   return null;
 }
 
+/** Which modules a view draws: the COMS rack (M451, lines, MATRIX), or the two IFBs (the Monitoring rack's). */
+export interface ComsViewOptions { part?: 'coms' | 'ifb' }
+
 export class ComsView {
   private dragging = false;
-  constructor(private el: HTMLElement) {}
+  constructor(private el: HTMLElement, private opts: ComsViewOptions = {}) {}
 
   build(): this {
     installKnobDefs();
-    const shown = () => this.el.offsetParent !== null;
+    // (the IFBs' element is display: contents, never an offsetParent: its rack's bay is asked)
+    const shown = () => (this.opts.part === 'ifb' ? this.el.parentElement : this.el)?.offsetParent != null;
     coms.onChange(() => this.render());
     coms.watch(shown);
     racks.onChange(() => this.render()); // the flows the receivers offer
@@ -143,7 +149,17 @@ export class ComsView {
   }
 
   private slot(hat: string, mod: string, model: string, does: string, face: string, units = 1): string {
-    const dim = coms.online ? '' : ' wbs-dim';
+    // without the TAP: drawn in colour all the same, nothing lit (user, 2026-12-04); the receivers say 'no TAP'
+    const dim = coms.online ? '' : ' ir-idle';
+    // in the Monitoring rack an IFB is a module like the M475As beside it: its program receiver on its face, at the top
+    if (this.opts.part === 'ifb') {
+      return `<section class="wbs-mod ir-mod coms-mod coms-ifb" data-coms="${mod}" aria-label="${esc(`${model} ${does}`)}" title="${esc(does)}">
+        <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${esc(model)}</span></div>
+        <div class="wbs-mod-does">${esc(does)}</div>
+        <div class="wbs-mod-grp ir-rx coms-rx" data-title="PROGRAM">${hat}</div>
+        <div class="wbs-mod-grp ir-panel-grp${dim}">${face}</div>
+      </section>`;
+    }
     return `<div class="ir-slot coms-slot" data-rack-units="${units}">
       <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}</div>
       <section class="wbs-mod ir-mod coms-mod" data-coms="${mod}" aria-label="${esc(`${model} ${does}`)}" title="${esc(does)}">
@@ -191,7 +207,9 @@ export class ComsView {
     const matrix = this.slot(this.pick('program', 'PROGRAM (CUE)') + `<div class="ir-tx${s.error ? ' ir-tx-err' : ''}" title="${esc(s.error)}">${esc(s.error)}</div>`,
       'MATRIX', 'MATRIX', 'Talk Crosspoints',
       `<table class="coms-matrix" aria-label="COMS crosspoints: sources down, destinations across"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`, 3);
-    this.el.innerHTML = `<div class="wbs-bay ir-bay coms-bay">${m451}${lines}${ifbs}${matrix}</div>`;
+    // the IFBs: into the Monitoring rack's bay as they are (their element is display: contents)
+    if (this.opts.part === 'ifb') this.el.innerHTML = ifbs;
+    else this.el.innerHTML = `<div class="wbs-bay ir-bay coms-bay">${m451}${lines}${matrix}</div>`;
   }
 
   private click(e: Event): void {
@@ -305,7 +323,7 @@ export class ComsView {
     const h = el as HTMLElement;
     const mod = h.closest<HTMLElement>('[data-coms]') ?? h.closest('.ir-slot')?.querySelector<HTMLElement>('[data-coms]');
     const module = mod?.getAttribute('aria-label') ?? 'COMS';
-    const does = 'Ward-Beck COMS: talk buses TB 1–4, coms lines 1–4, the party bus and two IFBs, every one an MXL flow (wbs-coms-…)';
+    const does = 'Ward-Beck COMS: talk buses TB 1–4, coms lines 1–8, the party bus and two IFBs, every one an MXL flow (wbs-coms-…)';
     const read = (f: string) => `/api/coms → ${f}`;
     const post = (control: string, value: string, range: string, body: Record<string, unknown>, r: string): ApiTarget =>
       ({ module, does, control, value, range, method: 'POST', path: '/api/coms', body, read: read(r) });
