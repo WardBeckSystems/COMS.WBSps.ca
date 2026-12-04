@@ -26,6 +26,8 @@ const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const BUSES = ['TB1', 'TB2', 'TB3', 'TB4', 'PARTY'];
 const nice = (d: string) => d.replace(/^TB(\d)$/, 'TB $1').replace(/^LINE(\d)$/, 'LINE $1');
+/** the router's transmitters on the matrix, by the names the router gives them (WebRouter SHORT_OUT) */
+const ROUTER_NAME: Record<string, string> = { 'MXL67-1': 'Repeater', 'MXL67-2': '1 kHz', 'MXL67-3': '400 Hz', 'MXL67-4': 'Bit Spitter', 'MXL67-5': 'Network', 'MXL67-6': 'MoIP' };
 const dB = (v: number) => (v <= -59.9 ? '−∞' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(Math.abs(v) < 10 && v % 1 ? 1 : 0)}`);
 
 /** A key, its legend and its lamp, across the panel (the POD16's rows). */
@@ -175,15 +177,20 @@ export class ComsView {
         `IFB${n}`, `IFB ${n}`, 'Headphone Interrupt',
         panelHtml({ id: `IFB${n}` }, IFB_PANEL, { bus: Math.max(0, BUSES.indexOf(f?.bus ?? 'TB1')), depth_db: f?.depth_db ?? -24 }));
     }).join('');
+    // the router's own crosspoints (WebRouter .wr-matrix-btn: the same button, lamp and colours in every theme;
+    // user, 2026-12-04: "a matrix that matches and includes the router"), the send level under a made one
     const head = DESTS.map((d) => `<th scope="col" data-dst-head="${d}"><span>${nice(d)}</span><i class="coms-bar" data-dst-bar="${d}"></i></th>`).join('');
-    const rows = SOURCES.map((src) => `<tr><th scope="row" data-src-head="${src}"><span>${nice(src)}</span><i class="coms-bar" data-src-bar="${src}"></i></th>${DESTS.map((dst) => {
-      if (src === dst) return '<td class="coms-xp-none"></td>';
+    const row = (src: string) => `<tr class="${src in ROUTER_NAME ? 'coms-router' : ''}"><th scope="row" data-src-head="${src}" title="${esc(src in ROUTER_NAME ? `the router's ${src} (${s.router?.[src] ?? ''})` : nice(src))}"><span>${src in ROUTER_NAME ? `<b>${src}</b> ${ROUTER_NAME[src]}` : nice(src)}</span><i class="coms-bar" data-src-bar="${src}"></i></th>${DESTS.map((dst) => {
+      if (src === dst) return '<td class="wr-td-crosspoint coms-xp-none"></td>';
       const x = coms.xp(src, dst);
-      return `<td><button type="button" class="coms-xp${x.on ? ' on' : ''}" data-xp data-src="${src}" data-dst="${dst}" aria-pressed="${x.on}" aria-label="${esc(`${nice(src)} to ${nice(dst)}`)}" title="${esc(`${nice(src)} → ${nice(dst)} · ${dB(x.db)} dB`)}">${x.on ? dB(x.db) : ''}</button></td>`;
-    }).join('')}</tr>`).join('');
+      const name = (v: string) => ROUTER_NAME[v] ?? nice(v);
+      return `<td class="wr-td-crosspoint"><button type="button" class="wr-matrix-btn coms-xp${x.on ? ' connected' : ''}" data-xp data-src="${src}" data-dst="${dst}" aria-pressed="${x.on}" aria-label="${esc(`${name(src)} to ${nice(dst)}`)}" title="${esc(`${name(src)} → ${nice(dst)} · ${dB(x.db)} dB`)}"><span class="wr-matrix-led"></span><span class="coms-db">${x.on && x.db ? dB(x.db) : ''}</span></button></td>`;
+    }).join('')}</tr>`;
+    const rows = SOURCES.filter((x) => !(x in ROUTER_NAME)).map(row).join('')
+      + `<tr class="coms-sect"><th colspan="${DESTS.length + 1}">ROUTER</th></tr>` + SOURCES.filter((x) => x in ROUTER_NAME).map(row).join('');
     const matrix = this.slot(this.pick('program', 'PROGRAM (CUE)') + `<div class="ir-tx${s.error ? ' ir-tx-err' : ''}" title="${esc(s.error)}">${esc(s.error)}</div>`,
       'MATRIX', 'MATRIX', 'Talk Crosspoints',
-      `<table class="coms-matrix" aria-label="COMS crosspoints: sources down, destinations across"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`, 2);
+      `<table class="coms-matrix" aria-label="COMS crosspoints: sources down, destinations across"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`, 3);
     this.el.innerHTML = `<div class="wbs-bay ir-bay coms-bay">${m451}${lines}${ifbs}${matrix}</div>`;
   }
 
@@ -213,8 +220,9 @@ export class ComsView {
     const cur = coms.xp(x.dataset.src!, x.dataset.dst!);
     const db = Math.max(-60, Math.min(10, Math.round((cur.db + d) * 2) / 2));
     coms.set({ xp: { src: x.dataset.src, dst: x.dataset.dst, db, on: true } });
-    x.textContent = dB(db);
-    x.classList.add('on');
+    const t = x.querySelector('.coms-db');
+    if (t) t.textContent = db ? dB(db) : '';
+    x.classList.add('connected');
   }
 
   private turn(knob: HTMLElement, t: number): void {

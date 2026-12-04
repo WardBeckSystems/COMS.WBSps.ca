@@ -3,32 +3,29 @@
    (css/components/insert-rack.css); the MATRIX the 32ME's kind of screen. Materials and ink from the theme tokens. */
 .coms-rx { gap: 2px; }
 .coms-rx .ir-rx-pick { height: 20px; }
-/* MATRIX: two modules wide, sources down, destinations across; a lit cell is on, its send level in it */
+/* MATRIX: three modules wide, sources down (the COMS's, then the ROUTER's transmitters), destinations across; each
+   crosspoint the router's own button and lamp (WebRouter .wr-matrix-btn), its send level under it when not 0 dB */
+.routing-unit .wbs-bay > .ir-slot.coms-slot[data-rack-units="3"] { width: 525px; min-width: 525px; }
+.routing-unit .ir-slot.coms-slot[data-rack-units="3"] > .wbs-mod.wbs-mod { width: 100% !important; max-width: none !important; }
+.coms-mod .ir-panel-grp:has(> .coms-matrix) { display: flex; padding: 0 8px; }
 .coms-mod .coms-matrix {
-  flex: 1 1 auto; align-self: stretch; margin: 4px 0; border-collapse: separate; border-spacing: 2px; table-layout: fixed;
-  background: #08090b; border: 1px solid #000; border-radius: 2px; font: 700 0.5rem 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  flex: 1 1 auto; align-self: flex-start; margin: 2px 0 0; border-collapse: collapse; table-layout: fixed; width: 100%;
+  font: 800 0.5rem 'Helvetica Neue', Helvetica, Arial, sans-serif; color: var(--wbs-ink, #e6eaee);
 }
-.coms-matrix th { color: #cfd5db; font-weight: 800; letter-spacing: 0.03em; padding: 0; position: relative; }
-.coms-matrix thead th { height: 34px; vertical-align: bottom; }
-.coms-matrix thead th span { display: block; writing-mode: vertical-rl; transform: rotate(180deg); margin: 0 auto 2px; white-space: nowrap; }
-.coms-matrix tbody th { text-align: left; padding-left: 3px; width: 46px; white-space: nowrap; }
+.coms-matrix th { font-weight: 800; letter-spacing: 0.03em; padding: 0; position: relative; }
+.coms-matrix thead th { height: 40px; vertical-align: bottom; }
+.coms-matrix thead th span { display: block; writing-mode: vertical-rl; transform: rotate(180deg); margin: 0 auto 4px; white-space: nowrap; }
+.coms-matrix tbody th { text-align: left; width: 84px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 5px; }
+.coms-matrix tbody th b { opacity: 0.6; font-weight: 800; }
+.coms-matrix .coms-sect th { padding: 5px 0 1px; text-align: left; font-size: 0.46rem; letter-spacing: 0.12em; opacity: 0.7; border-top: 1px solid currentColor; }
+.coms-matrix .wr-td-crosspoint { padding: 1px; border-bottom: 0; text-align: center; }
+.coms-matrix .wr-matrix-btn.coms-xp { width: 30px; height: 30px; flex-direction: column; gap: 1px; position: relative; }
+.coms-matrix .coms-db { position: absolute; bottom: 1px; left: 0; right: 0; font: 800 0.42rem ui-monospace, monospace; line-height: 1; color: currentColor; }
+.coms-matrix .coms-xp-none { background: repeating-linear-gradient(45deg, transparent 0 3px, rgba(0, 0, 0, 0.35) 3px 6px); }
 /* each row's and column's level: a thin bar */
-.coms-bar { position: absolute; background: #17191c; --h: 0%; }
+.coms-bar { position: absolute; background: rgba(0, 0, 0, 0.45); --h: 0%; }
 .coms-bar::after { content: ''; position: absolute; background: #22c55e; }
-thead .coms-bar { left: 1px; right: 1px; top: 0; height: 3px; }
+thead .coms-bar { left: 4px; right: 4px; top: 0; height: 3px; }
 thead .coms-bar::after { left: 0; top: 0; bottom: 0; width: var(--h); }
-tbody .coms-bar { right: 1px; top: 2px; bottom: 2px; width: 3px; }
+tbody .coms-bar { right: 1px; top: 4px; bottom: 4px; width: 3px; }
 tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
-.coms-matrix td { padding: 0; }
-.coms-xp {
-  display: block; width: 100%; aspect-ratio: 1; min-height: 14px; padding: 0; cursor: pointer;
-  background: #17191c; border: 1px solid #000; border-radius: 1px; color: #0b0c0e;
-  font: 800 0.46rem ui-monospace, monospace; letter-spacing: -0.02em; line-height: 1;
-}
-.coms-xp:hover { background: #24282d; }
-/* lit = on (if it glows it goes) */
-.coms-xp.on { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.55); color: #111; }
-.coms-xp-none { background: repeating-linear-gradient(45deg, #0b0c0e 0 3px, #111317 3px 6px); }
-/* the MATRIX's slot: two modules wide (data-rack-units="2", src/app/rack-ratio.ts) */
-.routing-unit .wbs-bay > .ir-slot.coms-slot[data-rack-units="2"] { width: 350px; min-width: 350px; }
-.coms-mod .ir-panel-grp:has(> .coms-matrix) { display: flex; padding: 0 6px; }

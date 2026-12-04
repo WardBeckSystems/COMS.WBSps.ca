@@ -9,7 +9,7 @@
 
 const DAEMON = 'http://localhost:8467';
 
-export const SOURCES = ['TALK', 'PROGRAM', 'LINE1', 'LINE2', 'LINE3', 'LINE4'] as const;
+export const SOURCES = ['TALK', 'PROGRAM', 'LINE1', 'LINE2', 'LINE3', 'LINE4', 'MXL67-1', 'MXL67-2', 'MXL67-3', 'MXL67-4', 'MXL67-5', 'MXL67-6'] as const;
 export const DESTS = ['TB1', 'TB2', 'TB3', 'TB4', 'LINE1', 'LINE2', 'LINE3', 'LINE4', 'PARTY'] as const;
 export type Src = typeof SOURCES[number];
 export type Dst = typeof DESTS[number];
@@ -25,6 +25,8 @@ export interface Coms {
   ifb: Ifb[];
   src_dbfs: Record<string, number>; dst_dbfs: Record<string, number>;
   flows: Record<string, string>;
+  /** the router's transmitters on the matrix: MXL67-n → its flow */
+  router?: Record<string, string>;
   error: string;
 }
 

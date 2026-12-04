@@ -8,7 +8,7 @@ headphone interrupts and the party bus, every crosspoint and send level adjustab
 | **M451 Talkback** (1977) | OPERATOR and PRODUCER mics (MXL receivers), each heard only while its key is in (the M451's muting switches); THRESHOLD of its 5:1 compressor (1 ms attack, 1 s release), LEVEL; SLATE, the 25 Hz slating oscillator 20 dB under nominal; the routing keys TB 1 … 4, PARTY, and ALL (every bus at once) |
 | **M494 Coms Line** ×4 | a coms line's receiver (what comes back) and transmitter (`wbs-coms-line1` …): TALK (the M451 down the line), CUE (PROGRAM down the line), PARTY (the line on the party bus, hearing it less its own voice), TALK and CUE LEVEL; RX and TX lamps |
 | **IFB** ×2 | the headphone interrupt: a program receiver, the bus that interrupts it (TB 1 … 4, PARTY), how far the program goes DOWN while it talks (down in 10 ms, back in 0.5 s); out as `wbs-coms-ifb1` / `2`, two channels |
-| **MATRIX** (two wide) | the 32ME's kind of screen: sources TALK, PROGRAM, LINE 1 … 4 down, destinations TB 1 … 4, LINE 1 … 4, PARTY across; a lit cell is on, its send level in it. Click: on / off; wheel or drag: the level; double-click: 0 dB. PROGRAM's (cue) receiver under it |
+| **MATRIX** (three wide) | the router's own crosspoint buttons: sources TALK, PROGRAM, LINE 1 … 4 and the router's transmitters MXL67-1 … 6 down, destinations TB 1 … 4, LINE 1 … 4, PARTY across; a lit cell is on, its send level in it. Click: on / off; wheel or drag: the level; double-click: 0 dB. PROGRAM's (cue) receiver under it |
 
 Every bus is an MXL flow (`wbs-coms-tb1` … `tb4`, `wbs-coms-party`), there for the router and every receiver. The
 [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) does the audio
