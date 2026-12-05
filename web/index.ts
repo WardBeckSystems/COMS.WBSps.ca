@@ -391,13 +391,13 @@ export class ComsView {
           ...Object.fromEntries(LINES.filter((m) => m !== n).flatMap((m) => [[`to_LINE${m}`, coms.xp(d, `LINE${m}`).on], [`from_LINE${m}`, coms.xp(`LINE${m}`, d).on]])),
           talk_all: others(n).every((m) => coms.xp(d, m).on), listen_all: others(n).every((m) => coms.xp(m, d).on),
         }), (k) => k.startsWith('from_') || k === 'talk' || k === 'listen_all'), m494Extra(n)));
-    }).join('');
+    });
     const ifbs = IFBS.map((n) => {
       const f = s.ifb[n - 1];
       return this.slot(this.pick(`ifb${n}` as RxSlot, `IFB ${n} PROGRAM`) + `<div class="ir-tx" title="transmits ${esc(f?.flow ?? '')}">${esc(f?.flow ?? '')}</div>`,
         `IFB${n}`, `IFB ${n}`, 'Headphone Interrupt',
         onPanel(panelHtml({ id: `IFB${n}` }, IFB_PANEL, { depth_db: f?.depth_db ?? -24 }), ifbOrder(n)));
-    }).join('');
+    });
     // the router's own crosspoints (WebRouter .wr-matrix-btn: the same button, lamp and colours in every theme;
     // user, 2026-12-04: "a matrix that matches and includes the router"), the send level under a made one
     const head = DESTS.map((d) => `<th scope="col" data-dst-head="${d}"><span>${nice(d)}</span><i class="coms-bar" data-dst-bar="${d}"></i></th>`).join('');
@@ -413,8 +413,36 @@ export class ComsView {
       'MATRIX', 'MATRIX', 'Talk Crosspoints',
       `<table class="coms-matrix" aria-label="INTERCOM crosspoints: sources down, destinations across"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`, 3);
     // the IFBs: into the Monitoring rack's bay as they are (their element is display: contents)
-    if (this.opts.part === 'ifb') this.el.innerHTML = ifbs;
-    else this.el.innerHTML = `<div class="wbs-bay ir-bay coms-bay">${m451}${lines}${matrix}</div>`;
+    this.mount(this.opts.part === 'ifb' ? ifbs : [m451, ...lines, matrix]);
+  }
+
+  /** What each module last drew, in order. */
+  private parts: string[] = [];
+  /**
+   * Put the modules up, swapping only the ones that changed (user, 2026-12-05: "every time I click a button on the
+   * intercom the intercom matrix pops in and redraws itself"): a whole new bay came in without the rack's
+   * .rack-spill (the MATRIX on the next tab) and showed until the rack fitted again. A swapped module keeps its
+   * place on its tab; the rack's blank panels stay.
+   */
+  private mount(parts: string[]): void {
+    const ifb = this.opts.part === 'ifb';
+    const host = ifb ? this.el : this.el.firstElementChild;
+    const kids = host ? Array.from(host.children).filter((c) => !c.classList.contains('rack-blank')) : [];
+    if (!host || (!ifb && !host.classList.contains('coms-bay')) || kids.length !== parts.length || this.parts.length !== parts.length) {
+      this.el.innerHTML = ifb ? parts.join('') : `<div class="wbs-bay ir-bay coms-bay">${parts.join('')}</div>`;
+      this.parts = parts;
+      return;
+    }
+    parts.forEach((h, i) => {
+      if (h === this.parts[i]) return;
+      const t = document.createElement('template');
+      t.innerHTML = h;
+      const n = t.content.firstElementChild!;
+      if (kids[i].classList.contains('rack-spill')) n.classList.add('rack-spill');
+      kids[i].replaceWith(n);
+      this.drawn = null; // its lamps painted again
+    });
+    this.parts = parts;
   }
 
   private click(e: Event): void {
