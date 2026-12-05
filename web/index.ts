@@ -185,7 +185,8 @@ const IFB_PANEL: Panel = {
       { kind: 'led', label: `gate ${j + 1} open`, at: [9.2, orderY(j)], colour: 'green', meter: `open${j}` },
     ]).flat(),
     DEPTH, { kind: 'text', at: [20.3, 38.5], s: 'PROGRAM DOWN', size: 2.1 },
-    { kind: 'led', label: 'interrupting', at: [20.3, 22], colour: 'amber', meter: 'keyed' }, { kind: 'text', at: [20.3, 16], s: 'INTERRUPT', size: 2.1 },
+    // INTERRUPT a big square lamp, like the M490's CH ON (user, 2026-12-04: "interrupt larger square with radius button")
+    { kind: 'led', label: 'interrupting', at: [20.3, 22], colour: 'amber', meter: 'keyed', size: 11, square: true }, { kind: 'text', at: [20.3, 13.5], s: 'INTERRUPT', size: 2.1 },
   ],
 };
 /** An interrupt input's name for its screen: TB 1, PARTY, LINE 3, the router's names. */
