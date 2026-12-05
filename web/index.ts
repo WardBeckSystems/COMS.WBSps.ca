@@ -302,7 +302,9 @@ export class ComsView {
     e.preventDefault();
     e.stopPropagation();
     const d = sc.dataset.comsName!;
-    openDotKeyboard({ title: d.replace(/^LINE(\d)$/, 'LINE $1'), value: names[d] ?? '', max: 10, done: (v) => { setName(d, v); this.render(); } });
+    openDotKeyboard({ title: d.replace(/^LINE(\d)$/, 'LINE $1'), value: names[d] ?? '', max: 10,
+      // T9 offers the names on the panels first: the lines' names and what they receive
+      words: [...Object.values(names), ...Object.values(coms.s.rx).map((r) => r?.label ?? '')].filter(Boolean) as string[], done: (v) => { setName(d, v); this.render(); } });
     return true;
   }
 
