@@ -20,7 +20,7 @@
  * drawn in colour, nothing lit, and the receivers say 'no TAP'.
  */
 
-import { installKnobDefs, panelHtml, toT, fromT, rxScrew, rxSlotOpen, rxScrewClick, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
+import { installKnobDefs, panelHtml, toT, fromT, rxScrew, rxSlotOpen, rxScrewClick, moveVane, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
 import { racks } from '../../src/audio/engine/racks';
 import { shownFrames, putVar } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
@@ -30,6 +30,7 @@ import { FONT_5X7 } from '../../src/views/xtm/lib/font-5x7';
 import { coms, SOURCES, DESTS, LINES, type RxSlot } from './coms';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
 import { openDotKeyboard } from '../../src/views/xtm/lib/dot-keyboard';
+import { mountMc3 } from './mc3';
 
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -231,6 +232,51 @@ const orderChoices = (): DotChoice[] => {
 };
 const IFBS = [1, 2];
 
+/** TEST VU (user, 2026-12-05: "a test vu meters"): two modules of two edgewise VUs (the M466M / M467 movement), each
+ *  on any point of the intercom: a bus, a line's RX (what comes back) or TX (what goes down it), the M451's talk, the
+ *  program, the router's transmitters, the IFBs. The red screen over each says what it reads; a click picks
+ *  (kept in this browser). 0 VU = −18 dBFS (docs/METERS.md). */
+const TEST_KEY = 'xtm.coms.testvu';
+const testOn: string[] = (() => {
+  const d = ['dst:TB1', 'dst:TB2', 'dst:TB3', 'dst:TB4'];
+  try { const v = JSON.parse(localStorage.getItem(TEST_KEY) ?? 'null'); return Array.isArray(v) && v.length === 4 ? v : d; } catch { return d; }
+})();
+const setTest = (i: number, v: string) => {
+  testOn[i] = v;
+  try { localStorage.setItem(TEST_KEY, JSON.stringify(testOn)); } catch { /* private window: this visit only */ }
+};
+/** what a test point reads, dBFS */
+const testDbfs = (v: string): number => {
+  const [k, n] = [v.slice(0, 3), v.slice(4)];
+  if (k === 'src') return coms.s.src_dbfs[n] ?? -120;
+  if (k === 'dst') return coms.s.dst_dbfs[n] ?? -120;
+  if (k === 'ifb') return coms.s.ifb[+n - 1]?.dbfs ?? -120;
+  return -120;
+};
+const testName = (v: string): string => {
+  const [k, n] = [v.slice(0, 3), v.slice(4)];
+  if (k === 'ifb') return `IFB ${n}`;
+  if (n.startsWith('LINE')) return `${nice(n).slice(0, 6)} ${k === 'src' ? 'RX' : 'TX'}`;
+  return ROUTER_NAME[n] ?? nice(n);
+};
+const testChoices = (): DotChoice[] => [
+  ...BUSES.map((b): DotChoice => ({ value: `dst:${b}`, label: testName(`dst:${b}`), group: 'BUSES' })),
+  ...LINES.flatMap((n): DotChoice[] => [{ value: `src:LINE${n}`, label: testName(`src:LINE${n}`), group: 'INTERCOM LINES' }, { value: `dst:LINE${n}`, label: testName(`dst:LINE${n}`), group: 'INTERCOM LINES' }]),
+  { value: 'src:TALK', label: 'TALK', group: 'M451' }, { value: 'src:PROGRAM', label: 'PROGRAM', group: 'M451' },
+  ...IFBS.map((n): DotChoice => ({ value: `ifb:${n}`, label: `IFB ${n}`, group: 'IFB' })),
+  ...SOURCES.filter((x) => x in ROUTER_NAME).map((x): DotChoice => ({ value: `src:${x}`, label: ROUTER_NAME[x]!, group: 'ROUTER' })),
+];
+const TEST_X = [11, 29.6];
+const TEST_PANEL: Panel = {
+  w: 40.64, top: 128, bottom: 4,
+  items: TEST_X.map((x, j): PanelItem => ({ kind: 'vu', at: [x, 64], w: 17, h: 96, meter: `test${j}` })),
+};
+const testExtra = (m: number) => TEST_X.map((x, j) => {
+  const i = m * 2 + j;
+  return screen(x - 8.6, 124.5, x + 8.6, 118.5, [testName(testOn[i]!)], `VU ${i + 1}: ${testName(testOn[i]!)} (click: pick what it reads)`, 7)
+    .replace('class="coms-screen"', `class="coms-screen coms-test" data-coms-test="${i}" role="button" tabindex="0" aria-haspopup="listbox"`);
+}).join('');
+
 /** A knob's value and what turning it sends, by module and key. */
 function knobOf(mod: string, key: string): { k: PanelKnob; get: () => number; set: (v: number) => void } | null {
   const s = coms.s;
@@ -265,8 +311,8 @@ export class ComsView {
     racks.onChange(() => this.render()); // the flows the receivers offer
     racks.watch(seen);
     this.render();
-    this.el.addEventListener('click', (e) => { if (!this.tape(e) && !this.order(e) && !this.rename(e)) this.click(e); });
-    this.el.addEventListener('contextmenu', (e) => this.order(e));
+    this.el.addEventListener('click', (e) => { if (!this.tape(e) && !this.order(e) && !this.test(e) && !this.rename(e)) this.click(e); });
+    this.el.addEventListener('contextmenu', (e) => { if (!this.order(e)) this.test(e); });
     this.el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !this.order(e)) this.rename(e); });
     this.el.addEventListener('change', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-coms-rx]');
@@ -281,6 +327,7 @@ export class ComsView {
     registerApiHover((el) => this.apiOf(el));
     // lazy: a frame loop only while on screen, and it draws only when the TAP said something new (or the rack was drawn again)
     shownFrames(seen, () => {
+      this.vanes();
       if (coms.stamp === this.stamp && this.el.firstElementChild === this.drawn) return;
       this.stamp = coms.stamp;
       this.drawn = this.el.firstElementChild;
@@ -310,8 +357,9 @@ export class ComsView {
       </section>`;
     }
     // the receivers hidden in the module's bottom screw, as on the insert racks (src/modules/insert-rack.ts)
-    return `<div class="ir-slot coms-slot${rxSlotOpen(`coms.${mod}`)}" data-rack-units="${units}">
-      <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}</div>${rxScrew(`coms.${mod}`, coms.online ? `${model} receivers` : 'needs the Ward-Beck Audio Tap')}
+    // no receivers (the TEST VUs): no drawer, no screw to open one
+    return `<div class="ir-slot coms-slot${hat ? rxSlotOpen(`coms.${mod}`) : ''}" data-rack-units="${units}">${hat ? `
+      <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}</div>${rxScrew(`coms.${mod}`, coms.online ? `${model} receivers` : 'needs the Ward-Beck Audio Tap')}` : ''}
       <section class="wbs-mod ir-mod coms-mod" data-coms="${mod}" aria-label="${esc(`${model} ${does}`)}" title="${esc(does)}">
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${esc(model)}</span></div>
         <div class="wbs-mod-does">${esc(does)}</div>
@@ -374,6 +422,27 @@ export class ComsView {
     return true;
   }
 
+  /** A TEST VU's screen clicked: the list of what it can read. */
+  private test(e: Event): boolean {
+    const sc = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-test]');
+    if (!sc) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (dotMenuOpenFrom(sc)) { closeDotMenu(); return true; }
+    const i = +sc.dataset.comsTest!;
+    openDotMenu(sc, testChoices(), testOn[i]!, (v) => { setTest(i, v); this.render(); }, undefined, `VU ${i + 1} reads`);
+    return true;
+  }
+
+  /** The TEST VUs' vanes, every frame (their own ballistics; at rest without the TAP). */
+  private vanes(): void {
+    this.el.querySelectorAll<HTMLElement>('[data-ir-vu^="test"]').forEach((v) => {
+      const i = +v.dataset.irVu!.slice(4), db = coms.online ? testDbfs(testOn[i]!) + 18 : -30;
+      const n = v.querySelector('.ir-vu-needle');
+      if (n) moveVane(n, db);
+    });
+  }
+
   private render(): void {
     if (this.dragging) return; // the knob in the hand keeps its element
     if (this.el.querySelector('.coms-tape-in') === document.activeElement && document.activeElement) return; // a label being written
@@ -424,8 +493,18 @@ export class ComsView {
         <div class="wbs-mod-does">${esc(does)}</div>
         <div class="wbs-mod-grp ir-panel-grp"><button type="button" class="wbs-key coms-jump-key" data-coms-jump="${to}" title="${esc(does)}">${key}</button></div>
       </section></div>`;
+    const tests = [0, 1].map((m) => this.slot('', `TVU${m + 1}`, 'VU', 'Test Meters', onPanel(panelHtml({ id: `TVU${m + 1}` }, TEST_PANEL, {}), testExtra(m))));
+    // MICROCOM III: the assignment software's screen, four modules wide (an 80 × 25 screen is 1.6 : 1)
+    const mc3 = `<div class="ir-slot coms-slot coms-mc3" data-rack-units="4">
+      <section class="wbs-mod ir-mod coms-mod" data-coms="MC3" aria-label="MICROCOM III Assignment Software" title="MicroCOM III: the intercom matrix's assignment software (click the screen to type; Alt+1 … Alt+0 = F1 … F10)">
+        <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>MICROCOM III</span></div>
+        <div class="wbs-mod-does">Assignment Software</div>
+        <div class="wbs-mod-grp ir-panel-grp mc3-face"><div class="mc3-crt"><div class="mc3-glass" data-mc3></div></div></div>
+      </section></div>`;
     this.mount(this.opts.part === 'ifb' ? ifbs : [m451, ...lines,
-      jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→'), jump(1, 'PANELS', 'Back to the Panels', '←<br>PANELS'), matrix]);
+      jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→'), jump(1, 'PANELS', 'Back to the Panels', '←<br>PANELS'), matrix, ...tests, mc3]);
+    const glass = this.el.querySelector<HTMLElement>('[data-mc3]');
+    if (glass) mountMc3(glass);
   }
 
   /** What each module last drew, in order. */
