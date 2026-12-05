@@ -18,13 +18,16 @@ export type Dst = typeof DESTS[number];
 export type RxSlot = 'op' | 'prod' | 'program' | `line${typeof LINES[number]}` | 'ifb1' | 'ifb2';
 
 export interface Xp { on: boolean; db: number }
-export interface Ifb { n: number; bus: string; depth_db: number; keyed: boolean; flow: string; dbfs: number }
+/** An IFB: its INTERRUPT ORDER (five inputs, a gate each, the first open one heard), how far the program goes down. */
+export interface Ifb { n: number; bus: string; order?: string[]; open?: boolean[]; live?: number | null; depth_db: number; keyed: boolean; flow: string; dbfs: number }
 export interface Coms {
   rx: Record<RxSlot, { flow: string; label: string }>;
   op_talk: boolean; prod_talk: boolean; slate: boolean;
   threshold_db: number; level_db: number; gr_db: number;
   xp: Record<string, Xp>;
   ifb: Ifb[];
+  /** what an IFB's interrupt can be: the buses, then the matrix's sources */
+  ifb_inputs?: string[];
   src_dbfs: Record<string, number>; dst_dbfs: Record<string, number>;
   flows: Record<string, string>;
   /** the router's transmitters on the matrix: MXL67-n → its flow */
@@ -35,7 +38,7 @@ export interface Coms {
 const blank = (): Coms => ({
   rx: Object.fromEntries((['op', 'prod', 'program', ...LINES.map((n) => `line${n}`), 'ifb1', 'ifb2'] as RxSlot[]).map((k) => [k, { flow: '', label: '' }])) as Coms['rx'],
   op_talk: false, prod_talk: false, slate: false, threshold_db: -20, level_db: 0, gr_db: 0,
-  xp: {}, ifb: [1, 2].map((n) => ({ n, bus: n === 1 ? 'TB1' : 'TB2', depth_db: -24, keyed: false, flow: `wbs-coms-ifb${n}`, dbfs: -120 })),
+  xp: {}, ifb: [1, 2].map((n) => ({ n, bus: n === 1 ? 'TB1' : 'TB2', order: n === 1 ? ['TB1', 'TB2', 'TB3', 'TB4', 'PARTY'] : ['TB2', 'TB1', 'TB3', 'TB4', 'PARTY'], open: [false, false, false, false, false], live: null, depth_db: -24, keyed: false, flow: `wbs-coms-ifb${n}`, dbfs: -120 })),
   src_dbfs: {}, dst_dbfs: {}, flows: {}, error: '',
 });
 
@@ -74,7 +77,7 @@ class ComsClient {
     }
     // redraw when anything but the meters changed
     const { src_dbfs: _a, dst_dbfs: _b, gr_db: _c, ...rest } = this.s;
-    const shape = JSON.stringify({ ...rest, ifb: rest.ifb.map((f) => [f.bus, f.depth_db]) });
+    const shape = JSON.stringify({ ...rest, ifb: rest.ifb.map((f) => [f.order ?? f.bus, f.depth_db]) });
     if (shape !== this.shape) { this.shape = shape; this.emit(); }
   }
 
@@ -86,6 +89,9 @@ class ComsClient {
       const k = `${x.src}>${x.dst}`;
       this.s.xp[k] = { ...this.xp(x.src, x.dst), ...(x.on !== undefined ? { on: x.on } : {}), ...(x.db !== undefined ? { db: x.db } : {}) };
     }
+    // an IFB's interrupt input, at once on its screen
+    const fi = body.ifb as { n: number; slot?: number; input?: string } | undefined;
+    if (fi?.slot && fi.input !== undefined) { const f = this.s.ifb[fi.n - 1]; if (f) { f.order = [...(f.order ?? [])]; f.order[fi.slot - 1] = fi.input; this.shape = ''; this.emit(); } }
     for (const k of ['op_talk', 'prod_talk', 'slate', 'threshold_db', 'level_db'] as const) if (k in body) (this.s as any)[k] = body[k];
     void fetch(`${DAEMON}/api/coms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(async (r) => { if (r.ok) this.s = { ...blank(), ...(await r.json()) }; })

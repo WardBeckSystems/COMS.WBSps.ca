@@ -26,6 +26,7 @@ import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
 import { FONT_5X7 } from '../../src/views/xtm/lib/font-5x7';
 import { coms, SOURCES, DESTS, LINES, type RxSlot } from './coms';
+import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
 
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -145,19 +146,51 @@ const m494Extra = (n: number) => {
     + rowScreen('CUE', 26);
 };
 
-/** The headphone interrupt: which bus interrupts, how far the program goes down, the INTERRUPT lamp. */
+/** The headphone interrupt (user, 2026-12-04: "this needs 5 inputs for interrupt order … this is a gate that opens …
+ *  interrupt order not just interrupt from"): INTERRUPT ORDER, five inputs, each a gate (its lamp lit while open), the
+ *  first open one in the order heard; each a red screen, a click or a right click assigns it. Then how far the
+ *  program goes DOWN, the INTERRUPT lamp. */
+const IFB_ORDER = 5;
 const DEPTH = knob('depth_db', 'DOWN', 48, -40, 0, [[-40, '−40'], [-24, '−24'], [-12, '−12'], [0, '0']]);
+const orderY = (j: number) => 115 - j * 10;
 const IFB_PANEL: Panel = {
   w: 40.64, top: 128, bottom: 4,
   items: [
-    { kind: 'text', at: [20.3, 124], s: 'INTERRUPT FROM', size: 2 },
-    ...BUSES.flatMap((b, i) => keyRow('bus', nice(b), 115 - i * 10, 'black', i)),
+    { kind: 'text', at: [20.3, 124], s: 'INTERRUPT ORDER', size: 2 },
+    ...Array.from({ length: IFB_ORDER }, (_, j): PanelItem[] => [
+      { kind: 'text', at: [4.2, orderY(j) - 0.8], s: String(j + 1), size: 2.6 },
+      { kind: 'led', label: `gate ${j + 1} open`, at: [9.2, orderY(j)], colour: 'green', meter: `open${j}` },
+    ]).flat(),
     DEPTH, { kind: 'text', at: [20.3, 38.5], s: 'PROGRAM DOWN', size: 2.1 },
     { kind: 'led', label: 'interrupting', at: [20.3, 22], colour: 'amber', meter: 'keyed' }, { kind: 'text', at: [20.3, 16], s: 'INTERRUPT', size: 2.1 },
   ],
 };
-
-const IFB_EXTRA = BUSES.map((b, i) => rowScreen(b === 'PARTY' ? 'PARTY' : nice(b), 115 - i * 10)).join('');
+/** An interrupt input's name for its screen: TB 1, PARTY, LINE 3, the router's names. */
+const inputName = (v: string) => (!v ? '-' : ROUTER_NAME[v] ?? (v === 'TALK' ? 'TALK' : v === 'PROGRAM' ? 'PROGRAM' : nice(v)));
+/** An IFB's order; from a TAP before the order, its one bus first and the other buses after. */
+const orderOf = (n: number): string[] => {
+  const f = coms.s.ifb[n - 1];
+  return f?.order ?? (f ? [f.bus, ...BUSES.filter((b) => b !== f.bus)] : []);
+};
+/** The five screens, each assignable (data-coms-order="n:j"), the one heard glowing. */
+const ifbOrder = (n: number) => {
+  const f = coms.s.ifb[n - 1];
+  const order = orderOf(n);
+  return Array.from({ length: IFB_ORDER }, (_, j) => {
+    const v = order[j] ?? '';
+    const y = orderY(j);
+    return screen(13, y + 2.6, 37.6, y - 2.6, [inputName(v)], `${j + 1}: ${inputName(v)} (click or right click: assign)`, 8)
+      .replace('class="coms-screen"', `class="coms-screen coms-order${f?.live === j + 1 ? ' coms-live' : ''}" data-coms-order="${n}:${j}" role="button" tabindex="0" aria-haspopup="listbox"`);
+  }).join('');
+};
+/** What an interrupt can be: the buses, the M451's talk and the program, the lines, the router's transmitters. */
+const orderChoices = (): DotChoice[] => {
+  const all = coms.s.ifb_inputs?.length ? coms.s.ifb_inputs : [...BUSES, ...SOURCES];
+  return [{ value: '', label: '- none -' }, ...all.map((v): DotChoice => ({
+    value: v, label: inputName(v),
+    group: BUSES.includes(v) ? 'BUSES' : v.startsWith('LINE') ? 'COMS LINES' : v.startsWith('MXL67') ? 'ROUTER' : 'M451',
+  }))];
+};
 const IFBS = [1, 2];
 
 /** A knob's value and what turning it sends, by module and key. */
@@ -191,7 +224,9 @@ export class ComsView {
     racks.onChange(() => this.render()); // the flows the receivers offer
     racks.watch(shown);
     this.render();
-    this.el.addEventListener('click', (e) => this.click(e));
+    this.el.addEventListener('click', (e) => { if (!this.order(e)) this.click(e); });
+    this.el.addEventListener('contextmenu', (e) => this.order(e));
+    this.el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).closest('[data-coms-order]')) this.order(e); });
     this.el.addEventListener('change', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-coms-rx]');
       if (t) coms.set({ rx: { [t.dataset.comsRx!]: t.value } });
@@ -237,6 +272,19 @@ export class ComsView {
       </section></div>`;
   }
 
+  /** An INTERRUPT ORDER screen clicked or right clicked: the list of what it can be; picked, it is set. */
+  private order(e: Event): boolean {
+    const sc = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-order]');
+    if (!sc) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (dotMenuOpenFrom(sc)) { closeDotMenu(); return true; }
+    if (!coms.online) return true;
+    const [n, j] = sc.dataset.comsOrder!.split(':').map(Number);
+    openDotMenu(sc, orderChoices(), orderOf(n)[j] ?? '', (v) => coms.set({ ifb: { n, slot: j + 1, input: v } }), undefined, `IFB ${n} interrupt ${j + 1}`);
+    return true;
+  }
+
   private render(): void {
     if (this.dragging) return; // the knob in the hand keeps its element
     const s = coms.s;
@@ -260,7 +308,7 @@ export class ComsView {
       const f = s.ifb[n - 1];
       return this.slot(this.pick(`ifb${n}` as RxSlot, `IFB ${n} PROGRAM`) + `<div class="ir-tx" title="transmits ${esc(f?.flow ?? '')}">${esc(f?.flow ?? '')}</div>`,
         `IFB${n}`, `IFB ${n}`, 'Headphone Interrupt',
-        onPanel(keyify(panelHtml({ id: `IFB${n}` }, IFB_PANEL, { bus: Math.max(0, BUSES.indexOf(f?.bus ?? 'TB1')), depth_db: f?.depth_db ?? -24 })), IFB_EXTRA));
+        onPanel(panelHtml({ id: `IFB${n}` }, IFB_PANEL, { depth_db: f?.depth_db ?? -24 }), ifbOrder(n)));
     }).join('');
     // the router's own crosspoints (WebRouter .wr-matrix-btn: the same button, lamp and colours in every theme;
     // user, 2026-12-04: "a matrix that matches and includes the router"), the send level under a made one
@@ -298,8 +346,6 @@ export class ComsView {
       else if (key === 'party') coms.set({ xp: { src: d, dst: 'PARTY', on: !coms.xp(d, 'PARTY').on } });
       else if (key.startsWith('to_')) { const m = key.slice(3); coms.set({ xp: { src: d, dst: m, on: !coms.xp(d, m).on } }); }
       else if (key.startsWith('from_')) { const m = key.slice(5); coms.set({ xp: { src: m, dst: d, on: !coms.xp(m, d).on } }); }
-    } else if (mod.startsWith('IFB') && key === 'bus') {
-      coms.set({ ifb: { n: +mod.slice(3), bus: BUSES[+t.dataset.irVal!] } });
     }
     this.render();
   }
@@ -378,7 +424,7 @@ export class ComsView {
       const d = `LINE${n}`;
       lamps[`M494.${n}`] = { talk: coms.xp('TALK', d).on, cue: coms.xp('PROGRAM', d).on, party: coms.xp(d, 'PARTY').on, rx: hot(s.src_dbfs[d]), tx: hot(s.dst_dbfs[d]) };
     }
-    for (const n of IFBS) BUSES.forEach((b, i) => { lamps[`IFB${n}`][`bus${i}`] = s.ifb[n - 1]?.bus === b; });
+    for (const n of IFBS) for (let j = 0; j < IFB_ORDER; j++) lamps[`IFB${n}`][`open${j}`] = !!s.ifb[n - 1]?.open?.[j];
     this.el.querySelectorAll<HTMLElement>('[data-coms]').forEach((m) => {
       const l = lamps[m.dataset.coms!] ?? {};
       m.querySelectorAll<HTMLElement>('[data-ir-lamp]').forEach((e) => e.classList.toggle('lit', on && !!l[e.dataset.irLamp!]));
@@ -426,10 +472,7 @@ export class ComsView {
       const [src, dst] = key === 'talk' ? ['TALK', d] : key === 'cue' ? ['PROGRAM', d] : key.startsWith('to_') ? [d, key.slice(3)] : key.startsWith('from_') ? [key.slice(5), d] : [d, 'PARTY'];
       return post(key.startsWith('to_') ? `TALK to ${nice(key.slice(3))}` : key.startsWith('from_') ? `LISTEN to ${nice(key.slice(5))}` : key.toUpperCase(), String(coms.xp(src, dst).on), 'true | false', { xp: { src, dst, on: !coms.xp(src, dst).on } }, `xp["${src}>${dst}"]`);
     }
-    if (m.startsWith('IFB') && key === 'bus') {
-      const n = +m.slice(3);
-      return post('INTERRUPT FROM', coms.s.ifb[n - 1]?.bus ?? '', BUSES.join(' | '), { ifb: { n, bus: BUSES[+(h.dataset.irVal ?? 0)] } }, `ifb[${n - 1}].bus`);
-    }
+
     return null;
   }
 }
