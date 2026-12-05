@@ -267,9 +267,12 @@ const testChoices = (): DotChoice[] => [
   ...SOURCES.filter((x) => x in ROUTER_NAME).map((x): DotChoice => ({ value: `src:${x}`, label: ROUTER_NAME[x]!, group: 'ROUTER' })),
 ];
 const TEST_X = [11, 29.6];
+/** each VU the M467's size on screen (user, 2026-12-05: "these vertical meters should always be the same size as the
+ *  M467"): its 22 × 80 mm on a 55.49 mm panel, scaled to this 40.64 mm one; under the screen that names it */
+const M467_VU: [number, number] = [22 * 40.64 / 55.49, 80 * 40.64 / 55.49];
 const TEST_PANEL: Panel = {
   w: 40.64, top: 128, bottom: 4,
-  items: TEST_X.map((x, j): PanelItem => ({ kind: 'vu', at: [x, 64], w: 17, h: 96, meter: `test${j}` })),
+  items: TEST_X.map((x, j): PanelItem => ({ kind: 'vu', at: [x, 116 - M467_VU[1] / 2], w: M467_VU[0], h: M467_VU[1], meter: `test${j}` })),
 };
 const testExtra = (m: number) => TEST_X.map((x, j) => {
   const i = m * 2 + j;
