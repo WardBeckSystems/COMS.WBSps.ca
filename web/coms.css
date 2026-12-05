@@ -31,3 +31,50 @@ thead .coms-bar { left: 4px; right: 4px; top: 0; height: 3px; }
 thead .coms-bar::after { left: 0; top: 0; bottom: 0; width: var(--h); }
 tbody .coms-bar { right: 1px; top: 4px; bottom: 4px; width: 3px; }
 tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
+
+/* ───── The intercom keys (user, 2026-12-04: "buttons like this … like swooped pyramids … one per talk down … so each
+   M494 has 8 … a little screen that displays the input … same as xtm but red"): the key panel's square caps, black
+   (the module's own pair white), each face a swooped pyramid: a flat top swept up to the upper left, its facets
+   falling away to the lower right; the lamp in the key, lit while it is down. Tokens: --coms-key-* per theme. ───── */
+.coms-mod .ir-push.coms-key {
+  --k-top: var(--coms-key-top, #3a3d41); --k-hi: var(--coms-key-hi, #5b6066); --k-side: var(--coms-key-side, #1d1f22); --k-low: var(--coms-key-low, #0b0c0d);
+  border-radius: 1.5px; border: 1px solid #000; overflow: hidden;
+  /* the four facets of the pyramid, the light from the upper left */
+  background: conic-gradient(from -45deg at 46% 44%, var(--k-hi) 0 90deg, var(--k-side) 90deg 180deg, var(--k-low) 180deg 270deg, var(--k-top) 270deg 360deg);
+  box-shadow: 0 1.5px 0 #000, 0 2.5px 3px rgba(0, 0, 0, 0.6);
+}
+.coms-mod .ir-push.coms-key-white {
+  --k-top: var(--coms-key-w-top, #cfd2d4); --k-hi: var(--coms-key-w-hi, #f2f3f3); --k-side: var(--coms-key-w-side, #9a9ea2); --k-low: var(--coms-key-w-low, #6e7377);
+}
+/* the flat top, swept: square at the upper left, a long curve down to the lower right */
+.coms-mod .ir-push.coms-key::before {
+  content: ''; position: absolute; left: 13%; top: 13%; right: 24%; bottom: 26%;
+  border-radius: 1px 2px 70% 2px / 1px 2px 60% 2px;
+  background: linear-gradient(150deg, var(--k-hi) 0%, var(--k-top) 70%);
+  box-shadow: 0.5px 0.5px 0 rgba(0, 0, 0, 0.45), -0.4px -0.4px 0 rgba(255, 255, 255, 0.18);
+}
+.coms-mod .ir-push.coms-key.active {
+  transform: translate(-50%, -50%) translateY(1px); filter: brightness(0.82);
+  box-shadow: 0 0.5px 0 #000, inset 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+/* the lamp in the key: a small red LED at the top of the face, lit while the key is down */
+.coms-mod .coms-key .coms-led {
+  position: absolute; left: 50%; top: 20%; width: 22%; height: 22%; transform: translateX(-50%); border-radius: 50%; z-index: 1;
+  background: radial-gradient(circle at 40% 35%, #5c1208 0%, #2a0704 75%, #000 100%); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.7);
+}
+.coms-mod .coms-key.active .coms-led {
+  background: radial-gradient(circle at 40% 35%, #ffb3a6 0%, #ff2d16 55%, #8d1204 100%); box-shadow: 0 0 4px 1px rgba(255, 45, 22, 0.8);
+}
+/* the red dot-matrix windows: the XTM's 5x7 display, red (src/views/xtm/lib/dot-matrix.ts) */
+.coms-mod .coms-screen {
+  position: absolute; box-sizing: border-box; padding: 1px 2px; border-radius: 1.5px; pointer-events: auto;
+  background: #0d0302; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 0 1px #000;
+}
+.coms-mod .coms-screen svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 0 1px rgba(255, 59, 47, 0.6)); }
+/* the yellow strip numbering the columns */
+.coms-mod .coms-nums {
+  position: absolute; display: flex; align-items: center; box-sizing: border-box; border-radius: 1px;
+  background: var(--coms-strip, #f3d53a); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.25), 0 0 0 0.5px #000;
+  font: 800 calc(var(--u) * 2.3) / 1 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #111;
+}
+.coms-mod .coms-nums span { flex: 1 1 0; text-align: center; }
