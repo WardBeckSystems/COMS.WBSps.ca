@@ -69,9 +69,20 @@ export function screen(x0: number, y0: number, x1: number, y1: number, cells: st
   }).join('');
   return `<div class="coms-screen" style="${box(x0, y0, x1, y1)}" title="${esc(title || cells.join(' · '))}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
-/** The yellow strip numbering the columns under a bank of keys. */
-const numbers = (x0: number, y0: number, x1: number, y1: number, nums: string[]) =>
-  `<div class="coms-nums" style="${box(x0, y0, x1, y1)}">${nums.map((n) => `<span>${esc(n)}</span>`).join('')}</div>`;
+/** The yellow strips' own labels (user, 2026-12-04: "clicking this yellow strip should allow them to type anything into
+ *  it … like their own label"): by strip cell (`LINE3.1.2`), kept in this browser; none: the column number. */
+const TAPES_KEY = 'xtm.coms.tapes';
+const tapes: Record<string, string> = (() => { try { return JSON.parse(localStorage.getItem(TAPES_KEY) ?? '{}') ?? {}; } catch { return {}; } })();
+const setTape = (id: string, v: string) => {
+  if (v) tapes[id] = v; else delete tapes[id];
+  try { localStorage.setItem(TAPES_KEY, JSON.stringify(tapes)); } catch {}
+};
+/** The yellow strip under a bank of keys: the column numbers, or the label written on each (a click: write one). */
+const numbers = (x0: number, y0: number, x1: number, y1: number, nums: string[], id = '') =>
+  `<div class="coms-nums" style="${box(x0, y0, x1, y1)}">${nums.map((n, i) => {
+    const t = id ? `${id}.${i}` : '';
+    return t ? `<span class="coms-tape${tapes[t] ? ' coms-tape-own' : ''}" data-coms-tape="${t}" data-num="${esc(n)}" role="button" tabindex="0" title="Click: write a label">${esc(tapes[t] ?? n)}</span>` : `<span>${esc(n)}</span>`;
+  }).join('')}</div>`;
 /** Put the extras (screens, strips) on a panel. */
 const onPanel = (html: string, extra: string) => html.replace(/<\/div>$/, `${extra}</div>`);
 /** The panel's push buttons as intercom keys: square, the facets, the lamp in the key (not in a lower key). */
@@ -164,7 +175,7 @@ const m494Extra = (n: number) => {
     + BANKS.map((b, k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3);
       return screen(2.3, b.names + 2.2, 38.4, b.names - 1.8, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName(m))), '', 4)
-        + numbers(2.3, b.nums + 1.4, 38.4, b.nums - 1.6, ms.map((m) => (m === 'ALL' ? '' : String(m))));
+        + numbers(2.3, b.nums + 1.4, 38.4, b.nums - 1.6, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`);
     }).join('')
     + rowScreen('CUE', CUE_Y);
 };
@@ -248,7 +259,7 @@ export class ComsView {
     racks.onChange(() => this.render()); // the flows the receivers offer
     racks.watch(shown);
     this.render();
-    this.el.addEventListener('click', (e) => { if (!this.order(e) && !this.rename(e)) this.click(e); });
+    this.el.addEventListener('click', (e) => { if (!this.tape(e) && !this.order(e) && !this.rename(e)) this.click(e); });
     this.el.addEventListener('contextmenu', (e) => this.order(e));
     this.el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !this.order(e)) this.rename(e); });
     this.el.addEventListener('change', (e) => {
@@ -297,6 +308,35 @@ export class ComsView {
   }
 
   /** A line's top screen clicked: the keyboard to name it. */
+  /** A yellow strip cell clicked: written on in place; Enter (or clicking away) keeps it, Escape leaves it. */
+  private tape(e: Event): boolean {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-tape]');
+    if (!t) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (t.querySelector('input')) return true;
+    const id = t.dataset.comsTape!;
+    const inp = document.createElement('input');
+    inp.className = 'coms-tape-in';
+    inp.value = tapes[id] ?? '';
+    inp.placeholder = t.dataset.num ?? '';
+    inp.maxLength = 12;
+    inp.setAttribute('aria-label', 'Label');
+    t.replaceChildren(inp);
+    inp.focus();
+    let done = false;
+    const end = (keep: boolean) => {
+      if (done) return;
+      done = true;
+      if (keep) setTape(id, inp.value.trim());
+      inp.blur();
+      this.render();
+    };
+    inp.addEventListener('keydown', (k) => { k.stopPropagation(); if (k.key === 'Enter') end(true); else if (k.key === 'Escape') end(false); });
+    inp.addEventListener('blur', () => end(true));
+    return true;
+  }
+
   private rename(e: Event): boolean {
     const sc = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-name]');
     if (!sc) return false;
@@ -324,6 +364,7 @@ export class ComsView {
 
   private render(): void {
     if (this.dragging) return; // the knob in the hand keeps its element
+    if (this.el.querySelector('.coms-tape-in') === document.activeElement && document.activeElement) return; // a label being written
     const s = coms.s;
     const m451 = this.slot(this.pick('op', 'OPERATOR MIC') + this.pick('prod', 'PRODUCER MIC'), 'M451', 'M451', 'Talkback',
       onPanel(keyify(panelHtml({ id: 'M451' }, M451_PANEL, {

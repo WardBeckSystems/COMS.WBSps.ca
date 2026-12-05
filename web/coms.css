@@ -84,3 +84,8 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
 .coms-mod .coms-order.coms-live { box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 0 1px #ff3b2f, 0 0 8px 1px rgba(255, 59, 47, 0.7); }
 /* the IFB's PROGRAM: a bigger screen across the top (user, 2026-12-04: "bigger dot matrix at the top") */
 .coms-ifb .coms-rx .dm-name { font-size: 15.5px; max-width: 100%; padding: 4px 5px; }
+/* the strips' own labels: a click writes on the tape */
+.coms-mod .coms-nums .coms-tape { cursor: text; pointer-events: auto; overflow: hidden; white-space: nowrap; text-overflow: clip; min-width: 0; }
+.coms-mod .coms-nums .coms-tape:hover { background: rgba(0, 0, 0, 0.08); }
+.coms-mod .coms-nums .coms-tape-own { font-family: 'Marker Felt', 'Comic Sans MS', 'Segoe Print', cursive; font-weight: 700; letter-spacing: 0.02em; }
+.coms-mod .coms-tape-in { width: 100%; box-sizing: border-box; padding: 0; border: 0; outline: 1px solid #111; background: #fff8c4; color: #111; font: inherit; text-align: center; }
