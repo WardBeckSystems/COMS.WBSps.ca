@@ -191,7 +191,7 @@ const orderChoices = (): DotChoice[] => {
   const all = coms.s.ifb_inputs?.length ? coms.s.ifb_inputs : [...BUSES, ...SOURCES];
   return [{ value: '', label: '- none -' }, ...all.map((v): DotChoice => ({
     value: v, label: inputName(v),
-    group: BUSES.includes(v) ? 'BUSES' : v.startsWith('LINE') ? 'COMS LINES' : v.startsWith('MXL67') ? 'ROUTER' : 'M451',
+    group: BUSES.includes(v) ? 'BUSES' : v.startsWith('LINE') ? 'INTERCOM LINES' : v.startsWith('MXL67') ? 'ROUTER' : 'M451',
   }))];
 };
 const IFBS = [1, 2];
@@ -251,7 +251,7 @@ export class ComsView {
     const opts = racks.flows.filter((x) => !x.id.startsWith('wbs-coms-'))
       .map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''} title="${esc(`${x.domain} · ${x.channels} ch · ${x.rate / 1000} kHz`)}">${esc(x.label)} (${x.channels})</option>`).join('');
     const lost = cur && !racks.flows.some((x) => x.id === cur) ? `<option value="${esc(cur)}" selected>${esc(lbl || cur)}</option>` : '';
-    return `<select class="ir-rx-pick" data-coms-rx="${slot}" aria-label="${esc(`${name} receives`)}"${coms.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it runs COMS"'}><option value="">${coms.online ? `${name} —` : 'no TAP'}</option>${lost}${opts}</select>`;
+    return `<select class="ir-rx-pick" data-coms-rx="${slot}" aria-label="${esc(`${name} receives`)}"${coms.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it runs the INTERCOM"'}><option value="">${coms.online ? `${name} —` : 'no TAP'}</option>${lost}${opts}</select>`;
   }
 
   private slot(hat: string, mod: string, model: string, does: string, face: string, units = 1): string {
@@ -326,7 +326,7 @@ export class ComsView {
       + `<tr class="coms-sect"><th colspan="${DESTS.length + 1}">ROUTER</th></tr>` + SOURCES.filter((x) => x in ROUTER_NAME).map(row).join('');
     const matrix = this.slot(this.pick('program', 'PROGRAM (CUE)') + `<div class="ir-tx${s.error ? ' ir-tx-err' : ''}" title="${esc(s.error)}">${esc(s.error)}</div>`,
       'MATRIX', 'MATRIX', 'Talk Crosspoints',
-      `<table class="coms-matrix" aria-label="COMS crosspoints: sources down, destinations across"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`, 3);
+      `<table class="coms-matrix" aria-label="INTERCOM crosspoints: sources down, destinations across"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`, 3);
     // the IFBs: into the Monitoring rack's bay as they are (their element is display: contents)
     if (this.opts.part === 'ifb') this.el.innerHTML = ifbs;
     else this.el.innerHTML = `<div class="wbs-bay ir-bay coms-bay">${m451}${lines}${matrix}</div>`;
@@ -442,8 +442,8 @@ export class ComsView {
     if (!this.el.contains(el)) return null;
     const h = el as HTMLElement;
     const mod = h.closest<HTMLElement>('[data-coms]') ?? h.closest('.ir-slot')?.querySelector<HTMLElement>('[data-coms]');
-    const module = mod?.getAttribute('aria-label') ?? 'COMS';
-    const does = 'Ward-Beck COMS: talk buses TB 1–4, coms lines 1–8, the party bus and two IFBs, every one an MXL flow (wbs-coms-…)';
+    const module = mod?.getAttribute('aria-label') ?? 'INTERCOM';
+    const does = 'Ward-Beck INTERCOM: talk buses TB 1–4, intercom lines 1–8, the party bus and two IFBs, every one an MXL flow (wbs-coms-…)';
     const read = (f: string) => `/api/coms → ${f}`;
     const post = (control: string, value: string, range: string, body: Record<string, unknown>, r: string): ApiTarget =>
       ({ module, does, control, value, range, method: 'POST', path: '/api/coms', body, read: read(r) });
