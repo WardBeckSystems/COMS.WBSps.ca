@@ -416,7 +416,16 @@ export class ComsView {
       'MATRIX', 'MATRIX', 'Talk Crosspoints',
       `<table class="coms-matrix" aria-label="INTERCOM crosspoints: sources down, destinations across"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`, 3);
     // the IFBs: into the Monitoring rack's bay as they are (their element is display: contents)
-    this.mount(this.opts.part === 'ifb' ? ifbs : [m451, ...lines, matrix]);
+    // the last panel of the lines jumps to the MATRIX on the next tab, and the MATRIX has one back (user, 2026-12-05:
+    // "the last panel on the intercom should be a jump to the matrix and the matrix needs a jump back to the panels")
+    const jump = (to: number, model: string, does: string, key: string) => `<div class="ir-slot coms-slot coms-jump" data-rack-units="1">
+      <section class="wbs-mod ir-mod coms-mod" aria-label="${esc(`${model} ${does}`)}" title="${esc(does)}">
+        <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${esc(model)}</span></div>
+        <div class="wbs-mod-does">${esc(does)}</div>
+        <div class="wbs-mod-grp ir-panel-grp"><button type="button" class="wbs-key coms-jump-key" data-coms-jump="${to}" title="${esc(does)}">${key}</button></div>
+      </section></div>`;
+    this.mount(this.opts.part === 'ifb' ? ifbs : [m451, ...lines,
+      jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→'), jump(1, 'PANELS', 'Back to the Panels', '←<br>PANELS'), matrix]);
   }
 
   /** What each module last drew, in order. */
@@ -450,6 +459,14 @@ export class ComsView {
 
   private click(e: Event): void {
     if (rxScrewClick(e)) return;
+    const j = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-jump]');
+    if (j) {
+      // the INTERCOM's tab by the address (lower-unit-switcher.ts: #coms, #coms-2; the skin after the /)
+      const skin = location.hash.slice(1).split('/')[1];
+      const page = +j.dataset.comsJump!;
+      location.hash = `coms${page > 1 ? `-${page}` : ''}${skin ? `/${skin}` : ''}`;
+      return;
+    }
     const x = (e.target as HTMLElement).closest<HTMLElement>('[data-xp]');
     if (x) { coms.set({ xp: { src: x.dataset.src, dst: x.dataset.dst, on: !coms.xp(x.dataset.src!, x.dataset.dst!).on } }); this.render(); return; }
     const t = (e.target as HTMLElement).closest<HTMLElement>('button[data-ir-mod]');
