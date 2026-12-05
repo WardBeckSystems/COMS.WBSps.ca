@@ -25,6 +25,7 @@ import { racks } from '../../src/audio/engine/racks';
 import { shownFrames, putVar } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
+import { DM_YELLOW } from '../../src/views/xtm/lib/dot-name';
 import { FONT_5X7 } from '../../src/views/xtm/lib/font-5x7';
 import { coms, SOURCES, DESTS, LINES, type RxSlot } from './coms';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
@@ -59,16 +60,17 @@ const box = (x0: number, y0: number, x1: number, y1: number) =>
   `left:${((x0 / W) * 100).toFixed(2)}%;top:${(((TOP - y0) / SPAN) * 100).toFixed(2)}%;width:${(((x1 - x0) / W) * 100).toFixed(2)}%;height:${(((y0 - y1) / SPAN) * 100).toFixed(2)}%`;
 /** Text the 5x7 font has (upper case; the rest a blank). */
 const dmText = (t: string) => [...t.toUpperCase().replace(/[—–]/g, '-')].map((c) => (FONT_5X7[c] ? c : ' ')).join('');
-/** A red dot-matrix window: `cells` names side by side (one per column), or one line of text. */
-export function screen(x0: number, y0: number, x1: number, y1: number, cells: string[], title = '', width = 0): string {
+/** A dot-matrix window: `cells` names side by side (one per column), or one line of text. Red, or yellow for a
+ *  user's label (user, 2026-12-05: "IF IT's YELLOW dot matrix it is a user label"). */
+export function screen(x0: number, y0: number, x1: number, y1: number, cells: string[], title = '', width = 0, ink: 'red' | 'yellow' = 'red'): string {
   // every cell as wide as `width` characters (the windows of a kind keep one size of letter)
   const n = Math.max(1, cells.length), chars = Math.max(width, 1, ...cells.map((c) => c.length));
   const cw = chars * 6.2 + 2, vbw = n * cw, vbh = 9;
   const dots = cells.map((c, i) => {
     const t = dmText(c);
-    return renderDotMatrix(t, i * cw + (cw - t.length * 6.2) / 2 + 1.6, 1, 1, '#ff3b2f', '#2a0907');
+    return renderDotMatrix(t, i * cw + (cw - t.length * 6.2) / 2 + 1.6, 1, 1, ink === 'yellow' ? DM_YELLOW : '#ff3b2f', ink === 'yellow' ? '#2a2304' : '#2a0907');
   }).join('');
-  return `<div class="coms-screen" style="${box(x0, y0, x1, y1)}" title="${esc(title || cells.join(' · '))}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
+  return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title || cells.join(' · '))}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
 /** The yellow strips' own labels (user, 2026-12-04: "clicking this yellow strip should allow them to type anything into
  *  it … like their own label"): by strip cell (`LINE3.1.2`), kept in this browser; none: the column number. */
@@ -171,8 +173,8 @@ const m494Extra = (n: number) => {
   const rx = coms.s.rx[`line${n}` as RxSlot];
   const input = coms.online ? (rx?.label || rx?.flow || '-') : 'NO TAP';
   const name = names[`LINE${n}`];
-  return screen(2.5, 125.5, 38.1, 120.5, [(name ?? input).slice(0, 10)], `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 10)
-    .replace('class="coms-screen"', `class="coms-screen coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
+  return screen(2.5, 125.5, 38.1, 120.5, [(name ?? input).slice(0, 10)], `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 10, 'yellow')
+    .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
     + BANKS.map((b, k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3);
       return screen(2.3, b.names + 2.2, 38.4, b.names - 1.8, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName(m))), '', 4)
