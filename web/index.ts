@@ -27,11 +27,21 @@ import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
 import { FONT_5X7 } from '../../src/views/xtm/lib/font-5x7';
 import { coms, SOURCES, DESTS, LINES, type RxSlot } from './coms';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
+import { openDotKeyboard } from '../../src/views/xtm/lib/dot-keyboard';
 
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const BUSES = ['TB1', 'TB2', 'TB3', 'TB4', 'PARTY'];
-const nice = (d: string) => d.replace(/^TB(\d)$/, 'TB $1').replace(/^LINE(\d)$/, 'LINE $1');
+/** The lines' names (user, 2026-12-04: "name the channels of the intercom … the matrix points"): typed on the
+ *  M494's top screen (dot-keyboard.ts), kept in this browser, shown on its screen, the keys' strips, the IFB
+ *  lists and the matrix. No name: LINE n. */
+const NAMES_KEY = 'xtm.coms.names';
+const names: Record<string, string> = (() => { try { return JSON.parse(localStorage.getItem(NAMES_KEY) ?? '{}') ?? {}; } catch { return {}; } })();
+const setName = (d: string, v: string) => {
+  if (v) names[d] = v; else delete names[d];
+  try { localStorage.setItem(NAMES_KEY, JSON.stringify(names)); } catch { /* private window: this visit only */ }
+};
+const nice = (d: string) => names[d] ?? d.replace(/^TB(\d)$/, 'TB $1').replace(/^LINE(\d)$/, 'LINE $1');
 /** the router's transmitters on the matrix, by the names the router gives them (WebRouter SHORT_OUT) */
 const ROUTER_NAME: Record<string, string> = { 'MXL67-1': 'Repeater', 'MXL67-2': '1 kHz', 'MXL67-3': '400 Hz', 'MXL67-4': 'Bit Spitter', 'MXL67-5': 'Network', 'MXL67-6': 'MoIP' };
 const dB = (v: number) => (v <= -59.9 ? '−∞' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(Math.abs(v) < 10 && v % 1 ? 1 : 0)}`);
@@ -133,14 +143,16 @@ const m494Panel = (n: number): Panel => ({
 const M494_PANELS = LINES.map((n) => m494Panel(n));
 /** A line's name on a key: what it receives, short; else its number. */
 const shortName = (m: number) => {
-  const l = coms.s.rx[`line${m}` as RxSlot]?.label ?? '';
+  const l = names[`LINE${m}`] ?? coms.s.rx[`line${m}` as RxSlot]?.label ?? '';
   const t = dmText(l).replace(/\s+/g, '');
   return t ? t.slice(0, 4) : `L${m}`;
 };
 const m494Extra = (n: number) => {
   const rx = coms.s.rx[`line${n}` as RxSlot];
   const input = coms.online ? (rx?.label || rx?.flow || '-') : 'NO TAP';
-  return screen(2.5, 125.5, 38.1, 120.5, [input.slice(0, 10)], `LINE ${n} receives: ${input}`, 10)
+  const name = names[`LINE${n}`];
+  return screen(2.5, 125.5, 38.1, 120.5, [(name ?? input).slice(0, 10)], `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 10)
+    .replace('class="coms-screen"', `class="coms-screen coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
     + BANKS.map((b, k) => {
       const ms = LINES.slice(k * 4, k * 4 + 4);
       return screen(2.3, b.names + 2.2, 38.4, b.names - 1.8, ms.map((m) => (m === n ? 'PRTY' : shortName(m))), '', 4)
@@ -227,9 +239,9 @@ export class ComsView {
     racks.onChange(() => this.render()); // the flows the receivers offer
     racks.watch(shown);
     this.render();
-    this.el.addEventListener('click', (e) => { if (!this.order(e)) this.click(e); });
+    this.el.addEventListener('click', (e) => { if (!this.order(e) && !this.rename(e)) this.click(e); });
     this.el.addEventListener('contextmenu', (e) => this.order(e));
-    this.el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).closest('[data-coms-order]')) this.order(e); });
+    this.el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !this.order(e)) this.rename(e); });
     this.el.addEventListener('change', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-coms-rx]');
       if (t) coms.set({ rx: { [t.dataset.comsRx!]: t.value } });
@@ -273,6 +285,17 @@ export class ComsView {
         <div class="wbs-mod-does">${esc(does)}</div>
         <div class="wbs-mod-grp ir-panel-grp${dim}">${face}</div>
       </section></div>`;
+  }
+
+  /** A line's top screen clicked: the keyboard to name it. */
+  private rename(e: Event): boolean {
+    const sc = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-name]');
+    if (!sc) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    const d = sc.dataset.comsName!;
+    openDotKeyboard({ title: d.replace(/^LINE(\d)$/, 'LINE $1'), value: names[d] ?? '', max: 10, done: (v) => { setName(d, v); this.render(); } });
+    return true;
   }
 
   /** An INTERRUPT ORDER screen clicked or right clicked: the list of what it can be; picked, it is set. */
