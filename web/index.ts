@@ -112,22 +112,28 @@ const M451_EXTRA = rowScreen('OPERATOR', 120) + rowScreen('PRODUCER', 109) + row
   + screen(2.5, 39.5, 38.1, 35.5, ['TB1', 'TB2', 'TB3'], '', 4) + screen(2.5, 22.5, 38.1, 18.5, ['TB4', 'PRTY', 'ALL'], '', 4);
 
 /** A coms line (the M494), a key panel: its input on a little screen at the top; under it TALK and CUE LEVEL, CUE
- *  (PROGRAM down the line), the RX and TX lamps (user, 2026-12-04: "cue and levels and indicators above"); then two banks of four columns, one
- *  column per coms line, each a split pair: the upper key (its lamp in it) TALKs to that line (this line → it), the
+ *  (PROGRAM down the line), the RX and TX lamps at the knobs' top right (user, 2026-12-04: "cue and levels and indicators above", then
+ *  "the tx and rx lights should be to the top right of the knobs"); then three rows of three (user, 2026-12-04: "3 rows of 3"): one
+ *  cell per coms line, the ninth ALL (every other line at once), each a split pair: the upper key (its lamp in it) TALKs to that line (this line → it), the
  *  lower LISTENs (it → this line); its own column the white pair: PARTY (this line on the party bus) over TALK (the
  *  M451 down this line), at the bottom. */
 const lineKnob = (key: string, label: string, y: number) => knob(key, label, y, -60, 10, [[-60, '−∞'], [-20, '−20'], [0, '0'], [10, '+10']]);
-const BANK_X = [6.6, 15.8, 24.9, 34.1];
-/** the banks' rows: names strip top, upper key, lower key, number strip */
-const BANKS = [{ names: 57.5, up: 49.5, lo: 41.5, nums: 37 }, { names: 30.5, up: 22.5, lo: 14.5, nums: 10 }];
-/** the levels, CUE and the lamps, above the banks */
-const KNOB_Y = 108, CUE_Y = 85, LAMP_Y = 70;
+const BANK_X = COL3;
+/** the rows of three: names strip top, upper key, lower key, number strip */
+const BANKS = [77, 53, 29].map((names) => ({ names, up: names - 7.6, lo: names - 15.2, nums: names - 19.2 }));
+/** the cells, line order, three a row; the ninth: ALL */
+const CELLS = [...LINES, 'ALL'] as const;
+/** the levels and CUE above the rows; the lamps at the knobs' top right */
+const KNOB_Y = 106, CUE_Y = 89, LAMP_Y = 115.5;
 const m494Panel = (n: number): Panel => ({
   w: 40.64, top: 128, bottom: 4,
   items: [
-    ...LINES.flatMap((m, i): PanelItem[] => {
-      const b = BANKS[Math.floor(i / 4)]!, x = BANK_X[i % 4]!;
-      return m === n
+    ...CELLS.flatMap((m, i): PanelItem[] => {
+      const b = BANKS[Math.floor(i / 3)]!, x = BANK_X[i % 3]!;
+      return m === 'ALL'
+        ? [{ kind: 'push', key: 'talk_all', label: 'TALK to every line', at: [x, b.up], d: 7.2, colour: 'black' },
+          { kind: 'push', key: 'listen_all', label: 'LISTEN to every line', at: [x, b.lo], d: 7.2, colour: 'black' }]
+        : m === n
         ? [{ kind: 'push', key: 'party', label: 'PARTY: this line on the party bus', at: [x, b.up], d: 7.2, colour: 'white' },
           { kind: 'push', key: 'talk', label: 'TALK: the M451 down this line', at: [x, b.lo], d: 7.2, colour: 'white' }]
         : [{ kind: 'push', key: `to_LINE${m}`, label: `TALK to LINE ${m}`, at: [x, b.up], d: 7.2, colour: 'black' },
@@ -136,11 +142,13 @@ const m494Panel = (n: number): Panel => ({
     { ...lineKnob('talk_db', 'TALK LEVEL', KNOB_Y), at: [10.6, KNOB_Y], d: 8 }, { kind: 'text', at: [10.6, KNOB_Y - 9.5], s: 'TALK', size: 2.1 },
     { ...lineKnob('cue_db', 'CUE LEVEL', KNOB_Y), at: [30, KNOB_Y], d: 8 }, { kind: 'text', at: [30, KNOB_Y - 9.5], s: 'CUE', size: 2.1 },
     { kind: 'push', key: 'cue', label: 'CUE: PROGRAM down this line', at: [8, CUE_Y], d: 7.5, colour: 'black' },
-    { kind: 'led', label: 'receiving', at: [8, LAMP_Y], colour: 'green', meter: 'rx' }, { kind: 'text', at: [8, LAMP_Y - 4.5], s: 'RX', size: 2.1 },
-    { kind: 'led', label: 'transmitting', at: [32.6, LAMP_Y], colour: 'red', meter: 'tx' }, { kind: 'text', at: [32.6, LAMP_Y - 4.5], s: 'TX', size: 2.1 },
+    { kind: 'led', label: 'receiving', at: [17.4, LAMP_Y], colour: 'green', meter: 'rx' }, { kind: 'text', at: [17.4, LAMP_Y - 3.4], s: 'RX', size: 1.8 },
+    { kind: 'led', label: 'transmitting', at: [36.8, LAMP_Y], colour: 'red', meter: 'tx' }, { kind: 'text', at: [36.8, LAMP_Y - 3.4], s: 'TX', size: 1.8 },
   ],
 });
 const M494_PANELS = LINES.map((n) => m494Panel(n));
+/** every line but this one, as crosspoint names */
+const others = (n: number) => LINES.filter((m) => m !== n).map((m) => `LINE${m}`);
 /** A line's name on a key: what it receives, short; else its number. */
 const shortName = (m: number) => {
   const l = names[`LINE${m}`] ?? coms.s.rx[`line${m}` as RxSlot]?.label ?? '';
@@ -154,9 +162,9 @@ const m494Extra = (n: number) => {
   return screen(2.5, 125.5, 38.1, 120.5, [(name ?? input).slice(0, 10)], `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 10)
     .replace('class="coms-screen"', `class="coms-screen coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
     + BANKS.map((b, k) => {
-      const ms = LINES.slice(k * 4, k * 4 + 4);
-      return screen(2.3, b.names + 2.2, 38.4, b.names - 1.8, ms.map((m) => (m === n ? 'PRTY' : shortName(m))), '', 4)
-        + numbers(2.3, b.nums + 1.4, 38.4, b.nums - 1.6, ms.map(String));
+      const ms = CELLS.slice(k * 3, k * 3 + 3);
+      return screen(2.3, b.names + 2.2, 38.4, b.names - 1.8, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName(m))), '', 4)
+        + numbers(2.3, b.nums + 1.4, 38.4, b.nums - 1.6, ms.map((m) => (m === 'ALL' ? '' : String(m))));
     }).join('')
     + rowScreen('CUE', CUE_Y);
 };
@@ -328,7 +336,8 @@ export class ComsView {
           talk: coms.xp('TALK', d).on, cue: coms.xp('PROGRAM', d).on, party: coms.xp(d, 'PARTY').on,
           talk_db: coms.xp('TALK', d).db, cue_db: coms.xp('PROGRAM', d).db,
           ...Object.fromEntries(LINES.filter((m) => m !== n).flatMap((m) => [[`to_LINE${m}`, coms.xp(d, `LINE${m}`).on], [`from_LINE${m}`, coms.xp(`LINE${m}`, d).on]])),
-        }), (k) => k.startsWith('from_') || k === 'talk'), m494Extra(n)));
+          talk_all: others(n).every((m) => coms.xp(d, m).on), listen_all: others(n).every((m) => coms.xp(m, d).on),
+        }), (k) => k.startsWith('from_') || k === 'talk' || k === 'listen_all'), m494Extra(n)));
     }).join('');
     const ifbs = IFBS.map((n) => {
       const f = s.ifb[n - 1];
@@ -370,6 +379,12 @@ export class ComsView {
       if (key === 'talk') coms.set({ xp: { src: 'TALK', dst: d, on: !coms.xp('TALK', d).on } });
       else if (key === 'cue') coms.set({ xp: { src: 'PROGRAM', dst: d, on: !coms.xp('PROGRAM', d).on } });
       else if (key === 'party') coms.set({ xp: { src: d, dst: 'PARTY', on: !coms.xp(d, 'PARTY').on } });
+      else if (key === 'talk_all' || key === 'listen_all') {
+        // every other line, one crosspoint each: all on unless all are on already
+        const n = +d.slice(4), pair = (m: string): [string, string] => (key === 'talk_all' ? [d, m] : [m, d]);
+        const on = !others(n).every((m) => coms.xp(...pair(m)).on);
+        for (const m of others(n)) { const [src, dst] = pair(m); coms.set({ xp: { src, dst, on } }); }
+      }
       else if (key.startsWith('to_')) { const m = key.slice(3); coms.set({ xp: { src: d, dst: m, on: !coms.xp(d, m).on } }); }
       else if (key.startsWith('from_')) { const m = key.slice(5); coms.set({ xp: { src: m, dst: d, on: !coms.xp(m, d).on } }); }
     }
@@ -495,6 +510,10 @@ export class ComsView {
     }
     if (m.startsWith('M494.')) {
       const d = `LINE${m.slice(5)}`;
+      if (key === 'talk_all' || key === 'listen_all') {
+        const t = key === 'talk_all', all = others(+m.slice(5)).every((x) => (t ? coms.xp(d, x) : coms.xp(x, d)).on);
+        return post(t ? 'TALK to every line' : 'LISTEN to every line', String(all), 'true | false: one crosspoint per other line', { xp: t ? { src: d, dst: 'LINE…', on: !all } : { src: 'LINE…', dst: d, on: !all } }, t ? `xp["${d}>LINE…"]` : `xp["LINE…>${d}"]`);
+      }
       const [src, dst] = key === 'talk' ? ['TALK', d] : key === 'cue' ? ['PROGRAM', d] : key.startsWith('to_') ? [d, key.slice(3)] : key.startsWith('from_') ? [key.slice(5), d] : [d, 'PARTY'];
       return post(key.startsWith('to_') ? `TALK to ${nice(key.slice(3))}` : key.startsWith('from_') ? `LISTEN to ${nice(key.slice(5))}` : key.toUpperCase(), String(coms.xp(src, dst).on), 'true | false', { xp: { src, dst, on: !coms.xp(src, dst).on } }, `xp["${src}>${dst}"]`);
     }
