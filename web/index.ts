@@ -101,14 +101,17 @@ const M451_PANEL: Panel = {
 const M451_EXTRA = rowScreen('OPERATOR', 120) + rowScreen('PRODUCER', 109) + rowScreen('SLATE', 46)
   + screen(2.5, 39.5, 38.1, 35.5, ['TB1', 'TB2', 'TB3'], '', 4) + screen(2.5, 22.5, 38.1, 18.5, ['TB4', 'PRTY', 'ALL'], '', 4);
 
-/** A coms line (the M494), a key panel: its input on a little screen at the top; two banks of four columns, one
+/** A coms line (the M494), a key panel: its input on a little screen at the top; under it TALK and CUE LEVEL, CUE
+ *  (PROGRAM down the line), the RX and TX lamps (user, 2026-12-04: "cue and levels and indicators above"); then two banks of four columns, one
  *  column per coms line, each a split pair: the upper key (its lamp in it) TALKs to that line (this line → it), the
  *  lower LISTENs (it → this line); its own column the white pair: PARTY (this line on the party bus) over TALK (the
- *  M451 down this line). Under them TALK and CUE LEVEL, CUE (PROGRAM down the line), the RX and TX lamps. */
+ *  M451 down this line), at the bottom. */
 const lineKnob = (key: string, label: string, y: number) => knob(key, label, y, -60, 10, [[-60, '−∞'], [-20, '−20'], [0, '0'], [10, '+10']]);
 const BANK_X = [6.6, 15.8, 24.9, 34.1];
 /** the banks' rows: names strip top, upper key, lower key, number strip */
-const BANKS = [{ names: 115.5, up: 107.5, lo: 99.5, nums: 95 }, { names: 88.5, up: 80.5, lo: 72.5, nums: 68 }];
+const BANKS = [{ names: 57.5, up: 49.5, lo: 41.5, nums: 37 }, { names: 30.5, up: 22.5, lo: 14.5, nums: 10 }];
+/** the levels, CUE and the lamps, above the banks */
+const KNOB_Y = 108, CUE_Y = 85, LAMP_Y = 70;
 const m494Panel = (n: number): Panel => ({
   w: 40.64, top: 128, bottom: 4,
   items: [
@@ -120,11 +123,11 @@ const m494Panel = (n: number): Panel => ({
         : [{ kind: 'push', key: `to_LINE${m}`, label: `TALK to LINE ${m}`, at: [x, b.up], d: 7.2, colour: 'black' },
           { kind: 'push', key: `from_LINE${m}`, label: `LISTEN to LINE ${m}`, at: [x, b.lo], d: 7.2, colour: 'black' }];
     }),
-    { ...lineKnob('talk_db', 'TALK LEVEL', 49), at: [10.6, 49], d: 8 }, { kind: 'text', at: [10.6, 39.5], s: 'TALK', size: 2.1 },
-    { ...lineKnob('cue_db', 'CUE LEVEL', 49), at: [30, 49], d: 8 }, { kind: 'text', at: [30, 39.5], s: 'CUE', size: 2.1 },
-    { kind: 'push', key: 'cue', label: 'CUE: PROGRAM down this line', at: [8, 26], d: 7.5, colour: 'black' },
-    { kind: 'led', label: 'receiving', at: [8, 11], colour: 'green', meter: 'rx' }, { kind: 'text', at: [8, 6.5], s: 'RX', size: 2.1 },
-    { kind: 'led', label: 'transmitting', at: [32.6, 11], colour: 'red', meter: 'tx' }, { kind: 'text', at: [32.6, 6.5], s: 'TX', size: 2.1 },
+    { ...lineKnob('talk_db', 'TALK LEVEL', KNOB_Y), at: [10.6, KNOB_Y], d: 8 }, { kind: 'text', at: [10.6, KNOB_Y - 9.5], s: 'TALK', size: 2.1 },
+    { ...lineKnob('cue_db', 'CUE LEVEL', KNOB_Y), at: [30, KNOB_Y], d: 8 }, { kind: 'text', at: [30, KNOB_Y - 9.5], s: 'CUE', size: 2.1 },
+    { kind: 'push', key: 'cue', label: 'CUE: PROGRAM down this line', at: [8, CUE_Y], d: 7.5, colour: 'black' },
+    { kind: 'led', label: 'receiving', at: [8, LAMP_Y], colour: 'green', meter: 'rx' }, { kind: 'text', at: [8, LAMP_Y - 4.5], s: 'RX', size: 2.1 },
+    { kind: 'led', label: 'transmitting', at: [32.6, LAMP_Y], colour: 'red', meter: 'tx' }, { kind: 'text', at: [32.6, LAMP_Y - 4.5], s: 'TX', size: 2.1 },
   ],
 });
 const M494_PANELS = LINES.map((n) => m494Panel(n));
@@ -143,7 +146,7 @@ const m494Extra = (n: number) => {
       return screen(2.3, b.names + 2.2, 38.4, b.names - 1.8, ms.map((m) => (m === n ? 'PRTY' : shortName(m))), '', 4)
         + numbers(2.3, b.nums + 1.4, 38.4, b.nums - 1.6, ms.map(String));
     }).join('')
-    + rowScreen('CUE', 26);
+    + rowScreen('CUE', CUE_Y);
 };
 
 /** The headphone interrupt (user, 2026-12-04: "this needs 5 inputs for interrupt order … this is a gate that opens …
