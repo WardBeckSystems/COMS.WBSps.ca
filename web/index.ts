@@ -20,7 +20,7 @@
  * drawn in colour, nothing lit, and the receivers say 'no TAP'.
  */
 
-import { installKnobDefs, panelHtml, toT, fromT, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
+import { installKnobDefs, panelHtml, toT, fromT, rxScrew, rxSlotOpen, rxScrewClick, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
 import { racks } from '../../src/audio/engine/racks';
 import { shownFrames, putVar } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
@@ -309,8 +309,9 @@ export class ComsView {
         <div class="wbs-mod-grp ir-panel-grp${dim}">${face}</div>
       </section>`;
     }
-    return `<div class="ir-slot coms-slot" data-rack-units="${units}">
-      <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}</div>
+    // the receivers hidden in the module's bottom screw, as on the insert racks (src/modules/insert-rack.ts)
+    return `<div class="ir-slot coms-slot${rxSlotOpen(`coms.${mod}`)}" data-rack-units="${units}">
+      <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}</div>${rxScrew(`coms.${mod}`, coms.online ? `${model} receivers` : 'needs the Ward-Beck Audio Tap')}
       <section class="wbs-mod ir-mod coms-mod" data-coms="${mod}" aria-label="${esc(`${model} ${does}`)}" title="${esc(does)}">
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${esc(model)}</span></div>
         <div class="wbs-mod-does">${esc(does)}</div>
@@ -448,6 +449,7 @@ export class ComsView {
   }
 
   private click(e: Event): void {
+    if (rxScrewClick(e)) return;
     const x = (e.target as HTMLElement).closest<HTMLElement>('[data-xp]');
     if (x) { coms.set({ xp: { src: x.dataset.src, dst: x.dataset.dst, on: !coms.xp(x.dataset.src!, x.dataset.dst!).on } }); this.render(); return; }
     const t = (e.target as HTMLElement).closest<HTMLElement>('button[data-ir-mod]');
