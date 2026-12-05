@@ -22,6 +22,7 @@
 
 import { installKnobDefs, panelHtml, toT, fromT, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
 import { racks } from '../../src/audio/engine/racks';
+import { shownFrames, putVar } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
 import { FONT_5X7 } from '../../src/views/xtm/lib/font-5x7';
@@ -248,16 +249,19 @@ export interface ComsViewOptions { part?: 'coms' | 'ifb' }
 
 export class ComsView {
   private dragging = false;
+  /** what the lamps last drew from: the client's answer count, the rack's element */
+  private stamp = -1;
+  private drawn: Element | null = null;
   constructor(private el: HTMLElement, private opts: ComsViewOptions = {}) {}
 
   build(): this {
     installKnobDefs();
-    // (the IFBs' element is display: contents, never an offsetParent: its rack's bay is asked)
-    const shown = () => (this.opts.part === 'ifb' ? this.el.parentElement : this.el)?.offsetParent != null;
+    // lazy: polled and drawn only while on screen (the IFBs' element is display: contents, it has no box: its rack's bay is watched)
+    const seen = (this.opts.part === 'ifb' ? this.el.parentElement : null) ?? this.el;
     coms.onChange(() => this.render());
-    coms.watch(shown);
+    coms.watch(seen);
     racks.onChange(() => this.render()); // the flows the receivers offer
-    racks.watch(shown);
+    racks.watch(seen);
     this.render();
     this.el.addEventListener('click', (e) => { if (!this.tape(e) && !this.order(e) && !this.rename(e)) this.click(e); });
     this.el.addEventListener('contextmenu', (e) => this.order(e));
@@ -273,8 +277,13 @@ export class ComsView {
     this.el.addEventListener('pointerdown', (e) => this.drag(e));
     this.el.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
     registerApiHover((el) => this.apiOf(el));
-    const tick = () => { requestAnimationFrame(tick); if (shown()) this.paint(); };
-    tick();
+    // lazy: a frame loop only while on screen, and it draws only when the TAP said something new (or the rack was drawn again)
+    shownFrames(seen, () => {
+      if (coms.stamp === this.stamp && this.el.firstElementChild === this.drawn) return;
+      this.stamp = coms.stamp;
+      this.drawn = this.el.firstElementChild;
+      this.paint();
+    });
     return this;
   }
 
@@ -514,7 +523,7 @@ export class ComsView {
       const l = lamps[m.dataset.coms!] ?? {};
       m.querySelectorAll<HTMLElement>('[data-ir-lamp]').forEach((e) => e.classList.toggle('lit', on && !!l[e.dataset.irLamp!]));
     });
-    const bar = (e: HTMLElement, db: number | undefined) => e.style.setProperty('--h', `${Math.max(0, Math.min(100, (((db ?? -120) + 60) / 60) * 100)).toFixed(0)}%`);
+    const bar = (e: HTMLElement, db: number | undefined) => putVar(e, '--h', `${Math.max(0, Math.min(100, (((db ?? -120) + 60) / 60) * 100)).toFixed(0)}%`);
     this.el.querySelectorAll<HTMLElement>('[data-src-bar]').forEach((e) => bar(e, s.src_dbfs[e.dataset.srcBar!]));
     this.el.querySelectorAll<HTMLElement>('[data-dst-bar]').forEach((e) => bar(e, s.dst_dbfs[e.dataset.dstBar!]));
   }

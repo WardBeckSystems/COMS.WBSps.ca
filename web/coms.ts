@@ -7,6 +7,8 @@
  * TAP's word on it.
  */
 
+import { ShownTimer } from '../../src/modules/visible-loop';
+
 const DAEMON = 'http://localhost:8467';
 
 /** the coms lines, M494s (user, 2026-12-04: "make it 8 coms lines") */
@@ -45,21 +47,19 @@ const blank = (): Coms => ({
 class ComsClient {
   s: Coms = blank();
   online = false;
+  /** counts the TAP's answers (a view draws its lamps and meters again only when this moved) */
+  stamp = 0;
   private listeners = new Set<() => void>();
   private shape = '';
-  private timer = 0;
+  /** ten times a second while any view watching shows (lazy: nothing while none does) */
+  private timer = new ShownTimer(100, () => void this.poll());
   private busy = false;
 
   onChange(cb: () => void): void { this.listeners.add(cb); }
   private emit(): void { this.listeners.forEach((cb) => cb()); }
 
-  private seen: Array<() => boolean> = [];
   /** Poll while any of the views watching shows (the COMS rack; the IFBs in the Monitoring rack). */
-  watch(visible: () => boolean): void {
-    this.seen.push(visible);
-    if (this.timer) return;
-    this.timer = window.setInterval(() => { if (this.seen.some((v) => v())) void this.poll(); }, 100);
-  }
+  watch(el: Element): void { this.timer.watch(el); }
 
   xp(src: string, dst: string): Xp { return this.s.xp[`${src}>${dst}`] ?? { on: false, db: 0 }; }
 
@@ -69,8 +69,9 @@ class ComsClient {
     try {
       this.s = { ...blank(), ...(await (await fetch(`${DAEMON}/api/coms`, { cache: 'no-store' })).json()) };
       this.online = true;
+      this.stamp++;
     } catch {
-      if (this.online) { this.online = false; this.shape = ''; this.emit(); }
+      if (this.online) { this.online = false; this.stamp++; this.shape = ''; this.emit(); }
       return;
     } finally {
       this.busy = false;
@@ -93,8 +94,9 @@ class ComsClient {
     const fi = body.ifb as { n: number; slot?: number; input?: string } | undefined;
     if (fi?.slot && fi.input !== undefined) { const f = this.s.ifb[fi.n - 1]; if (f) { f.order = [...(f.order ?? [])]; f.order[fi.slot - 1] = fi.input; this.shape = ''; this.emit(); } }
     for (const k of ['op_talk', 'prod_talk', 'slate', 'threshold_db', 'level_db'] as const) if (k in body) (this.s as any)[k] = body[k];
+    this.stamp++; // shown at once
     void fetch(`${DAEMON}/api/coms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(async (r) => { if (r.ok) this.s = { ...blank(), ...(await r.json()) }; })
+      .then(async (r) => { if (r.ok) { this.s = { ...blank(), ...(await r.json()) }; this.stamp++; } })
       .catch(() => {})
       .finally(() => { this.shape = ''; void this.poll(); });
     return null;
