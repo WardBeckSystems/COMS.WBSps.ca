@@ -498,7 +498,8 @@ export class ComsView {
       </section></div>`;
     const tests = [0, 1].map((m) => this.slot('', `TVU${m + 1}`, 'VU', 'Test Meters', onPanel(panelHtml({ id: `TVU${m + 1}` }, TEST_PANEL, {}), testExtra(m))));
     // MICROCOM III: the assignment software's screen, four modules wide (an 80 × 25 screen is 1.6 : 1)
-    const mc3 = `<div class="ir-slot coms-slot coms-mc3" data-rack-units="4">
+    // (a fifth module where its row has one free: the screen as big as the 3U height allows, rack-ratio.ts)
+    const mc3 = `<div class="ir-slot coms-slot coms-mc3" data-rack-units="4" data-rack-grow="5">
       <section class="wbs-mod ir-mod coms-mod" data-coms="MC3" aria-label="MICROCOM III Assignment Software" title="MicroCOM III: the intercom matrix's assignment software (click the screen to type; Alt+1 … Alt+0 = F1 … F10)">
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>MICROCOM III</span></div>
         <div class="wbs-mod-does">Assignment Software</div>
