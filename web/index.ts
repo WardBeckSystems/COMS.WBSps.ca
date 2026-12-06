@@ -360,7 +360,7 @@ export class ComsView {
       return `<section class="wbs-mod ir-mod coms-mod coms-ifb" data-coms="${mod}" aria-label="${esc(`${model} ${does}`)}" title="${esc(does)}">
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${esc(model)}</span></div>
         <div class="wbs-mod-does">${esc(does)}</div>
-        <div class="wbs-mod-grp ir-rx coms-rx" data-title="PROGRAM">${hat}</div>
+        <div class="wbs-mod-grp ir-rx coms-rx">${hat}</div>
         <div class="wbs-mod-grp ir-panel-grp${dim}">${face}</div>
       </section>`;
     }
