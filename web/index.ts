@@ -20,7 +20,7 @@
  * drawn in colour, nothing lit, and the receivers say 'no TAP'.
  */
 
-import { installKnobDefs, panelHtml, toT, fromT, rxScrew, rxSlotOpen, rxScrewClick, moveVane, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
+import { installKnobDefs, panelHtml, toT, fromT, rxScrew, rxSlotOpen, rxScrewClick, moveVane, vuSize, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
 import { racks } from '../../src/audio/engine/racks';
 import { shownFrames, putVar } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
@@ -269,7 +269,7 @@ const testChoices = (): DotChoice[] => [
 const TEST_X = [11, 29.6];
 /** each VU the M467's size on screen (user, 2026-12-05: "these vertical meters should always be the same size as the
  *  M467"): its 22 × 80 mm on a 55.49 mm panel, scaled to this 40.64 mm one; under the screen that names it */
-const M467_VU: [number, number] = [22 * 40.64 / 55.49, 80 * 40.64 / 55.49];
+const M467_VU = vuSize(40.64);
 const TEST_PANEL: Panel = {
   w: 40.64, top: 128, bottom: 4,
   items: TEST_X.map((x, j): PanelItem => ({ kind: 'vu', at: [x, 116 - M467_VU[1] / 2], w: M467_VU[0], h: M467_VU[1], meter: `test${j}` })),
