@@ -31,6 +31,7 @@ import { coms, SOURCES, DESTS, LINES, type RxSlot } from './coms';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
 import { openDotKeyboard } from '../../src/views/xtm/lib/dot-keyboard';
 import { mountMc3 } from './mc3';
+import { PANEL, popOutPanel } from '../../src/app/lower-unit-switcher';
 
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -314,7 +315,11 @@ export class ComsView {
     racks.onChange(() => this.render()); // the flows the receivers offer
     racks.watch(seen);
     this.render();
-    this.el.addEventListener('click', (e) => { if (!this.tape(e) && !this.order(e) && !this.test(e) && !this.rename(e)) this.click(e); });
+    this.el.addEventListener('click', (e) => {
+      // under the bottom screw (user, 2026-12-06: "click the screw to 'Get to the bottom of that'"): the line alone in its own window
+      const po = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-popout]');
+      if (po) { popOutPanel(po.dataset.comsPopout!); return; }
+      if (!this.tape(e) && !this.order(e) && !this.test(e) && !this.rename(e)) this.click(e); });
     this.el.addEventListener('contextmenu', (e) => { if (!this.order(e)) this.test(e); });
     this.el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !this.order(e)) this.rename(e); });
     this.el.addEventListener('change', (e) => {
@@ -362,7 +367,8 @@ export class ComsView {
     // the receivers hidden in the module's bottom screw, as on the insert racks (src/modules/insert-rack.ts)
     // no receivers (the TEST VUs): no drawer, no screw to open one
     return `<div class="ir-slot coms-slot${hat ? rxSlotOpen(`coms.${mod}`) : ''}" data-rack-units="${units}">${hat ? `
-      <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}</div>${rxScrew(`coms.${mod}`, coms.online ? `${model} receivers` : 'needs the Ward-Beck Audio Tap')}` : ''}
+      <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}${model === 'M494' && !PANEL ? `
+        <button type="button" class="coms-popout" data-coms-popout="${mod}" title="${esc(`${mod} alone in its own window, at its own address (…/${mod})`)}">POP OUT</button>` : ''}</div>${rxScrew(`coms.${mod}`, coms.online ? `${model} receivers` : 'needs the Ward-Beck Audio Tap')}` : ''}
       <section class="wbs-mod ir-mod coms-mod" data-coms="${mod}" aria-label="${esc(`${model} ${does}`)}" title="${esc(does)}">
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${esc(model)}</span></div>
         <div class="wbs-mod-does">${esc(does)}</div>
@@ -505,6 +511,8 @@ export class ComsView {
         <div class="wbs-mod-does">Assignment Software</div>
         <div class="wbs-mod-grp ir-panel-grp mc3-face"><div class="mc3-crt"><div class="mc3-glass" data-mc3></div></div></div>
       </section></div>`;
+    // a lone panel at its own address: only that module
+    if (PANEL && this.opts.part !== 'ifb') { this.mount(lines.filter((_, i) => `M494.${LINES[i]}` === PANEL)); return; }
     this.mount(this.opts.part === 'ifb' ? ifbs : [m451, ...lines,
       jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→'), jump(1, 'PANELS', 'Back to the Panels', '←<br>PANELS'), matrix, ...tests, mc3]);
     const glass = this.el.querySelector<HTMLElement>('[data-mc3]');
