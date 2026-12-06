@@ -31,7 +31,7 @@ import { coms, SOURCES, DESTS, LINES, type RxSlot } from './coms';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
 import { openDotKeyboard } from '../../src/views/xtm/lib/dot-keyboard';
 import { mountMc3 } from './mc3';
-import { PANEL, popOutPanel } from '../../src/app/lower-unit-switcher';
+import { PANEL, popOutPanel, panelOut, onPanels, panelUrl } from '../../src/app/lower-unit-switcher';
 
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -58,8 +58,10 @@ const dB = (v: number) => (v <= -59.9 ? '−∞' : `${v > 0 ? '+' : v < 0 ? '−
 
 /** Panel millimetres → a box over the panel (every COMS face is 40.64 wide, 128 … 4). */
 const W = 40.64, TOP = 128, SPAN = 124;
+/** the panel's width the screens are placed on: one module, or the lone panel's five (WIDE) */
+let faceW = W;
 const box = (x0: number, y0: number, x1: number, y1: number) =>
-  `left:${((x0 / W) * 100).toFixed(2)}%;top:${(((TOP - y0) / SPAN) * 100).toFixed(2)}%;width:${(((x1 - x0) / W) * 100).toFixed(2)}%;height:${(((y0 - y1) / SPAN) * 100).toFixed(2)}%`;
+  `left:${((x0 / faceW) * 100).toFixed(2)}%;top:${(((TOP - y0) / SPAN) * 100).toFixed(2)}%;width:${(((x1 - x0) / faceW) * 100).toFixed(2)}%;height:${(((y0 - y1) / SPAN) * 100).toFixed(2)}%`;
 /** Text the 5x7 font has (upper case; the rest a blank). */
 const dmText = (t: string) => [...t.toUpperCase().replace(/[—–]/g, '-')].map((c) => (FONT_5X7[c] ? c : ' ')).join('');
 /** A dot-matrix window: `cells` names side by side (one per column), or one line of text. Red, or yellow for a
@@ -163,6 +165,51 @@ const m494Panel = (n: number): Panel => ({
   ],
 });
 const M494_PANELS = LINES.map((n) => m494Panel(n));
+
+/**
+ * A line alone at its own address (PANEL): five modules wide, everything twice the size (user, 2026-12-06: "when the
+ * intercom is in full screen mode... the buttons should be 2X in size spread across M494-1 2 3 4 5 modules"): the name
+ * across the top, the levels, lamps and CUE under it, then the nine cells in one row, a names screen and a yellow strip
+ * per three as on the module.
+ */
+const WIDE = 5, WW = W * WIDE;
+const WCELL = WW / 9, wx = (i: number) => WCELL * (i + 0.5);
+const WB = { names: 73, up: 57, lo: 41, nums: 28 };
+const m494Wide = (n: number): Panel => ({
+  w: WW, top: 128, bottom: 4,
+  items: [
+    ...CELLS.flatMap((m, i): PanelItem[] => {
+      const x = wx(i), d = 14.4;
+      return m === 'ALL'
+        ? [{ kind: 'push', key: 'talk_all', label: 'TALK to every line', at: [x, WB.up], d, colour: 'black' },
+          { kind: 'push', key: 'listen_all', label: 'LISTEN to every line', at: [x, WB.lo], d, colour: 'black' }]
+        : m === n
+        ? [{ kind: 'push', key: 'party', label: 'PARTY: this line on the party bus', at: [x, WB.up], d, colour: 'white' },
+          { kind: 'push', key: 'talk', label: 'TALK: the M451 down this line', at: [x, WB.lo], d, colour: 'white' }]
+        : [{ kind: 'push', key: `to_LINE${m}`, label: `TALK to LINE ${m}`, at: [x, WB.up], d, colour: 'black' },
+          { kind: 'push', key: `from_LINE${m}`, label: `LISTEN to LINE ${m}`, at: [x, WB.lo], d, colour: 'black' }];
+    }),
+    { ...lineKnob('talk_db', 'TALK LEVEL', 104), at: [26, 104], d: 16 }, { kind: 'text', at: [26, 86.5], s: 'TALK', size: 3.6 },
+    { ...lineKnob('cue_db', 'CUE LEVEL', 104), at: [66, 104], d: 16 }, { kind: 'text', at: [66, 86.5], s: 'CUE', size: 3.6 },
+    { kind: 'led', label: 'receiving', at: [43, 118], colour: 'green', meter: 'rx', size: 7 }, { kind: 'text', at: [43, 112.5], s: 'RX', size: 3.6 },
+    { kind: 'led', label: 'transmitting', at: [83, 118], colour: 'red', meter: 'tx', size: 7 }, { kind: 'text', at: [83, 112.5], s: 'TX', size: 3.6 },
+    { kind: 'push', key: 'cue', label: 'CUE: PROGRAM down this line', at: [116, 100], d: 15, colour: 'black' },
+  ],
+});
+const M494_WIDE = LINES.map((n) => m494Wide(n));
+const m494WideExtra = (n: number) => {
+  const rx = coms.s.rx[`line${n}` as RxSlot];
+  const input = coms.online ? (rx?.label || rx?.flow || '-') : 'NO TAP';
+  const name = names[`LINE${n}`];
+  return screen(100, 126, 200, 117, [(name ?? input).slice(0, 10)], `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 10, 'yellow')
+    .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
+    + [0, 1, 2].map((k) => {
+      const ms = CELLS.slice(k * 3, k * 3 + 3), x0 = WCELL * 3 * k + 1.2, x1 = WCELL * 3 * (k + 1) - 1.2;
+      return screen(x0, WB.names + 4.2, x1, WB.names - 3.6, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName(m))), '', 4)
+        + numbers(x0, WB.nums + 3, x1, WB.nums - 3, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`);
+    }).join('')
+    + screen(127, 105, 200, 95, ['CUE'], '', 8);
+};
 /** every line but this one, as crosspoint names */
 const others = (n: number) => LINES.filter((m) => m !== n).map((m) => `LINE${m}`);
 /** A line's name on a key: what it receives, short; else its number. */
@@ -311,6 +358,7 @@ export class ComsView {
     // lazy: polled and drawn only while on screen (the IFBs' element is display: contents, it has no box: its rack's bay is watched)
     const seen = (this.opts.part === 'ifb' ? this.el.parentElement : null) ?? this.el;
     coms.onChange(() => this.render());
+    onPanels(() => this.render()); // a line moved out to its own window, or back
     coms.watch(seen);
     racks.onChange(() => this.render()); // the flows the receivers offer
     racks.watch(seen);
@@ -318,7 +366,7 @@ export class ComsView {
     this.el.addEventListener('click', (e) => {
       // under the bottom screw (user, 2026-12-06: "click the screw to 'Get to the bottom of that'"): the line alone in its own window
       const po = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-popout]');
-      if (po) { popOutPanel(po.dataset.comsPopout!); return; }
+      if (po) { e.preventDefault(); popOutPanel(po.dataset.comsPopout!); return; }
       if (!this.tape(e) && !this.order(e) && !this.test(e) && !this.rename(e)) this.click(e); });
     this.el.addEventListener('contextmenu', (e) => { if (!this.order(e)) this.test(e); });
     this.el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !this.order(e)) this.rename(e); });
@@ -372,7 +420,8 @@ export class ComsView {
       <section class="wbs-mod ir-mod coms-mod" data-coms="${mod}" aria-label="${esc(`${model} ${does}`)}" title="${esc(does)}">
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${esc(model)}</span></div>
         <div class="wbs-mod-does">${esc(does)}</div>
-        <div class="wbs-mod-grp ir-panel-grp${dim}">${face}</div>
+        <div class="wbs-mod-grp ir-panel-grp${dim}">${face}</div>${!PANEL && panelOut(mod) ? `
+        <a class="coms-moved" href="${esc(panelUrl(mod))}" data-coms-popout="${mod}" title="${esc(`${mod} is out in its own window: bring it forward`)}"><b>MOVED</b><span>${esc(panelUrl(mod).replace(/^https?:\/\//, ''))}</span></a>` : ''}
       </section></div>`;
   }
 
@@ -464,14 +513,18 @@ export class ComsView {
       })), M451_EXTRA));
     const lines = LINES.map((n) => {
       const d = `LINE${n}`;
-      return this.slot(this.pick(`line${n}` as RxSlot, `LINE ${n} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[d] ?? '')}">${esc(s.flows[d] ?? '')}</div>`,
+      const wide = PANEL === `M494.${n}`;
+      faceW = wide ? WW : W;
+      const out = this.slot(this.pick(`line${n}` as RxSlot, `LINE ${n} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[d] ?? '')}">${esc(s.flows[d] ?? '')}</div>`,
         `M494.${n}`, 'M494', `Coms Line ${n}`,
-        onPanel(keyify(panelHtml({ id: `M494.${n}` }, M494_PANELS[n - 1]!, {
+        onPanel(keyify(panelHtml({ id: `M494.${n}` }, (wide ? M494_WIDE : M494_PANELS)[n - 1]!, {
           talk: coms.xp('TALK', d).on, cue: coms.xp('PROGRAM', d).on, party: coms.xp(d, 'PARTY').on,
           talk_db: coms.xp('TALK', d).db, cue_db: coms.xp('PROGRAM', d).db,
           ...Object.fromEntries(LINES.filter((m) => m !== n).flatMap((m) => [[`to_LINE${m}`, coms.xp(d, `LINE${m}`).on], [`from_LINE${m}`, coms.xp(`LINE${m}`, d).on]])),
           talk_all: others(n).every((m) => coms.xp(d, m).on), listen_all: others(n).every((m) => coms.xp(m, d).on),
-        }), (k) => k.startsWith('from_') || k === 'talk' || k === 'listen_all'), m494Extra(n)));
+        }), (k) => k.startsWith('from_') || k === 'talk' || k === 'listen_all'), wide ? m494WideExtra(n) : m494Extra(n)), wide ? WIDE : 1);
+      faceW = W;
+      return wide ? out.replace('class="wbs-mod ir-mod coms-mod"', 'class="wbs-mod ir-mod coms-mod coms-wide"') : out;
     });
     const ifbs = IFBS.map((n) => {
       const f = s.ifb[n - 1];
