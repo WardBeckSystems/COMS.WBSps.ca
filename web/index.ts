@@ -76,6 +76,18 @@ export function screen(x0: number, y0: number, x1: number, y1: number, cells: st
   }).join('');
   return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title || cells.join(' · '))}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
+/** A dot-matrix window of two lines (user, 2026-12-06: "I think we can afford 2 lines of 8"): `text` broken after
+ *  `per` characters (at a space when there is one). */
+function screen2(x0: number, y0: number, x1: number, y1: number, text: string, title: string, per = 8, ink: 'red' | 'yellow' = 'yellow'): string {
+  const t = dmText(text).trim();
+  let cut = t.length > per ? t.lastIndexOf(' ', per) : t.length;
+  if (cut <= 0) cut = Math.min(per, t.length);
+  const rows = [t.slice(0, cut).trim(), t.slice(cut).trim().slice(0, per)];
+  const cw = per * 6.2 + 2, vbw = cw, vbh = 18;
+  const on = ink === 'yellow' ? DM_YELLOW : '#ff3b2f', off = ink === 'yellow' ? '#2a2304' : '#2a0907';
+  const dots = rows.map((r, i) => renderDotMatrix(r.padEnd(per, ' '), (cw - per * 6.2) / 2 + 1.6, 1 + i * 9, 1, on, off)).join('');
+  return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title)}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
+}
 /** The yellow strips' own labels (user, 2026-12-04: "clicking this yellow strip should allow them to type anything into
  *  it … like their own label"): by strip cell (`LINE3.1.2`), kept in this browser; none: the column number. */
 const TAPES_KEY = 'xtm.coms.tapes';
@@ -84,11 +96,20 @@ const setTape = (id: string, v: string) => {
   if (v) tapes[id] = v; else delete tapes[id];
   try { localStorage.setItem(TAPES_KEY, JSON.stringify(tapes)); } catch {}
 };
+/** A strip cell's colour (user, 2026-12-06: "when a user clicks this labels they should have red orange yellow and the
+ *  colours"): by strip cell, kept in this browser; none: the strip's yellow. */
+const TAPE_COLS_KEY = 'xtm.coms.tapecols';
+export const TAPE_COLOURS: [string, string][] = [['RED', '#e8432e'], ['ORANGE', '#f08a24'], ['YELLOW', '#f3d53a'], ['GREEN', '#4fbf4a'], ['BLUE', '#4a8fe0'], ['VIOLET', '#9a6ad8'], ['WHITE', '#f2f2ee']];
+const tapeCols: Record<string, string> = (() => { try { return JSON.parse(localStorage.getItem(TAPE_COLS_KEY) ?? '{}') ?? {}; } catch { return {}; } })();
+const setTapeCol = (id: string, c: string) => {
+  if (c && c !== '#f3d53a') tapeCols[id] = c; else delete tapeCols[id];
+  try { localStorage.setItem(TAPE_COLS_KEY, JSON.stringify(tapeCols)); } catch {}
+};
 /** The yellow strip under a bank of keys: the column numbers, or the label written on each (a click: write one). */
 const numbers = (x0: number, y0: number, x1: number, y1: number, nums: string[], id = '') =>
   `<div class="coms-nums" style="${box(x0, y0, x1, y1)}">${nums.map((n, i) => {
     const t = id ? `${id}.${i}` : '';
-    return t ? `<span class="coms-tape${tapes[t] ? ' coms-tape-own' : ''}" data-coms-tape="${t}" data-num="${esc(n)}" role="button" tabindex="0" title="Click: write a label">${esc(tapes[t] ?? n)}</span>` : `<span>${esc(n)}</span>`;
+    return t ? `<span class="coms-tape${tapes[t] ? ' coms-tape-own' : ''}" data-coms-tape="${t}" data-num="${esc(n)}"${tapeCols[t] ? ` style="background:${tapeCols[t]}"` : ''} role="button" tabindex="0" title="Click: write a label">${esc(tapes[t] ?? n)}</span>` : `<span>${esc(n)}</span>`;
   }).join('')}</div>`;
 /** Put the extras (screens, strips) on a panel. */
 const onPanel = (html: string, extra: string) => html.replace(/<\/div>$/, `${extra}</div>`);
@@ -201,14 +222,30 @@ const m494WideExtra = (n: number) => {
   const rx = coms.s.rx[`line${n}` as RxSlot];
   const input = coms.online ? (rx?.label || rx?.flow || '-') : 'NO TAP';
   const name = names[`LINE${n}`];
-  return screen(100, 126, 200, 117, [(name ?? input).slice(0, 10)], `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 10, 'yellow')
+  return screen2(100, 127, 200, 113, name ?? input, `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 8)
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
     + [0, 1, 2].map((k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3), x0 = WCELL * 3 * k + 1.2, x1 = WCELL * 3 * (k + 1) - 1.2;
       return screen(x0, WB.names + 4.2, x1, WB.names - 3.6, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName(m))), '', 4)
         + numbers(x0, WB.nums + 3, x1, WB.nums - 3, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`);
     }).join('')
-    + screen(127, 105, 200, 95, ['CUE'], '', 8);
+    + cueScreen(n, 127, 105, 200, 95)
+    + rxHit(n, 35, 124, 51, 108);
+};
+/** What a line's CUE sends (user, 2026-12-06: "the CUE is the input for this user's panel"): its own input, else PROGRAM. */
+const cueName = (n: number) => {
+  const c = coms.s.rx[`cue${n}` as RxSlot];
+  return c?.flow ? (c.label || c.flow) : 'PROGRAM';
+};
+/** The CUE screen: what CUE sends; a click, the list of inputs (a drop-down at the CUE in place of the RECEIVERS drawer). */
+const cueScreen = (n: number, x0: number, y0: number, x1: number, y1: number, width = 8) =>
+  screen(x0, y0, x1, y1, [cueName(n).slice(0, width)], `CUE sends ${cueName(n)} (click: choose its input)`, width)
+    .replace('class="coms-screen"', `class="coms-screen coms-pick" data-coms-pick="cue${n}" role="button" tabindex="0"`);
+/** Over the RX lamp and its name: a click, the list of what this line receives (user, 2026-12-06: "this needs an input …
+ *  it could be the sound card … or anything as a tx input"). */
+const rxHit = (n: number, x0: number, y0: number, x1: number, y1: number) => {
+  const rx = coms.s.rx[`line${n}` as RxSlot];
+  return `<div class="coms-pick coms-rx-hit" data-coms-pick="line${n}" role="button" tabindex="0" style="${box(x0, y0, x1, y1)}" title="${esc(`RX: LINE ${n} receives ${rx?.flow ? (rx.label || rx.flow) : 'nothing'} (click: choose its input)`)}"></div>`;
 };
 /** every line but this one, as crosspoint names */
 const others = (n: number) => LINES.filter((m) => m !== n).map((m) => `LINE${m}`);
@@ -229,7 +266,8 @@ const m494Extra = (n: number) => {
       return screen(2.3, b.names + 2.2, 38.4, b.names - 1.8, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName(m))), '', 4)
         + numbers(2.3, b.nums + 1.4, 38.4, b.nums - 1.6, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`);
     }).join('')
-    + rowScreen('CUE', CUE_Y);
+    + cueScreen(n, 14, CUE_Y + 2.6, 37.6, CUE_Y - 2.6)
+    + rxHit(n, 13.4, 120, 21.4, 109);
 };
 
 /** The headphone interrupt (user, 2026-12-04: "this needs 5 inputs for interrupt order … this is a gate that opens …
@@ -367,9 +405,9 @@ export class ComsView {
       // under the bottom screw (user, 2026-12-06: "click the screw to 'Get to the bottom of that'"): the line alone in its own window
       const po = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-popout]');
       if (po) { e.preventDefault(); popOutPanel(po.dataset.comsPopout!); return; }
-      if (!this.tape(e) && !this.order(e) && !this.test(e) && !this.rename(e)) this.click(e); });
+      if (!this.tape(e) && !this.order(e) && !this.test(e) && !this.rename(e) && !this.pickInput(e)) this.click(e); });
     this.el.addEventListener('contextmenu', (e) => { if (!this.order(e)) this.test(e); });
-    this.el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !this.order(e)) this.rename(e); });
+    this.el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !this.order(e) && !this.pickInput(e)) this.rename(e); });
     this.el.addEventListener('change', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-coms-rx]');
       if (t) coms.set({ rx: { [t.dataset.comsRx!]: t.value } });
@@ -425,6 +463,26 @@ export class ComsView {
       </section></div>`;
   }
 
+  /** The CUE screen or the RX lamp clicked: the list of inputs, the sound cards first, then every MXL flow; picked, it is set. */
+  private pickInput(e: Event): boolean {
+    const sc = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-pick]');
+    if (!sc) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (dotMenuOpenFrom(sc)) { closeDotMenu(); return true; }
+    if (!coms.online) return true;
+    const slot = sc.dataset.comsPick as RxSlot, cue = slot.startsWith('cue');
+    const cur = coms.s.rx[slot]?.flow ?? '';
+    const choices: DotChoice[] = [
+      { value: '', label: cue ? 'PROGRAM' : '- none -' },
+      ...(coms.s.hw_inputs ?? []).map((h): DotChoice => ({ value: h.id, label: h.label, group: 'SOUND CARDS' })),
+      ...racks.flows.filter((x) => !x.id.startsWith('wbs-coms-')).map((x): DotChoice => ({ value: x.id, label: x.label, group: 'MXL', title: `${x.channels} ch · ${x.rate / 1000} kHz` })),
+    ];
+    if (cur && !choices.some((c) => c.value === cur)) choices.push({ value: cur, label: coms.s.rx[slot]?.label || cur });
+    openDotMenu(sc, choices, cur, (v) => coms.set({ rx: { [slot]: v } }), undefined, cue ? `LINE ${slot.slice(3)} CUE` : `LINE ${slot.slice(4)} RX`);
+    return true;
+  }
+
   /** A line's top screen clicked: the keyboard to name it. */
   /** A yellow strip cell clicked: written on in place; Enter (or clicking away) keeps it, Escape leaves it. */
   private tape(e: Event): boolean {
@@ -440,7 +498,20 @@ export class ComsView {
     inp.placeholder = t.dataset.num ?? '';
     inp.maxLength = 12;
     inp.setAttribute('aria-label', 'Label');
-    t.replaceChildren(inp);
+    // the colours under it (user, 2026-12-06: "red orange yellow and the colours"): a click colours the cell
+    const pal = document.createElement('div');
+    pal.className = 'coms-tape-cols';
+    for (const [name, hex] of TAPE_COLOURS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.title = name;
+      b.style.background = hex;
+      if ((t.style.background || '') && t.style.backgroundColor === b.style.backgroundColor) b.className = 'on';
+      b.addEventListener('pointerdown', (p) => p.preventDefault()); // the label keeps its caret
+      b.addEventListener('click', (c) => { c.stopPropagation(); setTapeCol(id, hex); t.style.background = hex; pal.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); inp.focus(); });
+      pal.append(b);
+    }
+    t.replaceChildren(inp, pal);
     inp.focus();
     let done = false;
     const end = (keep: boolean) => {
@@ -461,7 +532,7 @@ export class ComsView {
     e.preventDefault();
     e.stopPropagation();
     const d = sc.dataset.comsName!;
-    openDotKeyboard({ title: d.replace(/^LINE(\d)$/, 'LINE $1'), value: names[d] ?? '', max: 10,
+    openDotKeyboard({ title: d.replace(/^LINE(\d)$/, 'LINE $1'), value: names[d] ?? '', max: PANEL === `M494.${d.slice(4)}` ? 16 : 10,
       // T9 offers the names on the panels first: the lines' names and what they receive
       words: [...Object.values(names), ...Object.values(coms.s.rx).map((r) => r?.label ?? '')].filter(Boolean) as string[], done: (v) => { setName(d, v); this.render(); } });
     return true;
@@ -515,7 +586,8 @@ export class ComsView {
       const d = `LINE${n}`;
       const wide = PANEL === `M494.${n}`;
       faceW = wide ? WW : W;
-      const out = this.slot(this.pick(`line${n}` as RxSlot, `LINE ${n} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[d] ?? '')}">${esc(s.flows[d] ?? '')}</div>`,
+      // alone in its window: no RECEIVERS drawer, the inputs are picked at the CUE screen and the RX lamp
+      const out = this.slot(wide ? '' : this.pick(`line${n}` as RxSlot, `LINE ${n} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[d] ?? '')}">${esc(s.flows[d] ?? '')}</div>`,
         `M494.${n}`, 'M494', `Coms Line ${n}`,
         onPanel(keyify(panelHtml({ id: `M494.${n}` }, (wide ? M494_WIDE : M494_PANELS)[n - 1]!, {
           talk: coms.xp('TALK', d).on, cue: coms.xp('PROGRAM', d).on, party: coms.xp(d, 'PARTY').on,

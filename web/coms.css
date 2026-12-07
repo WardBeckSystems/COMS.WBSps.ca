@@ -119,3 +119,13 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
 .coms-wide .coms-nums { font-size: calc(var(--u) * 4.4); }
 .routing-unit .wbs-bay > .ir-slot.coms-slot[data-rack-units="5"] { width: 875px; min-width: 875px; }
 .routing-unit .ir-slot.coms-slot[data-rack-units="5"] > .wbs-mod.wbs-mod { width: 100% !important; max-width: none !important; }
+/* the CUE screen and the RX lamp: a click, the list of inputs (user, 2026-12-06) */
+.coms-mod .coms-pick { cursor: pointer; pointer-events: auto; }
+.coms-mod .coms-pick.coms-screen:is(:hover, :focus-visible) { outline: 1px solid rgba(255, 59, 47, 0.55); outline-offset: 1px; }
+.coms-mod .coms-rx-hit { position: absolute; border-radius: 3px; }
+.coms-mod .coms-rx-hit:is(:hover, :focus-visible) { outline: 1px dashed rgba(80, 220, 120, 0.6); }
+/* a strip cell being written: its colours under it */
+.coms-mod .coms-nums .coms-tape { position: relative; overflow: visible; }
+.coms-mod .coms-tape-cols { position: absolute; left: 50%; top: 100%; z-index: 20; display: flex; gap: 3px; padding: 3px; transform: translateX(-50%); background: #111; border-radius: 3px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6); }
+.coms-mod .coms-tape-cols button { width: calc(var(--u) * 3); height: calc(var(--u) * 3); min-width: 14px; min-height: 14px; padding: 0; border: 1px solid #000; border-radius: 2px; cursor: pointer; }
+.coms-mod .coms-tape-cols button.on { outline: 2px solid #fff; }

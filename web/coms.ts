@@ -17,7 +17,7 @@ export const SOURCES = ['TALK', 'PROGRAM', 'LINE1', 'LINE2', 'LINE3', 'LINE4', '
 export const DESTS = ['TB1', 'TB2', 'TB3', 'TB4', 'LINE1', 'LINE2', 'LINE3', 'LINE4', 'LINE5', 'LINE6', 'LINE7', 'LINE8', 'PARTY'] as const;
 export type Src = typeof SOURCES[number];
 export type Dst = typeof DESTS[number];
-export type RxSlot = 'op' | 'prod' | 'program' | `line${typeof LINES[number]}` | 'ifb1' | 'ifb2';
+export type RxSlot = 'op' | 'prod' | 'program' | `line${typeof LINES[number]}` | 'ifb1' | 'ifb2' | `cue${typeof LINES[number]}`;
 
 export interface Xp { on: boolean; db: number }
 /** An IFB: its INTERRUPT ORDER (five inputs, a gate each, the first open one heard), how far the program goes down. */
@@ -34,11 +34,13 @@ export interface Coms {
   flows: Record<string, string>;
   /** the router's transmitters on the matrix: MXL67-n → its flow */
   router?: Record<string, string>;
+  /** the sound card inputs, as receiver values (hw:<source>) */
+  hw_inputs?: { id: string; label: string }[];
   error: string;
 }
 
 const blank = (): Coms => ({
-  rx: Object.fromEntries((['op', 'prod', 'program', ...LINES.map((n) => `line${n}`), 'ifb1', 'ifb2'] as RxSlot[]).map((k) => [k, { flow: '', label: '' }])) as Coms['rx'],
+  rx: Object.fromEntries((['op', 'prod', 'program', ...LINES.map((n) => `line${n}`), 'ifb1', 'ifb2', ...LINES.map((n) => `cue${n}`)] as RxSlot[]).map((k) => [k, { flow: '', label: '' }])) as Coms['rx'],
   op_talk: false, prod_talk: false, slate: false, threshold_db: -20, level_db: 0, gr_db: 0,
   xp: {}, ifb: [1, 2].map((n) => ({ n, bus: n === 1 ? 'TB1' : 'TB2', order: n === 1 ? ['TB1', 'TB2', 'TB3', 'TB4', 'PARTY'] : ['TB2', 'TB1', 'TB3', 'TB4', 'PARTY'], open: [false, false, false, false, false], live: null, depth_db: -24, keyed: false, flow: `wbs-coms-ifb${n}`, dbfs: -120 })),
   src_dbfs: {}, dst_dbfs: {}, flows: {}, error: '',
