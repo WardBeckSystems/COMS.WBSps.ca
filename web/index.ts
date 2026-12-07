@@ -188,7 +188,7 @@ const m494Panel = (n: number): Panel => ({
 const M494_PANELS = LINES.map((n) => m494Panel(n));
 
 /**
- * A line alone at its own address (PANEL): five modules wide, everything twice the size (user, 2026-12-06: "when the
+ * A line alone at its own address (PANEL): the M7880 (user, 2026-12-06), five modules wide, everything twice the size (user, 2026-12-06: "when the
  * intercom is in full screen mode... the buttons should be 2X in size spread across M494-1 2 3 4 5 modules"): the name
  * across the top, the levels, lamps and CUE under it, then the nine cells in one row, a names screen and a yellow strip
  * per three as on the module.
@@ -589,7 +589,7 @@ export class ComsView {
       faceW = wide ? WW : W;
       // alone in its window: no RECEIVERS drawer, the inputs are picked at the CUE screen and the RX lamp
       const out = this.slot(wide ? '' : this.pick(`line${n}` as RxSlot, `LINE ${n} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[d] ?? '')}">${esc(s.flows[d] ?? '')}</div>`,
-        `M494.${n}`, 'M494', `Coms Line ${n}`,
+        `M494.${n}`, wide ? 'M7880' : 'M494', `Coms Line ${n}`,
         onPanel(keyify(panelHtml({ id: `M494.${n}` }, (wide ? M494_WIDE : M494_PANELS)[n - 1]!, {
           talk: coms.xp('TALK', d).on, cue: coms.xp('PROGRAM', d).on, party: coms.xp(d, 'PARTY').on,
           talk_db: coms.xp('TALK', d).db, cue_db: coms.xp('PROGRAM', d).db,
