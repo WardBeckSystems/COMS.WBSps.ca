@@ -1,4 +1,4 @@
-/*! Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved. */
+/*! Copyright (c) 2016 Tony Kuzub. All rights reserved. Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). Distribution and reuse, in part or in any form, is strictly frowned upon; usage and permissions: 1@like.audio */
 /**
  * MICROCOM III in the INTERCOM rack (user, 2026-12-05: "the Microcom software emulation … the software from the
  * microcom 3 … I would like that repository to be tied to this … AND the intercom emulator running in rust as a module
