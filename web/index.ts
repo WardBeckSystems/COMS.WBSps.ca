@@ -640,7 +640,9 @@ export class ComsView {
     // a lone panel at its own address: only that module
     if (PANEL && this.opts.part !== 'ifb') { this.mount(lines.filter((_, i) => `M494.${LINES[i]}` === PANEL)); return; }
     this.mount(this.opts.part === 'ifb' ? ifbs : [m451, ...lines,
-      jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→'), jump(1, 'PANELS', 'Back to the Panels', '←<br>PANELS'), matrix, ...tests, mc3]);
+      jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→'), matrix, ...tests, mc3,
+      // back to the panels at the right-hand end of the MATRIX tab (user, 2026-12-06: "panels button should be on this panel on the right")
+      jump(1, 'PANELS', 'Back to the Panels', '←<br>PANELS')]);
     const glass = this.el.querySelector<HTMLElement>('[data-mc3]');
     if (glass) mountMc3(glass);
   }
