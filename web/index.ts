@@ -12,6 +12,11 @@
  *   M494 LINE ×8   a coms line: what comes back (its receiver), TALK (the M451 down the line), CUE (PROGRAM down the
  *                  line), PARTY (on the party bus, hearing it less its own voice), the TALK and CUE send levels.
  *   IFB ×2         (in the Monitoring rack) the headphone interrupt: a program receiver, the bus that interrupts it, how far it goes DOWN.
+ *   M7880 ×8       (user, 2026-12-06: "this should be a turret as well, I would like a rack of these in the intercoms",
+ *                  "4 modules wide that can pop out") the station at each line's far end: the speaker grille, MIC ON /
+ *                  OFF (its mic, the line's receive, latched), TALKBACK (held open while pressed), SPEAKER LEVEL and
+ *                  HEADSET L / R (what it hears, the line's transmit, on wbs-coms-stn<n>). Its own tab; POP OUT under
+ *                  its bottom screw puts it alone in a window at ward-beck.ca/M7880.<n>.
  *   MATRIX         two modules wide, the 32ME's kind of screen: every source × destination, lit when on, its send
  *                  level in it (click: on / off; wheel or drag: level; double-click: 0 dB). PROGRAM's receiver under it.
  *
@@ -232,6 +237,36 @@ const m494WideExtra = (n: number) => {
     + cueScreen(n, 127, 105, 200, 95)
     + rxHit(n, 35, 124, 51, 108);
 };
+/**
+ * The M7880 station (the panel in the 1994 TV broadcast intercom photos): four modules wide, the speaker grille top
+ * left, MIC over its ON key, OFF and TALKBACK under them, the three levels along the foot, the WBS badge bottom right.
+ */
+const SW = W * 4;
+const STN_KNOB = (key: string, label: string, x: number): PanelItem => ({ ...lineKnob(key, label, 34), at: [x, 34], d: 15 });
+const STN_PANEL: Panel = {
+  w: SW, top: 128, bottom: 4,
+  items: [
+    { kind: 'text', at: [118, 113], s: 'MIC', size: 3.4 },
+    { kind: 'push', key: 'mic_on', label: 'MIC ON: the station talks down its line', at: [118, 100], d: 15, colour: 'white' },
+    { kind: 'text', at: [118, 88.5], s: 'ON', size: 3.4 },
+    { kind: 'push', key: 'mic_off', label: 'MIC OFF', at: [118, 72], d: 15, colour: 'black' },
+    { kind: 'text', at: [118, 60.5], s: 'OFF', size: 3.4 },
+    { kind: 'push', key: 'talkback', label: 'TALKBACK: the mic open while held', at: [145, 72], d: 15, colour: 'black' },
+    { kind: 'text', at: [145, 60.5], s: 'TALKBACK', size: 3.4 },
+    STN_KNOB('spk_db', 'SPEAKER LEVEL', 20), { kind: 'text', at: [20, 20.5], s: 'SPEAKER LEVEL', size: 3 },
+    STN_KNOB('hs_l_db', 'HEADSET L', 46), { kind: 'text', at: [46, 20.5], s: 'L', size: 3 },
+    STN_KNOB('hs_r_db', 'HEADSET R', 72), { kind: 'text', at: [72, 20.5], s: 'R', size: 3 },
+    { kind: 'text', at: [59, 14], s: 'HEADSET', size: 3 },
+  ],
+};
+/** the grille, the line's name (yellow: a user's label) and the badge */
+const stnExtra = (n: number) => {
+  const name = names[`LINE${n}`] ?? coms.s.rx[`line${n}` as RxSlot]?.label ?? '';
+  return `<div class="coms-grille" style="${box(9, 118, 93, 50)}" aria-hidden="true"></div>`
+    + screen2(100, 127, 160, 118, name || `LINE ${n}`, `STATION ${n}: LINE ${n}${name ? ` ${name}` : ''}`, 8)
+    + `<div class="coms-badge" style="${box(131, 17, 157, 9)}" aria-hidden="true">WBS</div>`;
+};
+
 /** What a line's CUE sends (user, 2026-12-06: "the CUE is the input for this user's panel"): its own input, else PROGRAM. */
 const cueName = (n: number) => {
   const c = coms.s.rx[`cue${n}` as RxSlot];
@@ -377,6 +412,11 @@ function knobOf(mod: string, key: string): { k: PanelKnob; get: () => number; se
     const dst = `LINE${line[1]}`, src = key === 'talk_db' ? 'TALK' : 'PROGRAM';
     return { k: lineKnob(key, key === 'talk_db' ? 'TALK LEVEL' : 'CUE LEVEL', 0), get: () => coms.xp(src, dst).db, set: (v) => coms.set({ xp: { src, dst, db: v } }) };
   }
+  const stn = /^M7880\.(\d)$/.exec(mod);
+  if (stn && (key === 'spk_db' || key === 'hs_l_db' || key === 'hs_r_db')) {
+    const n = +stn[1]!, label = key === 'spk_db' ? 'SPEAKER LEVEL' : key === 'hs_l_db' ? 'HEADSET L' : 'HEADSET R';
+    return { k: lineKnob(key, label, 0), get: () => s.stn[n - 1]?.[key] ?? 0, set: (v) => coms.set({ stn: { n, [key]: v } }) };
+  }
   const ifb = /^IFB(\d)$/.exec(mod);
   if (ifb && key === 'depth_db') { const n = +ifb[1]; return { k: DEPTH, get: () => s.ifb[n - 1]?.depth_db ?? -24, set: (v) => coms.set({ ifb: { n, depth_db: v } }) }; }
   return null;
@@ -454,7 +494,7 @@ export class ComsView {
     // the receivers hidden in the module's bottom screw, as on the insert racks (src/modules/insert-rack.ts)
     // no receivers (the TEST VUs): no drawer, no screw to open one
     return `<div class="ir-slot coms-slot${hat ? rxSlotOpen(`coms.${mod}`) : ''}" data-rack-units="${units}">${hat ? `
-      <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}${model === 'M494' && !PANEL ? `
+      <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}${(model === 'M494' || model === 'M7880') && !PANEL ? `
         <button type="button" class="coms-popout" data-coms-popout="${mod}" title="${esc(`${mod} alone in its own window, at its own address (…/${mod})`)}">POP OUT</button>` : ''}</div>${rxScrew(`coms.${mod}`, coms.online ? `${model} receivers` : 'needs the Ward-Beck Audio Tap')}` : ''}
       <section class="wbs-mod ir-mod coms-mod" data-coms="${mod}" aria-label="${esc(`${model} ${does}`)}" title="${esc(does)}">
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${esc(model)}</span></div>
@@ -637,12 +677,28 @@ export class ComsView {
         <div class="wbs-mod-does">Assignment Software</div>
         <div class="wbs-mod-grp ir-panel-grp mc3-face"><div class="mc3-crt"><div class="mc3-glass" data-mc3></div></div></div>
       </section></div>`;
+    const stations = LINES.map((n) => {
+      const t = s.stn[n - 1]!;
+      faceW = SW;
+      const out = this.slot(PANEL ? '' : this.pick(`line${n}` as RxSlot, `STATION ${n} MIC`) + `<div class="ir-tx" title="hears ${esc(t.flow)}">${esc(t.flow)}</div>`,
+        `M7880.${n}`, 'M7880', `Station ${n}`,
+        onPanel(keyify(panelHtml({ id: `M7880.${n}` }, STN_PANEL, {
+          mic_on: t.mic, mic_off: !t.mic, talkback: t.talkback, spk_db: t.spk_db, hs_l_db: t.hs_l_db, hs_r_db: t.hs_r_db,
+        })), stnExtra(n)), 4);
+      faceW = W;
+      // the stations start a tab of their own
+      return (n === 1 ? out.replace('data-rack-units="4"', 'data-rack-units="4" data-rack-break="page"') : out)
+        .replace('class="wbs-mod ir-mod coms-mod"', 'class="wbs-mod ir-mod coms-mod coms-stn"');
+    });
     // a lone panel at its own address: only that module
-    if (PANEL && this.opts.part !== 'ifb') { this.mount(lines.filter((_, i) => `M494.${LINES[i]}` === PANEL)); return; }
+    if (PANEL && this.opts.part !== 'ifb') {
+      this.mount([...lines.filter((_, i) => `M494.${LINES[i]}` === PANEL), ...stations.filter((_, i) => `M7880.${LINES[i]}` === PANEL)]);
+      return;
+    }
     this.mount(this.opts.part === 'ifb' ? ifbs : [m451, ...lines,
       jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→'), matrix, ...tests, mc3,
       // back to the panels at the right-hand end of the MATRIX tab (user, 2026-12-06: "panels button should be on this panel on the right")
-      jump(1, 'PANELS', 'Back to the Panels', '←<br>PANELS')]);
+      jump(1, 'PANELS', 'Back to the Panels', '←<br>PANELS'), ...stations]);
     const glass = this.el.querySelector<HTMLElement>('[data-mc3]');
     if (glass) mountMc3(glass);
   }
@@ -699,6 +755,9 @@ export class ComsView {
       if (key === 'op_talk' || key === 'prod_talk' || key === 'slate') coms.set({ [key]: !s[key] });
       else if (key === 'to_ALL') coms.set({ all: !BUSES.every((b) => coms.xp('TALK', b).on) });
       else if (key.startsWith('to_')) { const dst = key.slice(3); coms.set({ xp: { src: 'TALK', dst, on: !coms.xp('TALK', dst).on } }); }
+    } else if (mod.startsWith('M7880.')) {
+      const n = +mod.slice(6);
+      if (key === 'mic_on' || key === 'mic_off') coms.set({ stn: { n, mic: key === 'mic_on' } });
     } else if (mod.startsWith('M494.')) {
       const d = `LINE${mod.slice(5)}`;
       if (key === 'talk') coms.set({ xp: { src: 'TALK', dst: d, on: !coms.xp('TALK', d).on } });
@@ -738,6 +797,18 @@ export class ComsView {
 
   private drag(e: PointerEvent): void {
     if (!coms.online) return;
+    // a station's TALKBACK: open while it is held
+    const tb = (e.target as HTMLElement).closest<HTMLElement>('button[data-ir-key="talkback"][data-ir-mod^="M7880."]');
+    if (tb) {
+      const n = +tb.dataset.irMod!.slice(6);
+      coms.set({ stn: { n, talkback: true } });
+      tb.classList.add('active');
+      tb.setPointerCapture(e.pointerId);
+      const up = () => { coms.set({ stn: { n, talkback: false } }); tb.classList.remove('active'); };
+      tb.addEventListener('pointerup', up, { once: true });
+      tb.addEventListener('pointercancel', up, { once: true });
+      return;
+    }
     const x = (e.target as HTMLElement).closest<HTMLElement>('[data-xp]');
     const knob = (e.target as HTMLElement).closest<HTMLElement>('.ir-knob[data-ir-mod]');
     const el = x ?? knob;
@@ -823,15 +894,20 @@ export class ComsView {
     if (!m || !key) return null;
     const k = knobOf(m, key);
     if (k) {
-      const body = m === 'M451' ? { [key]: k.get() } : m.startsWith('IFB') ? { ifb: { n: +m.slice(3), depth_db: k.get() } }
+      const body = m === 'M451' ? { [key]: k.get() } : m.startsWith('M7880.') ? { stn: { n: +m.slice(6), [key]: k.get() } } : m.startsWith('IFB') ? { ifb: { n: +m.slice(3), depth_db: k.get() } }
         : { xp: { src: key === 'talk_db' ? 'TALK' : 'PROGRAM', dst: `LINE${m.slice(5)}`, db: k.get() } };
-      return post(k.k.label, `${dB(k.get())} dB`, `${k.k.min} … ${k.k.max} dB`, body, m === 'M451' ? key : m.startsWith('IFB') ? `ifb[${+m.slice(3) - 1}].depth_db` : 'xp');
+      return post(k.k.label, `${dB(k.get())} dB`, `${k.k.min} … ${k.k.max} dB`, body, m === 'M451' ? key : m.startsWith('M7880.') ? `stn[${+m.slice(6) - 1}].${key}` : m.startsWith('IFB') ? `ifb[${+m.slice(3) - 1}].depth_db` : 'xp');
     }
     if (m === 'M451') {
       if (key === 'to_ALL') return post('ALL', String(BUSES.every((b) => coms.xp('TALK', b).on)), 'true | false: TALK to TB 1–4 and PARTY', { all: true }, 'xp["TALK>…"]');
       if (key.startsWith('to_')) { const d = key.slice(3); return post(`TALK to ${nice(d)}`, String(coms.xp('TALK', d).on), 'true | false', { xp: { src: 'TALK', dst: d, on: !coms.xp('TALK', d).on } }, `xp["TALK>${d}"]`); }
       const v = (coms.s as any)[key];
       return post(key.replace('_', ' ').toUpperCase(), String(v), 'true | false', { [key]: !v }, key);
+    }
+    if (m.startsWith('M7880.')) {
+      const n = +m.slice(6), t = coms.s.stn[n - 1]!;
+      if (key === 'talkback') return post('TALKBACK', String(t.talkback), 'true while held, then false', { stn: { n, talkback: true } }, `stn[${n - 1}].talkback`);
+      return post(key === 'mic_on' ? 'MIC ON' : 'MIC OFF', t.mic ? 'mic on' : 'mic off', 'mic: true | false', { stn: { n, mic: key === 'mic_on' } }, `stn[${n - 1}].mic`);
     }
     if (m.startsWith('M494.')) {
       const d = `LINE${m.slice(5)}`;
