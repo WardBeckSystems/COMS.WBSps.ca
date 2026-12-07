@@ -130,7 +130,7 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
 .coms-mod .coms-tape-cols button { width: calc(var(--u) * 3); height: calc(var(--u) * 3); min-width: 14px; min-height: 14px; padding: 0; border: 1px solid #000; border-radius: 2px; cursor: pointer; }
 .coms-mod .coms-tape-cols button.on { outline: 2px solid #fff; }
 
-/* ───── M7880 station (web/index.ts STN_PANEL): the speaker grille (the AMS8-1A hex mesh), the WBS badge ───── */
+/* ───── M7886 announcer turret (web/index.ts STN_PANEL): the speaker grille (the AMS8-1A hex mesh), the WBS badge ───── */
 .coms-stn .coms-grille {
   position: absolute; border-radius: 6px; background-color: #15171a;
   box-shadow: inset 0 0 0 2px #2a2d31, inset 0 2px 6px rgba(0, 0, 0, 0.7);

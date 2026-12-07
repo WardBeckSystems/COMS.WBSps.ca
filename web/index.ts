@@ -12,11 +12,11 @@
  *   M494 LINE ×8   a coms line: what comes back (its receiver), TALK (the M451 down the line), CUE (PROGRAM down the
  *                  line), PARTY (on the party bus, hearing it less its own voice), the TALK and CUE send levels.
  *   IFB ×2         (in the Monitoring rack) the headphone interrupt: a program receiver, the bus that interrupts it, how far it goes DOWN.
- *   M7880 ×8       (user, 2026-12-06: "this should be a turret as well, I would like a rack of these in the intercoms",
+ *   M7886 ×8       ANNOUNCER TURRET (user, 2026-12-06: "These are Announcer Turrets", "new number"; "this should be a turret as well, I would like a rack of these in the intercoms",
  *                  "4 modules wide that can pop out") the station at each line's far end: the speaker grille, MIC ON /
  *                  OFF (its mic, the line's receive, latched), TALKBACK (held open while pressed), SPEAKER LEVEL and
  *                  HEADSET L / R (what it hears, the line's transmit, on wbs-coms-stn<n>). Its own tab; POP OUT under
- *                  its bottom screw puts it alone in a window at ward-beck.ca/M7880.<n>.
+ *                  its bottom screw puts it alone in a window at ward-beck.ca/M7886.<n>.
  *   MATRIX         two modules wide, the 32ME's kind of screen: every source × destination, lit when on, its send
  *                  level in it (click: on / off; wheel or drag: level; double-click: 0 dB). PROGRAM's receiver under it.
  *
@@ -238,7 +238,7 @@ const m494WideExtra = (n: number) => {
     + rxHit(n, 35, 124, 51, 108);
 };
 /**
- * The M7880 station (the panel in the 1994 TV broadcast intercom photos): four modules wide, the speaker grille top
+ * The M7886 announcer turret (the panel in the 1994 TV broadcast intercom photos): four modules wide, the speaker grille top
  * left, MIC over its ON key, OFF and TALKBACK under them, the three levels along the foot, the WBS badge bottom right.
  */
 const SW = W * 4;
@@ -412,7 +412,7 @@ function knobOf(mod: string, key: string): { k: PanelKnob; get: () => number; se
     const dst = `LINE${line[1]}`, src = key === 'talk_db' ? 'TALK' : 'PROGRAM';
     return { k: lineKnob(key, key === 'talk_db' ? 'TALK LEVEL' : 'CUE LEVEL', 0), get: () => coms.xp(src, dst).db, set: (v) => coms.set({ xp: { src, dst, db: v } }) };
   }
-  const stn = /^M7880\.(\d)$/.exec(mod);
+  const stn = /^M7886\.(\d)$/.exec(mod);
   if (stn && (key === 'spk_db' || key === 'hs_l_db' || key === 'hs_r_db')) {
     const n = +stn[1]!, label = key === 'spk_db' ? 'SPEAKER LEVEL' : key === 'hs_l_db' ? 'HEADSET L' : 'HEADSET R';
     return { k: lineKnob(key, label, 0), get: () => s.stn[n - 1]?.[key] ?? 0, set: (v) => coms.set({ stn: { n, [key]: v } }) };
@@ -445,7 +445,7 @@ export class ComsView {
     this.el.addEventListener('click', (e) => {
       // under the bottom screw (user, 2026-12-06: "click the screw to 'Get to the bottom of that'"): the line alone in its own window
       const po = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-popout]');
-      if (po) { e.preventDefault(); popOutPanel(po.dataset.comsPopout!); return; }
+      if (po) { e.preventDefault(); popOutPanel(po.dataset.comsPopout!, coms.online); return; }
       if (!this.tape(e) && !this.order(e) && !this.test(e) && !this.rename(e) && !this.pickInput(e)) this.click(e); });
     this.el.addEventListener('contextmenu', (e) => { if (!this.order(e)) this.test(e); });
     this.el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !this.order(e) && !this.pickInput(e)) this.rename(e); });
@@ -494,13 +494,13 @@ export class ComsView {
     // the receivers hidden in the module's bottom screw, as on the insert racks (src/modules/insert-rack.ts)
     // no receivers (the TEST VUs): no drawer, no screw to open one
     return `<div class="ir-slot coms-slot${hat ? rxSlotOpen(`coms.${mod}`) : ''}" data-rack-units="${units}">${hat ? `
-      <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}${(model === 'M494' || model === 'M7880') && !PANEL ? `
+      <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}${(model === 'M494' || model === 'M7886') && !PANEL ? `
         <button type="button" class="coms-popout" data-coms-popout="${mod}" title="${esc(`${mod} alone in its own window, at its own address (…/${mod})`)}">POP OUT</button>` : ''}</div>${rxScrew(`coms.${mod}`, coms.online ? `${model} receivers` : 'needs the Ward-Beck Audio Tap')}` : ''}
       <section class="wbs-mod ir-mod coms-mod" data-coms="${mod}" aria-label="${esc(`${model} ${does}`)}" title="${esc(does)}">
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${esc(model)}</span></div>
         <div class="wbs-mod-does">${esc(does)}</div>
         <div class="wbs-mod-grp ir-panel-grp${dim}">${face}</div>${!PANEL && panelOut(mod) ? `
-        <a class="coms-moved" href="${esc(panelUrl(mod))}" data-coms-popout="${mod}" title="${esc(`${mod} is out in its own window: bring it forward`)}"><b>MOVED</b><span>${esc(panelUrl(mod).replace(/^https?:\/\//, ''))}</span></a>` : ''}
+        <a class="coms-moved" href="${esc(panelUrl(mod, coms.online))}" data-coms-popout="${mod}" title="${esc(`${mod} is out in its own window: bring it forward`)}"><b>MOVED</b><span>${esc(panelUrl(mod, coms.online).replace(/^https?:\/\//, ''))}</span></a>` : ''}
       </section></div>`;
   }
 
@@ -680,9 +680,9 @@ export class ComsView {
     const stations = LINES.map((n) => {
       const t = s.stn[n - 1]!;
       faceW = SW;
-      const out = this.slot(PANEL ? '' : this.pick(`line${n}` as RxSlot, `STATION ${n} MIC`) + `<div class="ir-tx" title="hears ${esc(t.flow)}">${esc(t.flow)}</div>`,
-        `M7880.${n}`, 'M7880', `Station ${n}`,
-        onPanel(keyify(panelHtml({ id: `M7880.${n}` }, STN_PANEL, {
+      const out = this.slot(PANEL ? '' : this.pick(`line${n}` as RxSlot, `ANNOUNCER ${n} MIC`) + `<div class="ir-tx" title="hears ${esc(t.flow)}">${esc(t.flow)}</div>`,
+        `M7886.${n}`, 'M7886', `Announcer ${n}`,
+        onPanel(keyify(panelHtml({ id: `M7886.${n}` }, STN_PANEL, {
           mic_on: t.mic, mic_off: !t.mic, talkback: t.talkback, spk_db: t.spk_db, hs_l_db: t.hs_l_db, hs_r_db: t.hs_r_db,
         })), stnExtra(n)), 4);
       faceW = W;
@@ -692,7 +692,7 @@ export class ComsView {
     });
     // a lone panel at its own address: only that module
     if (PANEL && this.opts.part !== 'ifb') {
-      this.mount([...lines.filter((_, i) => `M494.${LINES[i]}` === PANEL), ...stations.filter((_, i) => `M7880.${LINES[i]}` === PANEL)]);
+      this.mount([...lines.filter((_, i) => `M494.${LINES[i]}` === PANEL), ...stations.filter((_, i) => `M7886.${LINES[i]}` === PANEL)]);
       return;
     }
     this.mount(this.opts.part === 'ifb' ? ifbs : [m451, ...lines,
@@ -755,7 +755,7 @@ export class ComsView {
       if (key === 'op_talk' || key === 'prod_talk' || key === 'slate') coms.set({ [key]: !s[key] });
       else if (key === 'to_ALL') coms.set({ all: !BUSES.every((b) => coms.xp('TALK', b).on) });
       else if (key.startsWith('to_')) { const dst = key.slice(3); coms.set({ xp: { src: 'TALK', dst, on: !coms.xp('TALK', dst).on } }); }
-    } else if (mod.startsWith('M7880.')) {
+    } else if (mod.startsWith('M7886.')) {
       const n = +mod.slice(6);
       if (key === 'mic_on' || key === 'mic_off') coms.set({ stn: { n, mic: key === 'mic_on' } });
     } else if (mod.startsWith('M494.')) {
@@ -798,7 +798,7 @@ export class ComsView {
   private drag(e: PointerEvent): void {
     if (!coms.online) return;
     // a station's TALKBACK: open while it is held
-    const tb = (e.target as HTMLElement).closest<HTMLElement>('button[data-ir-key="talkback"][data-ir-mod^="M7880."]');
+    const tb = (e.target as HTMLElement).closest<HTMLElement>('button[data-ir-key="talkback"][data-ir-mod^="M7886."]');
     if (tb) {
       const n = +tb.dataset.irMod!.slice(6);
       coms.set({ stn: { n, talkback: true } });
@@ -894,9 +894,9 @@ export class ComsView {
     if (!m || !key) return null;
     const k = knobOf(m, key);
     if (k) {
-      const body = m === 'M451' ? { [key]: k.get() } : m.startsWith('M7880.') ? { stn: { n: +m.slice(6), [key]: k.get() } } : m.startsWith('IFB') ? { ifb: { n: +m.slice(3), depth_db: k.get() } }
+      const body = m === 'M451' ? { [key]: k.get() } : m.startsWith('M7886.') ? { stn: { n: +m.slice(6), [key]: k.get() } } : m.startsWith('IFB') ? { ifb: { n: +m.slice(3), depth_db: k.get() } }
         : { xp: { src: key === 'talk_db' ? 'TALK' : 'PROGRAM', dst: `LINE${m.slice(5)}`, db: k.get() } };
-      return post(k.k.label, `${dB(k.get())} dB`, `${k.k.min} … ${k.k.max} dB`, body, m === 'M451' ? key : m.startsWith('M7880.') ? `stn[${+m.slice(6) - 1}].${key}` : m.startsWith('IFB') ? `ifb[${+m.slice(3) - 1}].depth_db` : 'xp');
+      return post(k.k.label, `${dB(k.get())} dB`, `${k.k.min} … ${k.k.max} dB`, body, m === 'M451' ? key : m.startsWith('M7886.') ? `stn[${+m.slice(6) - 1}].${key}` : m.startsWith('IFB') ? `ifb[${+m.slice(3) - 1}].depth_db` : 'xp');
     }
     if (m === 'M451') {
       if (key === 'to_ALL') return post('ALL', String(BUSES.every((b) => coms.xp('TALK', b).on)), 'true | false: TALK to TB 1–4 and PARTY', { all: true }, 'xp["TALK>…"]');
@@ -904,7 +904,7 @@ export class ComsView {
       const v = (coms.s as any)[key];
       return post(key.replace('_', ' ').toUpperCase(), String(v), 'true | false', { [key]: !v }, key);
     }
-    if (m.startsWith('M7880.')) {
+    if (m.startsWith('M7886.')) {
       const n = +m.slice(6), t = coms.s.stn[n - 1]!;
       if (key === 'talkback') return post('TALKBACK', String(t.talkback), 'true while held, then false', { stn: { n, talkback: true } }, `stn[${n - 1}].talkback`);
       return post(key === 'mic_on' ? 'MIC ON' : 'MIC OFF', t.mic ? 'mic on' : 'mic off', 'mic: true | false', { stn: { n, mic: key === 'mic_on' } }, `stn[${n - 1}].mic`);

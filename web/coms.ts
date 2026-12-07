@@ -22,7 +22,7 @@ export type RxSlot = 'op' | 'prod' | 'program' | `line${typeof LINES[number]}` |
 export interface Xp { on: boolean; db: number }
 /** An IFB: its INTERRUPT ORDER (five inputs, a gate each, the first open one heard), how far the program goes down. */
 export interface Ifb { n: number; bus: string; order?: string[]; open?: boolean[]; live?: number | null; depth_db: number; keyed: boolean; flow: string; dbfs: number }
-/** An M7880 station at a line's far end: its mic latched (MIC ON / OFF) or held (TALKBACK), its listening levels;
+/** An M7886 announcer turret at a line's far end: its mic latched (MIC ON / OFF) or held (TALKBACK), its listening levels;
  *  it hears on wbs-coms-stn<n> (1 speaker, 2 headset L, 3 headset R). */
 export interface Stn { n: number; mic: boolean; talkback: boolean; open: boolean; spk_db: number; hs_l_db: number; hs_r_db: number; flow: string; dbfs: number }
 export interface Coms {
