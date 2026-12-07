@@ -518,7 +518,7 @@ export class ComsView {
     if (!t) return false;
     e.preventDefault();
     e.stopPropagation();
-    editTape(t, tapes, () => this.render(), 12);
+    editTape(t, tapes, () => this.render(), 16);
     return true;
   }
 
