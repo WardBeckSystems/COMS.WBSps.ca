@@ -681,6 +681,10 @@ export class ComsView {
       // the INTERCOM's tab by the address (lower-unit-switcher.ts: #coms, #coms-2; the skin after the /)
       const skin = location.hash.slice(1).split('/')[1];
       const page = +j.dataset.comsJump!;
+      // the rack it is in turns its tab, top or bottom (user, 2026-12-06: "in APK mode, matrix and panels toggles should
+      // work on the top rack or bottom rack"): the switcher takes it when the view is on a rack of its own
+      const ev = new CustomEvent('xtm-view-page', { cancelable: true, detail: { view: 'coms', page: page - 1 } });
+      if (!window.dispatchEvent(ev)) return;
       location.hash = `coms${page > 1 ? `-${page}` : ''}${skin ? `/${skin}` : ''}`;
       return;
     }
