@@ -356,10 +356,11 @@ const TEST_X = [11, 29.6];
 /** each VU the M467's size on screen (user, 2026-12-05: "these vertical meters should always be the same size as the
  *  M467"): its 22 × 80 mm on a 55.49 mm panel, scaled to this 40.64 mm one; under the screen that names it */
 const M467_VU = vuSize(40.64);
-const TEST_PANEL: Panel = {
+/** module m's two VUs read test points 2m and 2m + 1 (the second module's are VU 3 and 4, not 1 and 2 again) */
+const testPanel = (m: number): Panel => ({
   w: 40.64, top: 128, bottom: 4,
-  items: TEST_X.map((x, j): PanelItem => ({ kind: 'vu', at: [x, 116 - M467_VU[1] / 2], w: M467_VU[0], h: M467_VU[1], meter: `test${j}` })),
-};
+  items: TEST_X.map((x, j): PanelItem => ({ kind: 'vu', at: [x, 116 - M467_VU[1] / 2], w: M467_VU[0], h: M467_VU[1], meter: `test${m * 2 + j}` })),
+});
 const testExtra = (m: number) => TEST_X.map((x, j) => {
   const i = m * 2 + j;
   return screen(x - 8.6, 124.5, x + 8.6, 118.5, [testName(testOn[i]!)], `VU ${i + 1}: ${testName(testOn[i]!)} (click: pick what it reads)`, 7)
@@ -627,7 +628,7 @@ export class ComsView {
         <div class="wbs-mod-does">${esc(does)}</div>
         <div class="wbs-mod-grp ir-panel-grp"><button type="button" class="wbs-key coms-jump-key" data-coms-jump="${to}" title="${esc(does)}">${key}</button></div>
       </section></div>`;
-    const tests = [0, 1].map((m) => this.slot('', `TVU${m + 1}`, 'VU', 'Test Meters', onPanel(panelHtml({ id: `TVU${m + 1}` }, TEST_PANEL, {}), testExtra(m))));
+    const tests = [0, 1].map((m) => this.slot('', `TVU${m + 1}`, 'VU', 'Test Meters', onPanel(panelHtml({ id: `TVU${m + 1}` }, testPanel(m), {}), testExtra(m))));
     // MICROCOM III: the assignment software's screen, four modules wide (an 80 × 25 screen is 1.6 : 1)
     // (a fifth module where its row has one free: the screen as big as the 3U height allows, rack-ratio.ts)
     const mc3 = `<div class="ir-slot coms-slot coms-mc3" data-rack-units="4" data-rack-grow="5">
