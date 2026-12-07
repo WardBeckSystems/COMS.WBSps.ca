@@ -35,6 +35,7 @@ import { FONT_5X7 } from '../../src/views/xtm/lib/font-5x7';
 import { coms, SOURCES, DESTS, LINES, type RxSlot } from './coms';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
 import { openDotKeyboard } from '../../src/views/xtm/lib/dot-keyboard';
+import { editTape, maskingTape, tapeBusy, tapeStore } from '../../src/modules/masking-tape';
 import { mountMc3 } from './mc3';
 import { PANEL, popOutPanel, panelOut, onPanels, panelUrl } from '../../src/app/lower-unit-switcher';
 
@@ -93,29 +94,15 @@ function screen2(x0: number, y0: number, x1: number, y1: number, text: string, t
   const dots = rows.map((r, i) => renderDotMatrix(r.padEnd(per, ' '), (cw - per * 6.2) / 2 + 1.6, 1 + i * 9, 1, on, off)).join('');
   return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title)}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
-/** The yellow strips' own labels (user, 2026-12-04: "clicking this yellow strip should allow them to type anything into
- *  it … like their own label"): by strip cell (`LINE3.1.2`), kept in this browser; none: the column number. */
-const TAPES_KEY = 'xtm.coms.tapes';
-const tapes: Record<string, string> = (() => { try { return JSON.parse(localStorage.getItem(TAPES_KEY) ?? '{}') ?? {}; } catch { return {}; } })();
-const setTape = (id: string, v: string) => {
-  if (v) tapes[id] = v; else delete tapes[id];
-  try { localStorage.setItem(TAPES_KEY, JSON.stringify(tapes)); } catch {}
-};
-/** A strip cell's colour (user, 2026-12-06: "when a user clicks this labels they should have red orange yellow and the
- *  colours"): by strip cell, kept in this browser; none: the strip's yellow. */
-const TAPE_COLS_KEY = 'xtm.coms.tapecols';
-export const TAPE_COLOURS: [string, string][] = [['RED', '#e8432e'], ['ORANGE', '#f08a24'], ['YELLOW', '#f3d53a'], ['GREEN', '#4fbf4a'], ['BLUE', '#4a8fe0'], ['VIOLET', '#9a6ad8'], ['WHITE', '#f2f2ee']];
-const tapeCols: Record<string, string> = (() => { try { return JSON.parse(localStorage.getItem(TAPE_COLS_KEY) ?? '{}') ?? {}; } catch { return {}; } })();
-const setTapeCol = (id: string, c: string) => {
-  if (c && c !== '#f3d53a') tapeCols[id] = c; else delete tapeCols[id];
-  try { localStorage.setItem(TAPE_COLS_KEY, JSON.stringify(tapeCols)); } catch {}
-};
-/** The yellow strip under a bank of keys: the column numbers, or the label written on each (a click: write one). */
+/** The strips' labels and their tape (user, 2026-12-06: "red orange yellow and the colours"; 2026-12-07: "randomly
+ *  torn piece of MASKING TAPE", "COLOURS", "TEXT", "a pencil"): by strip cell, kept in this browser
+ *  (the XTM's src/modules/masking-tape.ts). */
+const tapes = tapeStore('xtm.coms');
+/** A strip under a bank of keys: a piece of masking tape per column, its number or the label written on it (a
+ *  click: write, colour or draw on it). */
 const numbers = (x0: number, y0: number, x1: number, y1: number, nums: string[], id = '') =>
-  `<div class="coms-nums" style="${box(x0, y0, x1, y1)}">${nums.map((n, i) => {
-    const t = id ? `${id}.${i}` : '';
-    return t ? `<span class="coms-tape${tapes[t] ? ' coms-tape-own' : ''}" data-coms-tape="${t}" data-num="${esc(n)}"${tapeCols[t] ? ` style="background:${tapeCols[t]}"` : ''} role="button" tabindex="0" title="Click: write a label">${esc(tapes[t] ?? n)}</span>` : `<span>${esc(n)}</span>`;
-  }).join('')}</div>`;
+  `<div class="coms-nums" style="${box(x0, y0, x1, y1)}">${nums.map((n, i) =>
+    maskingTape(id ? tapes : null, id ? `${id}.${i}` : '', n, { cls: 'coms-tape', seed: `${id || box(x0, y0, x1, y1)}.${i}` })).join('')}</div>`;
 /** Put the extras (screens, strips) on a panel. */
 const onPanel = (html: string, extra: string) => html.replace(/<\/div>$/, `${extra}</div>`);
 /** The panel's push buttons as intercom keys: square, the facets, the lamp in the key (not in a lower key). */
@@ -525,45 +512,13 @@ export class ComsView {
   }
 
   /** A line's top screen clicked: the keyboard to name it. */
-  /** A yellow strip cell clicked: written on in place; Enter (or clicking away) keeps it, Escape leaves it. */
+  /** A strip's tape clicked: written, coloured or drawn on in place (src/modules/masking-tape.ts). */
   private tape(e: Event): boolean {
-    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-tape]');
+    const t = (e.target as HTMLElement).closest<HTMLElement>('.coms-tape[data-mtape]');
     if (!t) return false;
     e.preventDefault();
     e.stopPropagation();
-    if (t.querySelector('input')) return true;
-    const id = t.dataset.comsTape!;
-    const inp = document.createElement('input');
-    inp.className = 'coms-tape-in';
-    inp.value = tapes[id] ?? '';
-    inp.placeholder = t.dataset.num ?? '';
-    inp.maxLength = 12;
-    inp.setAttribute('aria-label', 'Label');
-    // the colours under it (user, 2026-12-06: "red orange yellow and the colours"): a click colours the cell
-    const pal = document.createElement('div');
-    pal.className = 'coms-tape-cols';
-    for (const [name, hex] of TAPE_COLOURS) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.title = name;
-      b.style.background = hex;
-      if ((t.style.background || '') && t.style.backgroundColor === b.style.backgroundColor) b.className = 'on';
-      b.addEventListener('pointerdown', (p) => p.preventDefault()); // the label keeps its caret
-      b.addEventListener('click', (c) => { c.stopPropagation(); setTapeCol(id, hex); t.style.background = hex; pal.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); inp.focus(); });
-      pal.append(b);
-    }
-    t.replaceChildren(inp, pal);
-    inp.focus();
-    let done = false;
-    const end = (keep: boolean) => {
-      if (done) return;
-      done = true;
-      if (keep) setTape(id, inp.value.trim());
-      inp.blur();
-      this.render();
-    };
-    inp.addEventListener('keydown', (k) => { k.stopPropagation(); if (k.key === 'Enter') end(true); else if (k.key === 'Escape') end(false); });
-    inp.addEventListener('blur', () => end(true));
+    editTape(t, tapes, () => this.render(), 12);
     return true;
   }
 
@@ -614,8 +569,9 @@ export class ComsView {
   }
 
   private render(): void {
+    if (tapeBusy(this.el)) return;
     if (this.dragging) return; // the knob in the hand keeps its element
-    if (this.el.querySelector('.coms-tape-in') === document.activeElement && document.activeElement) return; // a label being written
+    if (this.el.querySelector('.mtape-in') === document.activeElement && document.activeElement) return; // a label being written
     const s = coms.s;
     const m451 = this.slot(this.pick('op', 'OPERATOR MIC') + this.pick('prod', 'PRODUCER MIC'), 'M451', 'M451', 'Talkback',
       onPanel(keyify(panelHtml({ id: 'M451' }, M451_PANEL, {
