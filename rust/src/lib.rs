@@ -455,7 +455,7 @@ fn worker() {
     let ifb_out = [open("ifb1", "COMS IFB 1", 2), open("ifb2", "COMS IFB 2", 2)];
     let stn_out: Vec<Arc<MxlFlow>> = (1..=LINES).map(|i| open(&format!("stn{i}"), &format!("M7886 Announcer {i} (speaker, headset L, R)"), 3)).collect();
     // each announcer's voice on its own (user, 2026-12-06: "all the announcers should feed this by default", the P160's
-    // POD16s, apps/pods start): its line's receive while MIC ON is latched or TALKBACK held, wbs-coms-mic1 … 8
+    // POD16s, P160.WBSps.ca/rust start): its line's receive while MIC ON is latched or TALKBACK held, wbs-coms-mic1 … 8
     let mic_out: Vec<Arc<MxlFlow>> = (1..=LINES).map(|i| open(&format!("mic{i}"), &format!("M7886 Announcer {i} Mic"), 1)).collect();
     wbs_log::info("coms", "COMS: talk buses, lines, party bus and IFBs transmitting");
     let mut ins: BTreeMap<&str, In> = RX.iter().map(|k| (*k, In::default())).collect();
