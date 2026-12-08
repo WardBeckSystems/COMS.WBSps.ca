@@ -668,6 +668,7 @@ export class ComsView {
    * place on its tab; the rack's blank panels stay.
    */
   private mount(parts: string[]): void {
+    this.els = null; // paint() looks its lamps and bars up again
     const ifb = this.opts.part === 'ifb';
     const host = ifb ? this.el : this.el.firstElementChild;
     const kids = host ? Array.from(host.children).filter((c) => !c.classList.contains('rack-blank')) : [];
@@ -818,13 +819,26 @@ export class ComsView {
       lamps[`M494.${n}`] = { talk: coms.xp('TALK', d).on, cue: coms.xp('PROGRAM', d).on, party: coms.xp(d, 'PARTY').on, rx: hot(s.src_dbfs[d]), tx: hot(s.dst_dbfs[d]) };
     }
     for (const n of IFBS) for (let j = 0; j < IFB_ORDER; j++) lamps[`IFB${n}`][`open${j}`] = !!s.ifb[n - 1]?.open?.[j];
-    this.el.querySelectorAll<HTMLElement>('[data-coms]').forEach((m) => {
-      const l = lamps[m.dataset.coms!] ?? {};
-      m.querySelectorAll<HTMLElement>('[data-ir-lamp]').forEach((e) => e.classList.toggle('lit', on && !!l[e.dataset.irLamp!]));
-    });
+    const els = this.paintEls();
+    // a lamp is written only when it turns on or off (most sit still from poll to poll)
+    for (const { e, mod, key } of els.lamps) {
+      const lit = on && !!lamps[mod]?.[key];
+      if (e.classList.contains('lit') !== lit) e.classList.toggle('lit', lit);
+    }
     const bar = (e: HTMLElement, db: number | undefined) => putVar(e, '--h', `${Math.max(0, Math.min(100, (((db ?? -120) + 60) / 60) * 100)).toFixed(0)}%`);
-    this.el.querySelectorAll<HTMLElement>('[data-src-bar]').forEach((e) => bar(e, s.src_dbfs[e.dataset.srcBar!]));
-    this.el.querySelectorAll<HTMLElement>('[data-dst-bar]').forEach((e) => bar(e, s.dst_dbfs[e.dataset.dstBar!]));
+    for (const { e, key } of els.src) bar(e, s.src_dbfs[key]);
+    for (const { e, key } of els.dst) bar(e, s.dst_dbfs[key]);
+  }
+
+  /** The lamps and bars paint() writes, looked up once per mount (not ten times a second); dropped when a module is swapped. */
+  private els: { lamps: { e: HTMLElement; mod: string; key: string }[]; src: { e: HTMLElement; key: string }[]; dst: { e: HTMLElement; key: string }[] } | null = null;
+  private paintEls(): NonNullable<ComsView['els']> {
+    if (this.els && this.els.lamps.every((l) => l.e.isConnected)) return this.els;
+    const lamps: { e: HTMLElement; mod: string; key: string }[] = [];
+    this.el.querySelectorAll<HTMLElement>('[data-coms]').forEach((m) =>
+      m.querySelectorAll<HTMLElement>('[data-ir-lamp]').forEach((e) => lamps.push({ e, mod: m.dataset.coms!, key: e.dataset.irLamp! })));
+    const bars = (sel: string, k: 'srcBar' | 'dstBar') => Array.from(this.el.querySelectorAll<HTMLElement>(sel), (e) => ({ e, key: e.dataset[k]! }));
+    return (this.els = { lamps, src: bars('[data-src-bar]', 'srcBar'), dst: bars('[data-dst-bar]', 'dstBar') });
   }
 
   /** What a COMS control is on the Audio Tap, for the card a resting pointer opens (src/app/api-hover.ts). */
