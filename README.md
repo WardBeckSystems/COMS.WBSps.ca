@@ -15,7 +15,7 @@ level adjustable.
 
 Every bus is an MXL flow (`wbs-coms-tb1` … `tb4`, `wbs-coms-party`), there for the router and every receiver. The
 [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) does the audio
-(`apps/inserts/src/coms.rs`, `GET` / `POST /api/coms`); rest the pointer on any key, knob or cell for its API call.
+(`rust/`, `GET` / `POST /api/coms`); rest the pointer on any key, knob or cell for its API call.
 Without the Tap the modules are drawn in colour, nothing lit. Polled and drawn only while on screen.
 
 The second tab: ← PANELS, the MATRIX, the two VUs and MICROCOM III, ten modules.
@@ -23,5 +23,14 @@ The second tab: ← PANELS, the MATRIX, the two VUs and MICROCOM III, ten module
 `web/index.ts` draws and drives the rack (the panel parts are the XTM's `src/modules/insert-rack.ts`, the screens and
 keyboard its `src/views/xtm/lib/` dot matrix), `web/coms.ts` polls the TAP, `web/mc3.ts` runs MICROCOM III, `web/coms.css` the MATRIX, the strips and the screen.
 Clone with `--recursive` (or `git submodule update --init`) for `Microcom-Simulator/`.
+
+## Layout
+
+The face and the engine go together, one repo:
+
+| | |
+|---|---|
+| `web/` | the XTM face, mounted in [XTM.WBSps.ca](https://github.com/WardBeckSystems/XTM.WBSps.ca) as `COMS.WBSps.ca/` |
+| `rust/` | the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) plugin (crate `wbs-coms`, `/api/coms`), mounted in the Tap as `modules/COMS.WBSps.ca/` and built in its workspace (it plugs into the Tap's `plugin/` contract) |
 
 Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved.
