@@ -5,7 +5,7 @@
  * behind the scenes"): the MicroCOM III Assignment Software of the Microcom-Simulator repo (submodule
  * Microcom-Simulator/, src/mc3), its 80 × 25 screen on a four-module face.
  *
- * Its matrix engine (32 productions × 64 ports) runs in the Ward-Beck Audio Tap (apps/microcom, /api/microcom): the
+ * Its matrix engine (32 productions × 64 ports) runs in the Ward-Beck Audio Tap (Microcom-Simulator rust/, /api/microcom): the
  * WebSocket the software expects carried over the Tap's HTTP (open / send / poll / close). Without the Tap the
  * simulator's own engine runs in this browser (a SharedWorker, saved in IndexedDB), so the screen always works. The
  * software's status panel says which ("Matrix Engine: Ward-Beck Audio Tap" / "this browser").
