@@ -579,11 +579,11 @@ export class ComsView {
         ...Object.fromEntries(BUSES.map((b) => [`to_${b}`, coms.xp('TALK', b).on])),
         to_ALL: BUSES.every((b) => coms.xp('TALK', b).on),
       })), M451_EXTRA));
-    const lines = LINES.map((n) => {
+    // a line's face: the M494 in the rack, or the M7880 (five wide, everything twice the size) alone or in PANELS
+    const lineFace = (n: number, wide: boolean) => {
       const d = `LINE${n}`;
-      const wide = PANEL === `M494.${n}`;
       faceW = wide ? WW : W;
-      // alone in its window: no RECEIVERS drawer, the inputs are picked at the CUE screen and the RX lamp
+      // the M7880 has no RECEIVERS drawer: the inputs are picked at the CUE screen and the RX lamp
       const out = this.slot(wide ? '' : this.pick(`line${n}` as RxSlot, `LINE ${n} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[d] ?? '')}">${esc(s.flows[d] ?? '')}</div>`,
         `M494.${n}`, wide ? 'M7880' : 'M494', `Coms Line ${n}`,
         onPanel(keyify(panelHtml({ id: `M494.${n}` }, (wide ? M494_WIDE : M494_PANELS)[n - 1]!, {
@@ -594,6 +594,13 @@ export class ComsView {
         }), (k) => k.startsWith('from_') || k === 'talk' || k === 'listen_all'), wide ? m494WideExtra(n) : m494Extra(n)), wide ? WIDE : 1);
       faceW = W;
       return wide ? out.replace('class="wbs-mod ir-mod coms-mod"', 'class="wbs-mod ir-mod coms-mod coms-wide"') : out;
+    };
+    const lines = LINES.map((n) => lineFace(n, PANEL === `M494.${n}`));
+    // PANELS (user, 2026-12-08: "each of these panels should be on the rack to start", "then a pop out button on the
+    // panel"): every M7880 racked, on tabs of their own (the footer's PANELS lists them), each with its POP OUT key
+    const panels = PANEL ? [] : LINES.map((n) => {
+      const out = lineFace(n, true).replace(/<\/section><\/div>$/, `<button type="button" class="coms-popout coms-popout-face" data-coms-popout="M494.${n}" title="${esc(`M7880 · LINE ${n} alone in its own window, at its own address (…/M494.${n})`)}">POP OUT</button></section></div>`);
+      return n === 1 ? out.replace('data-rack-units="5"', 'data-rack-units="5" data-rack-break="page"') : out;
     });
     const ifbs = IFBS.map((n) => {
       const f = s.ifb[n - 1];
@@ -654,7 +661,7 @@ export class ComsView {
     this.mount(this.opts.part === 'ifb' ? ifbs : [m451, ...lines,
       jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→'), matrix, ...tests, mc3,
       // back to the panels at the right-hand end of the MATRIX tab (user, 2026-12-06: "panels button should be on this panel on the right")
-      jump(1, 'PANELS', 'Back to the Panels', '←<br>PANELS'), ...stations]);
+      jump(1, 'PANELS', 'Back to the Panels', '←<br>PANELS'), ...stations, ...panels]);
     const glass = this.el.querySelector<HTMLElement>('[data-mc3]');
     if (glass) mountMc3(glass);
   }
