@@ -54,7 +54,15 @@ pub const ROUTER: [(&str, &str); 6] = [
     ("MXL67-1", "wbs-flow-master-stereo"), ("MXL67-2", "wbs-flow-ref-tone"), ("MXL67-3", "wbs-flow-ref-tone-low"),
     ("MXL67-4", "wbs-flow-bit-spitter"), ("MXL67-5", "wbs-network-ams81"), ("MXL67-6", "wbs-moip-ams81"),
 ];
-pub const DESTS: [&str; 13] = ["TB1", "TB2", "TB3", "TB4", "LINE1", "LINE2", "LINE3", "LINE4", "LINE5", "LINE6", "LINE7", "LINE8", "PARTY"];
+/// … then (user, 2026-12-09: "none of those show up on the matrix", "talk to the AUX busses from the matrix") the eight
+/// IFBs (talk straight into one: heard over its program, which ducks) and the faders' AUX 1 … 4 (wbs-coms-aux<n>,
+/// summed into the AUX before its M479 by Faders.WBSps.ca)
+pub const DESTS: [&str; 25] = ["TB1", "TB2", "TB3", "TB4", "LINE1", "LINE2", "LINE3", "LINE4", "LINE5", "LINE6", "LINE7", "LINE8", "PARTY",
+    "IFB1", "IFB2", "IFB3", "IFB4", "IFB5", "IFB6", "IFB7", "IFB8", "AUX1", "AUX2", "AUX3", "AUX4"];
+/// the IFB destinations start here in DESTS (their own output is the IFB's, not a flow of their own)
+const IFB_DEST0: usize = 13;
+/// a destination with a flow of its own (every one but the IFBs)
+fn own_flow(d: &str) -> bool { !d.starts_with("IFB") }
 /// the receivers: the M451's two mics, the cue feed, the eight lines' receive, the eight IFBs' programs, then each
 /// line's own CUE input (user, 2026-12-06: "the CUE is the input for this user's panel"): set, it is what that line's
 /// CUE sends in place of PROGRAM; then each IFB's RETURN (the talent's talkback)
@@ -215,7 +223,7 @@ impl Coms {
                 "spk_db": t.spk_db, "hs_l_db": t.hs_l_db, "hs_r_db": t.hs_r_db, "flow": flow_id(&format!("stn{}", i + 1)), "dbfs": dbfs(t.peak)})).collect::<Vec<_>>(),
             "src_dbfs": m(&self.src_peak, &SOURCES), "dst_dbfs": m(&self.dst_peak, &DESTS),
             "router": ROUTER.iter().map(|(k, f)| (k.to_string(), json!(f))).collect::<Map<String, Value>>(),
-            "flows": DESTS.iter().map(|d| (d.to_string(), json!(flow_id(d)))).collect::<Map<String, Value>>(),
+            "flows": DESTS.iter().filter(|d| own_flow(d)).map(|d| (d.to_string(), json!(flow_id(d)))).collect::<Map<String, Value>>(),
             "error": self.errors.join("; "),
         })
     }
@@ -455,11 +463,17 @@ pub fn start() {
 }
 
 fn worker() {
-    let outs: Vec<Arc<MxlFlow>> = DESTS
+    let outs: Vec<Option<Arc<MxlFlow>>> = DESTS
         .iter()
         .map(|d| {
-            let label = match *d { "PARTY" => "COMS Party Bus".to_string(), d if d.starts_with("TB") => format!("COMS Talk Bus {}", &d[2..]), d => format!("COMS Line {} Transmit", &d[4..]) };
-            open(d, &label, 1)
+            let label = match *d {
+                "PARTY" => "COMS Party Bus".to_string(),
+                d if d.starts_with("TB") => format!("COMS Talk Bus {}", &d[2..]),
+                d if d.starts_with("AUX") => format!("COMS Talk to AUX {}", &d[3..]),
+                d if d.starts_with("IFB") => return None,
+                d => format!("COMS Line {} Transmit", &d[4..]),
+            };
+            Some(open(d, &label, 1))
         })
         .collect();
     let ifb_out: Vec<Arc<MxlFlow>> = (1..=IFBS).map(|i| open(&format!("ifb{i}"), &format!("COMS IFB {i}"), 2)).collect();
@@ -607,7 +621,9 @@ fn worker() {
         }
         for (j, d) in DESTS.iter().enumerate() {
             g.dst_peak.insert(d.to_string(), peak(&mix[d]));
-            wbs_mxl::write_planar(&outs[j], &[mix[d].clone()]);
+            if let Some(o) = &outs[j] {
+                wbs_mxl::write_planar(o, &[mix[d].clone()]);
+            }
         }
         // each station hears its line's transmit: the speaker and the headset sides at their levels
         for (i, o) in stn_out.iter().enumerate() {
@@ -635,12 +651,14 @@ fn worker() {
             }
             f.live = (0..IFB_ORDER).find(|j| f.hold[*j] > 0.0);
             let talk: &Vec<f64> = f.live.map(|j| sigs[j]).unwrap_or(&silent);
-            let target = if f.live.is_some() { low } else { 1.0 };
+            // the matrix's own crosspoints into this IFB: always heard, the program ducked while they talk
+            let direct = &mix[DESTS[IFB_DEST0 + k]];
+            let target = if f.live.is_some() || peak(direct) > lin(IFB_KEY_DBFS) { low } else { 1.0 };
             let mut out = [vec![0.0; n], vec![0.0; n]];
             for i in 0..n {
                 f.g = if f.g > target { (f.g - down).max(target) } else { (f.g + up).min(target) };
                 for c in 0..2 {
-                    out[c][i] = ifb_pgm[k][c][i] * f.g + talk[i];
+                    out[c][i] = ifb_pgm[k][c][i] * f.g + talk[i] + direct[i];
                 }
             }
             g.ifb_peak[k] = peak(&out[0]).max(peak(&out[1]));
