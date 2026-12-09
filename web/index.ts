@@ -27,6 +27,7 @@
 
 import { installKnobDefs, panelHtml, toT, fromT, rxScrew, rxSlotOpen, rxScrewClick, moveVane, vuSize, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
 import { racks } from '../../src/audio/engine/racks';
+import { WBS_LOGO_PATH } from '../../src/views/xtm/lib/wbs-logo';
 import { shownFrames, putVar } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
@@ -257,7 +258,7 @@ const stnExtra = (n: number) => {
   const name = names[`LINE${n}`] ?? coms.s.rx[`line${n}` as RxSlot]?.label ?? '';
   return `<div class="coms-grille" style="${box(9, 118, 93, 50)}" aria-hidden="true"></div>`
     + screen2(100, 127, 160, 118, name || `LINE ${n}`, `STATION ${n}: LINE ${n}${name ? ` ${name}` : ''}`, 8)
-    + `<div class="coms-badge" style="${box(131, 17, 157, 9)}" aria-hidden="true">WBS</div>`;
+    + `<div class="coms-badge" style="${box(131, 17, 157, 9)}" aria-label="Ward-Beck Systems"><svg viewBox="0 0 74 22" aria-hidden="true"><path d="${WBS_LOGO_PATH}" fill="currentColor" fill-rule="evenodd"/></svg></div>`; // the logo, not lettering (user, 2026-12-09: "these need logos")
 };
 
 /** What a line's CUE sends (user, 2026-12-06: "the CUE is the input for this user's panel"): its own input, else PROGRAM. */

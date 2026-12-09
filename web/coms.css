@@ -133,3 +133,5 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
   border: 2px solid var(--wbs-legend, #e5e7eb); border-radius: 4px;
   color: var(--wbs-legend, #e5e7eb); font: 800 calc(var(--u, 1px) * 4.2) / 1 Arial, sans-serif; letter-spacing: 0.06em;
 }
+.coms-stn .coms-badge { border: 0; }
+.coms-stn .coms-badge svg { width: 100%; height: 100%; }
