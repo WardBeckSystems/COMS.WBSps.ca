@@ -14,14 +14,18 @@ const DAEMON = 'http://localhost:8467';
 /** the coms lines, M494s (user, 2026-12-04: "make it 8 coms lines") */
 export const LINES = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 export const SOURCES = ['TALK', 'PROGRAM', 'LINE1', 'LINE2', 'LINE3', 'LINE4', 'LINE5', 'LINE6', 'LINE7', 'LINE8', 'MXL67-1', 'MXL67-2', 'MXL67-3', 'MXL67-4', 'MXL67-5', 'MXL67-6'] as const;
+/** the IFBs (user, 2026-12-08: "make 8 IFBs"), each with a RETURN ("Each IFB needs a return") */
+export const IFBS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 export const DESTS = ['TB1', 'TB2', 'TB3', 'TB4', 'LINE1', 'LINE2', 'LINE3', 'LINE4', 'LINE5', 'LINE6', 'LINE7', 'LINE8', 'PARTY'] as const;
 export type Src = typeof SOURCES[number];
 export type Dst = typeof DESTS[number];
-export type RxSlot = 'op' | 'prod' | 'program' | `line${typeof LINES[number]}` | 'ifb1' | 'ifb2' | `cue${typeof LINES[number]}`;
+export type RxSlot = 'op' | 'prod' | 'program' | `line${typeof LINES[number]}` | `ifb${typeof IFBS[number]}` | `cue${typeof LINES[number]}` | `ret${typeof IFBS[number]}`;
 
 export interface Xp { on: boolean; db: number }
 /** An IFB: its INTERRUPT ORDER (five inputs, a gate each, the first open one heard), how far the program goes down. */
-export interface Ifb { n: number; bus: string; order?: string[]; open?: boolean[]; live?: number | null; depth_db: number; keyed: boolean; flow: string; dbfs: number }
+export interface Ifb { n: number; bus: string; order?: string[]; open?: boolean[]; live?: number | null; depth_db: number; keyed: boolean; flow: string; dbfs: number;
+  /** the RETURN: the talent's talkback coming back (receiver ret<n>), its level */
+  ret?: string; ret_dbfs?: number }
 /** An M7886 announcer turret at a line's far end: its mic latched (MIC ON / OFF) or held (TALKBACK), its listening levels;
  *  it hears on wbs-coms-stn<n> (1 speaker, 2 headset L, 3 headset R). */
 export interface Stn { n: number; mic: boolean; talkback: boolean; open: boolean; spk_db: number; hs_l_db: number; hs_r_db: number; flow: string; dbfs: number }
@@ -44,9 +48,9 @@ export interface Coms {
 }
 
 const blank = (): Coms => ({
-  rx: Object.fromEntries((['op', 'prod', 'program', ...LINES.map((n) => `line${n}`), 'ifb1', 'ifb2', ...LINES.map((n) => `cue${n}`)] as RxSlot[]).map((k) => [k, { flow: '', label: '' }])) as Coms['rx'],
+  rx: Object.fromEntries((['op', 'prod', 'program', ...LINES.map((n) => `line${n}`), ...IFBS.map((n) => `ifb${n}`), ...LINES.map((n) => `cue${n}`), ...IFBS.map((n) => `ret${n}`)] as RxSlot[]).map((k) => [k, { flow: '', label: '' }])) as Coms['rx'],
   op_talk: false, prod_talk: false, slate: false, threshold_db: -20, level_db: 0, gr_db: 0,
-  xp: {}, ifb: [1, 2].map((n) => ({ n, bus: n === 1 ? 'TB1' : 'TB2', order: n === 1 ? ['TB1', 'TB2', 'TB3', 'TB4', 'PARTY'] : ['TB2', 'TB1', 'TB3', 'TB4', 'PARTY'], open: [false, false, false, false, false], live: null, depth_db: -24, keyed: false, flow: `wbs-coms-ifb${n}`, dbfs: -120 })),
+  xp: {}, ifb: IFBS.map((n) => { const bus = `TB${(n - 1) % 4 + 1}`; return { n, bus, order: [bus, ...['TB1', 'TB2', 'TB3', 'TB4', 'PARTY'].filter((b) => b !== bus)], open: [false, false, false, false, false], live: null, depth_db: -24, keyed: false, flow: `wbs-coms-ifb${n}`, dbfs: -120 }; }),
   stn: LINES.map((n) => ({ n, mic: true, talkback: false, open: true, spk_db: 0, hs_l_db: 0, hs_r_db: 0, flow: `wbs-coms-stn${n}`, dbfs: -120 })),
   src_dbfs: {}, dst_dbfs: {}, flows: {}, error: '',
 });

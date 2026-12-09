@@ -32,7 +32,7 @@ import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
 import { DM_YELLOW } from '../../src/views/xtm/lib/dot-name';
 import { FONT_5X7 } from '../../src/views/xtm/lib/font-5x7';
-import { coms, SOURCES, DESTS, LINES, type RxSlot } from './coms';
+import { coms, SOURCES, DESTS, LINES, IFBS, type RxSlot } from './coms';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
 import { openDotKeyboard } from '../../src/views/xtm/lib/dot-keyboard';
 import { editTape, maskingTape, tapeBusy, tapeStore } from '../../src/modules/masking-tape';
@@ -149,9 +149,15 @@ const M451_EXTRA = rowScreen('OPERATOR', 120) + rowScreen('PRODUCER', 109) + row
  *  lower LISTENs (it → this line); its own column the white pair: PARTY (this line on the party bus) over TALK (the
  *  M451 down this line), at the bottom. */
 const lineKnob = (key: string, label: string, y: number) => knob(key, label, y, -60, 10, [[-60, '−∞'], [-20, '−20'], [0, '0'], [10, '+10']]);
-const BANK_X = COL3;
-/** the rows of three: names strip top, upper key, lower key, number strip */
-const BANKS = [77, 53, 29].map((names) => ({ names, up: names - 7.6, lo: names - 15.2, nums: names - 19.2 }));
+/** the banks 10 % larger (user, 2026-12-08: "all 10 % larger": keys, name screens, number tapes), about each bank's
+ *  centre, the rows a little further apart to keep their gaps */
+const BS = 1.1, BC = 20.32;
+const BANK_X = COL3.map((x) => BC + (x - BC) * BS);
+const BANK_D = 7.2 * BS;
+/** the strips' half width (2.3 … 38.4 before), from the panel's middle */
+const BANK_HW = 18.05 * BS;
+/** the rows of three, by centre: names strip top, upper key, lower key, number strip */
+const BANKS = [71, 45, 19].map((c) => ({ names: c + 9.3 * BS, up: c + 1.7 * BS, lo: c - 5.9 * BS, nums: c - 9.9 * BS }));
 /** the cells, line order, three a row; the ninth: ALL */
 const CELLS = [...LINES, 'ALL'] as const;
 /** the levels and CUE above the rows; the lamps at the knobs' top right */
@@ -162,13 +168,13 @@ const m494Panel = (n: number): Panel => ({
     ...CELLS.flatMap((m, i): PanelItem[] => {
       const b = BANKS[Math.floor(i / 3)]!, x = BANK_X[i % 3]!;
       return m === 'ALL'
-        ? [{ kind: 'push', key: 'talk_all', label: 'TALK to every line', at: [x, b.up], d: 7.2, colour: 'black' },
-          { kind: 'push', key: 'listen_all', label: 'LISTEN to every line', at: [x, b.lo], d: 7.2, colour: 'black' }]
+        ? [{ kind: 'push', key: 'talk_all', label: 'TALK to every line', at: [x, b.up], d: BANK_D, colour: 'black' },
+          { kind: 'push', key: 'listen_all', label: 'LISTEN to every line', at: [x, b.lo], d: BANK_D, colour: 'black' }]
         : m === n
-        ? [{ kind: 'push', key: 'party', label: 'PARTY: this line on the party bus', at: [x, b.up], d: 7.2, colour: 'white' },
-          { kind: 'push', key: 'talk', label: 'TALK: the M451 down this line', at: [x, b.lo], d: 7.2, colour: 'white' }]
-        : [{ kind: 'push', key: `to_LINE${m}`, label: `TALK to LINE ${m}`, at: [x, b.up], d: 7.2, colour: 'black' },
-          { kind: 'push', key: `from_LINE${m}`, label: `LISTEN to LINE ${m}`, at: [x, b.lo], d: 7.2, colour: 'black' }];
+        ? [{ kind: 'push', key: 'party', label: 'PARTY: this line on the party bus', at: [x, b.up], d: BANK_D, colour: 'white' },
+          { kind: 'push', key: 'talk', label: 'TALK: the M451 down this line', at: [x, b.lo], d: BANK_D, colour: 'white' }]
+        : [{ kind: 'push', key: `to_LINE${m}`, label: `TALK to LINE ${m}`, at: [x, b.up], d: BANK_D, colour: 'black' },
+          { kind: 'push', key: `from_LINE${m}`, label: `LISTEN to LINE ${m}`, at: [x, b.lo], d: BANK_D, colour: 'black' }];
     }),
     { ...lineKnob('talk_db', 'TALK LEVEL', KNOB_Y), at: [10.6, KNOB_Y], d: 8 }, { kind: 'text', at: [10.6, KNOB_Y - 9.5], s: 'TALK', size: 2.1 },
     { ...lineKnob('cue_db', 'CUE LEVEL', KNOB_Y), at: [30, KNOB_Y], d: 8 }, { kind: 'text', at: [30, KNOB_Y - 9.5], s: 'CUE', size: 2.1 },
@@ -285,8 +291,8 @@ const m494Extra = (n: number) => {
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
     + BANKS.map((b, k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3);
-      return screen(2.3, b.names + 2.2, 38.4, b.names - 1.8, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName(m))), '', 4)
-        + numbers(2.3, b.nums + 1.4, 38.4, b.nums - 1.6, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`);
+      return screen(BC - BANK_HW, b.names + 2.2 * BS, BC + BANK_HW, b.names - 1.8 * BS, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName(m))), '', 4)
+        + numbers(BC - BANK_HW, b.nums + 1.4 * BS, BC + BANK_HW, b.nums - 1.6 * BS, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`);
     }).join('')
     + cueScreen(n, 14, CUE_Y + 2.6, 37.6, CUE_Y - 2.6)
     + rxHit(n, 13.4, 120, 21.4, 109);
@@ -310,6 +316,8 @@ const IFB_PANEL: Panel = {
     DEPTH, { kind: 'text', at: [20.3, 38.5], s: 'PROGRAM DOWN', size: 2.1 },
     // INTERRUPT a big square lamp, like the M490's CH ON (user, 2026-12-04: "interrupt larger square with radius button")
     { kind: 'led', label: 'interrupting', at: [20.3, 22], colour: 'amber', meter: 'keyed', size: 11, square: true }, { kind: 'text', at: [20.3, 13.5], s: 'INTERRUPT', size: 2.1 },
+    // the RETURN (user, 2026-12-08: "Each IFB needs a return"): lit while the talent's talkback comes back
+    { kind: 'led', label: 'return', at: [35.5, 22], colour: 'green', meter: 'ret' }, { kind: 'text', at: [35.5, 17.5], s: 'RET', size: 1.8 },
   ],
 };
 /** An interrupt input's name for its screen: TB 1, PARTY, LINE 3, the router's names. */
@@ -338,7 +346,6 @@ const orderChoices = (): DotChoice[] => {
     group: BUSES.includes(v) ? 'BUSES' : v.startsWith('LINE') ? 'INTERCOM LINES' : v.startsWith('MXL67') ? 'ROUTER' : 'M451',
   }))];
 };
-const IFBS = [1, 2];
 
 /** TEST VU (user, 2026-12-05: "a test vu meters"): two modules of two edgewise VUs (the M466M / M467 movement), each
  *  on any point of the intercom: a bus, a line's RX (what comes back) or TX (what goes down it), the M451's talk, the
@@ -604,7 +611,7 @@ export class ComsView {
     });
     const ifbs = IFBS.map((n) => {
       const f = s.ifb[n - 1];
-      return this.slot(this.pick(`ifb${n}` as RxSlot, `IFB ${n} PROGRAM`) + `<div class="ir-tx" title="transmits ${esc(f?.flow ?? '')}">${esc(f?.flow ?? '')}</div>`,
+      return this.slot(this.pick(`ifb${n}` as RxSlot, `IFB ${n} PROGRAM`) + this.pick(`ret${n}` as RxSlot, `IFB ${n} RETURN`) + `<div class="ir-tx" title="transmits ${esc(f?.flow ?? '')}">${esc(f?.flow ?? '')}</div>`,
         `IFB${n}`, `IFB ${n}`, 'Headphone Interrupt',
         onPanel(panelHtml({ id: `IFB${n}` }, IFB_PANEL, { depth_db: f?.depth_db ?? -24 }), ifbOrder(n)));
     });
@@ -819,7 +826,7 @@ export class ComsView {
     const hot = (db: number | undefined) => (db ?? -120) > -50;
     const lamps: Record<string, Record<string, boolean>> = {
       M451: { op: s.op_talk, prod: s.prod_talk, slate: s.slate, gr: s.gr_db > 0.5 },
-      IFB1: { keyed: !!s.ifb[0]?.keyed }, IFB2: { keyed: !!s.ifb[1]?.keyed },
+      ...Object.fromEntries(IFBS.map((n) => [`IFB${n}`, { keyed: !!s.ifb[n - 1]?.keyed, ret: hot(s.ifb[n - 1]?.ret_dbfs) }])),
     };
     for (const n of LINES) {
       const d = `LINE${n}`;

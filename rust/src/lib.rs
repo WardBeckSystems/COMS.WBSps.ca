@@ -12,8 +12,9 @@
 //!   M494 LINE ×8   (the remote line talkback / cue module) a coms line: its receiver (what comes back), TALK (the M451
 //!                  down the line), CUE (PROGRAM down the line), PARTY (the line joins the party bus and hears it, less
 //!                  its own voice: mix-minus).
-//!   IFB ×2         the headphone interrupt: a program receiver, lowered DEPTH while the chosen bus talks, the talk over
-//!                  it (down in 10 ms, back up in 0.5 s after the talk stops).
+//!   IFB ×8         (user, 2026-12-08: "make 8 IFBs") the headphone interrupt: a program receiver, lowered DEPTH while the chosen bus talks, the talk over
+//!                  it (down in 10 ms, back up in 0.5 s after the talk stops). Each has a RETURN (user, 2026-12-08:
+//!                  "Each IFB needs a return"): a receiver, ret1 … ret8, the talent's talkback coming back, metered.
 //!   MATRIX         every source × destination: on, and its send level (dB).
 //!   M7880 ×8       (user, 2026-12-06: "this should be a turret as well … a rack of these in the intercoms") the
 //!                  station at the far end of each line: MIC ON / OFF latch its mic (the line's receive) open or shut,
@@ -24,12 +25,12 @@
 //!
 //! Sources: TALK, PROGRAM, LINE1 … LINE8 (each line's receive). Destinations, each an MXL flow (mono): TB1 … TB4
 //! (wbs-coms-tb1 …), LINE1 … LINE8 (what each line transmits, wbs-coms-line1 …), PARTY (wbs-coms-party). The IFBs are
-//! two-channel flows, wbs-coms-ifb1 / 2.
+//! two-channel flows, wbs-coms-ifb1 … 8.
 //!
 //! GET  /api/coms   everything: receivers, keys, crosspoints, levels, meters, the flows
-//! POST /api/coms   {rx: {op|prod|program|line1…8|ifb1|ifb2|cue1…8: flow}} · {op_talk|prod_talk|slate: bool} ·
+//! POST /api/coms   {rx: {op|prod|program|line1…8|ifb1…8|cue1…8|ret1…8: flow}} · {op_talk|prod_talk|slate: bool} ·
 //!                  {threshold_db: -40…0} · {level_db: -20…10} · {xp: {src, dst, on?, db?: -60…10}} · {all: bool} ·
-//!                  {ifb: {n: 1|2, order?: [5 inputs], slot?: 1…5, input?: TB1…TB4|PARTY|a source|"", depth_db?: -40…0}}
+//!                  {ifb: {n: 1…8, order?: [5 inputs], slot?: 1…5, input?: TB1…TB4|PARTY|a source|"", depth_db?: -40…0}}
 //!                  (bus?: the first of the order, as before) ·
 //!                  {stn: {n: 1…8, mic?: bool, talkback?: bool, spk_db?|hs_l_db?|hs_r_db?: -60…10}}
 //! Kept in coms.json beside the log.
@@ -54,11 +55,15 @@ pub const ROUTER: [(&str, &str); 6] = [
     ("MXL67-4", "wbs-flow-bit-spitter"), ("MXL67-5", "wbs-network-ams81"), ("MXL67-6", "wbs-moip-ams81"),
 ];
 pub const DESTS: [&str; 13] = ["TB1", "TB2", "TB3", "TB4", "LINE1", "LINE2", "LINE3", "LINE4", "LINE5", "LINE6", "LINE7", "LINE8", "PARTY"];
-/// the receivers: the M451's two mics, the cue feed, the eight lines' receive, the two IFBs' programs, then each
+/// the receivers: the M451's two mics, the cue feed, the eight lines' receive, the eight IFBs' programs, then each
 /// line's own CUE input (user, 2026-12-06: "the CUE is the input for this user's panel"): set, it is what that line's
-/// CUE sends in place of PROGRAM
-pub const RX: [&str; 21] = ["op", "prod", "program", "line1", "line2", "line3", "line4", "line5", "line6", "line7", "line8", "ifb1", "ifb2",
-    "cue1", "cue2", "cue3", "cue4", "cue5", "cue6", "cue7", "cue8"];
+/// CUE sends in place of PROGRAM; then each IFB's RETURN (the talent's talkback)
+pub const RX: [&str; 35] = ["op", "prod", "program", "line1", "line2", "line3", "line4", "line5", "line6", "line7", "line8",
+    "ifb1", "ifb2", "ifb3", "ifb4", "ifb5", "ifb6", "ifb7", "ifb8",
+    "cue1", "cue2", "cue3", "cue4", "cue5", "cue6", "cue7", "cue8",
+    "ret1", "ret2", "ret3", "ret4", "ret5", "ret6", "ret7", "ret8"];
+/// the IFBs (user, 2026-12-08: "make 8 IFBs")
+pub const IFBS: usize = 8;
 /// the coms lines (M494s)
 pub const LINES: usize = 8;
 /// The slating oscillator: 25 Hz, 20 dB under nominal (-18 dBFS).
@@ -130,12 +135,14 @@ struct Coms {
     threshold_db: f64,
     level_db: f64,
     xp: BTreeMap<(String, String), Xp>,
-    ifb: [Ifb; 2],
+    ifb: [Ifb; IFBS],
     stn: [Stn; LINES],
     /// peaks of the last block (linear), sources, destinations and the IFBs
     src_peak: BTreeMap<String, f64>,
     dst_peak: BTreeMap<String, f64>,
-    ifb_peak: [f64; 2],
+    ifb_peak: [f64; IFBS],
+    /// each IFB's return (the talent's talkback), its last block's peak
+    ret_peak: [f64; IFBS],
     gr_db: f64,
     errors: Vec<String>,
     dirty: bool,
@@ -154,11 +161,13 @@ fn state() -> &'static Mutex<Coms> {
             threshold_db: -20.0,
             level_db: 0.0,
             xp: BTreeMap::new(),
-            ifb: [ifb.clone(), Ifb { order: ifb_default("TB2"), ..ifb }],
+            // IFB n interrupted first by TB n (TB 1 … 4, round again for 5 … 8)
+            ifb: std::array::from_fn(|i| Ifb { order: ifb_default(IFB_BUSES[i % 4]), ..ifb.clone() }),
             stn: [Stn::default(); LINES],
             src_peak: BTreeMap::new(),
             dst_peak: BTreeMap::new(),
-            ifb_peak: [0.0; 2],
+            ifb_peak: [0.0; IFBS],
+            ret_peak: [0.0; IFBS],
             gr_db: 0.0,
             errors: Vec::new(),
             dirty: true,
@@ -193,14 +202,15 @@ impl Coms {
             .collect();
         let m = |p: &BTreeMap<String, f64>, keys: &[&str]| keys.iter().map(|k| (k.to_string(), json!(dbfs(*p.get(*k).unwrap_or(&0.0))))).collect::<Map<String, Value>>();
         json!({
-            "sources": SOURCES, "dests": DESTS, "rx_slots": RX, "hw_inputs": hw_inputs(),
+            "sources": SOURCES, "dests": DESTS, "rx_slots": &RX[..], "hw_inputs": hw_inputs(),
             "rx": rx, "op_talk": self.op_talk, "prod_talk": self.prod_talk, "slate": self.slate,
             "threshold_db": self.threshold_db, "level_db": self.level_db, "gr_db": (self.gr_db * 10.0).round() / 10.0,
             "xp": xp,
             "ifb_inputs": IFB_BUSES.iter().chain(SOURCES.iter()).collect::<Vec<_>>(),
             "ifb": self.ifb.iter().enumerate().map(|(i, f)| json!({"n": i + 1, "bus": f.order[0], "order": f.order, "depth_db": f.depth_db,
                 "open": f.hold.iter().map(|h| *h > 0.0).collect::<Vec<_>>(), "live": f.live.map(|j| j + 1), "keyed": f.live.is_some(),
-                "flow": flow_id(&format!("ifb{}", i + 1)), "dbfs": dbfs(self.ifb_peak[i])})).collect::<Vec<_>>(),
+                "flow": flow_id(&format!("ifb{}", i + 1)), "dbfs": dbfs(self.ifb_peak[i]),
+                "ret": self.rx.get(&format!("ret{}", i + 1)).cloned().unwrap_or_default(), "ret_dbfs": dbfs(self.ret_peak[i])})).collect::<Vec<_>>(),
             "stn": self.stn.iter().enumerate().map(|(i, t)| json!({"n": i + 1, "mic": t.mic, "talkback": t.talkback, "open": t.open(),
                 "spk_db": t.spk_db, "hs_l_db": t.hs_l_db, "hs_r_db": t.hs_r_db, "flow": flow_id(&format!("stn{}", i + 1)), "dbfs": dbfs(t.peak)})).collect::<Vec<_>>(),
             "src_dbfs": m(&self.src_peak, &SOURCES), "dst_dbfs": m(&self.dst_peak, &DESTS),
@@ -275,7 +285,7 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
         }
     }
     if let Some(Value::Object(i)) = d.get("ifb") {
-        let n = i.get("n").and_then(Value::as_u64).filter(|n| *n == 1 || *n == 2).ok_or("ifb.n must be 1 or 2")? as usize - 1;
+        let n = i.get("n").and_then(Value::as_u64).filter(|n| (1..=IFBS as u64).contains(n)).ok_or(format!("ifb.n must be 1 … {IFBS}"))? as usize - 1;
         let input = |v: &Value| -> Result<String, String> {
             let s = v.as_str().unwrap_or_default().trim().to_ascii_uppercase();
             if ifb_input_ok(&s) { Ok(s) } else { Err(format!("an IFB input is TB1 … TB4, PARTY or a source ({}), or empty", SOURCES.join(", "))) }
@@ -452,7 +462,7 @@ fn worker() {
             open(d, &label, 1)
         })
         .collect();
-    let ifb_out = [open("ifb1", "COMS IFB 1", 2), open("ifb2", "COMS IFB 2", 2)];
+    let ifb_out: Vec<Arc<MxlFlow>> = (1..=IFBS).map(|i| open(&format!("ifb{i}"), &format!("COMS IFB {i}"), 2)).collect();
     let stn_out: Vec<Arc<MxlFlow>> = (1..=LINES).map(|i| open(&format!("stn{i}"), &format!("M7886 Announcer {i} (speaker, headset L, R)"), 3)).collect();
     // each announcer's voice on its own (user, 2026-12-06: "all the announcers should feed this by default", the P160's
     // POD16s, P160.WBSps.ca/rust start): its line's receive while MIC ON is latched or TALKBACK held, wbs-coms-mic1 … 8
@@ -520,7 +530,8 @@ fn worker() {
         let mut take = |k: &str, st: bool| ins.get_mut(k).unwrap().take(n, st);
         let (op, prod, pgm) = (take("op", false), take("prod", false), take("program", false));
         let mut lines: Vec<[Vec<f64>; 2]> = (1..=LINES).map(|i| take(&format!("line{i}"), false)).collect();
-        let ifb_pgm = [take("ifb1", true), take("ifb2", true)];
+        let ifb_pgm: Vec<[Vec<f64>; 2]> = (1..=IFBS).map(|i| take(&format!("ifb{i}"), true)).collect();
+        let rets: Vec<[Vec<f64>; 2]> = (1..=IFBS).map(|i| take(&format!("ret{i}"), false)).collect();
         let cues: Vec<[Vec<f64>; 2]> = (1..=LINES).map(|i| take(&format!("cue{i}"), false)).collect();
         let routed: Vec<Vec<f64>> = rtr.iter_mut().map(|i| { let [m, _] = i.take(n, false); m }).collect();
 
@@ -610,7 +621,8 @@ fn worker() {
         // program, which is lowered while any is
         let (down, up) = (1.0 / (0.01 * RATE as f64), 1.0 / (0.5 * RATE as f64));
         let silent = vec![0.0f64; n];
-        for k in 0..2 {
+        for (k, r) in rets.iter().enumerate() { g.ret_peak[k] = peak(&r[0]); }
+        for k in 0..IFBS {
             let low = lin(g.ifb[k].depth_db);
             let sigs: Vec<&Vec<f64>> = g.ifb[k].order.iter().map(|o| {
                 let o = o.as_str();
@@ -682,7 +694,7 @@ fn restore() {
         }
     }
     if let Some(Value::Array(ifb)) = v.get("ifb") {
-        for (i, f) in ifb.iter().take(2).enumerate() {
+        for (i, f) in ifb.iter().take(IFBS).enumerate() {
             if let Some(Value::Array(o)) = f.get("order") {
                 for (j, v) in o.iter().take(IFB_ORDER).enumerate() {
                     let s = v.as_str().unwrap_or_default().to_string();
@@ -749,6 +761,23 @@ mod tests {
         d.insert("ifb".into(), json!({"n": 1, "slot": 1, "input": "nowhere"}));
         assert!(post(&d).is_err(), "only buses and sources");
         assert_eq!(ifb_default("TB2"), ["TB2", "TB1", "TB3", "TB4", "PARTY"].map(String::from));
+    }
+
+    #[test]
+    fn eight_ifbs_each_with_a_return() {
+        let v = lock(state()).json();
+        assert_eq!(v["ifb"].as_array().unwrap().len(), IFBS);
+        assert_eq!(v["ifb"][7]["flow"], json!(flow_id("ifb8")));
+        assert_eq!(v["ifb"][4]["order"][0], json!("TB1"), "IFB 5 starts on TB1 again");
+        let mut d = Map::new();
+        d.insert("ifb".into(), json!({"n": 8, "depth_db": -12}));
+        assert_eq!(post(&d).unwrap()["ifb"][7]["depth_db"], json!(-12.0));
+        let mut d = Map::new();
+        d.insert("ifb".into(), json!({"n": 9, "depth_db": -12}));
+        assert!(post(&d).is_err(), "eight IFBs");
+        let mut d = Map::new();
+        d.insert("rx".into(), json!({"ret3": "wbs-flow-ref-tone"}));
+        assert_eq!(post(&d).unwrap()["ifb"][2]["ret"], json!("wbs-flow-ref-tone"), "IFB 3's return");
     }
 
     #[test]
