@@ -52,7 +52,9 @@ const setName = (d: string, v: string) => {
   if (v) names[d] = v; else delete names[d];
   try { localStorage.setItem(NAMES_KEY, JSON.stringify(names)); } catch { /* private window: this visit only */ }
 };
-const nice = (d: string) => names[d] ?? d.replace(/^TB(\d)$/, 'TB $1').replace(/^LINE(\d)$/, 'LINE $1');
+const nice = (d: string) => names[d] ?? d.replace(/^(TB|LINE|IFB|AUX)(\d)$/, '$1 $2');
+/** what a destination is, for its title: a line is its M7886 announcer turret (and M7880 panel), an AUX the faders' bus */
+const whatIs = (d: string) => (/^LINE(\d)$/.test(d) ? ` · M7886 ${d.slice(4)} turret` : /^AUX\d$/.test(d) ? ' · the faders\' AUX bus (before its M479)' : /^IFB\d$/.test(d) ? ' · straight into the IFB (its program ducks)' : '');
 /** the router's transmitters on the matrix, by the names the router gives them (WebRouter SHORT_OUT) */
 const ROUTER_NAME: Record<string, string> = { 'MXL67-1': 'Repeater', 'MXL67-2': '1 kHz', 'MXL67-3': '400 Hz', 'MXL67-4': 'Bit Spitter', 'MXL67-5': 'Network', 'MXL67-6': 'MoIP' };
 const dB = (v: number) => (v <= -59.9 ? '−∞' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(Math.abs(v) < 10 && v % 1 ? 1 : 0)}`);
@@ -618,18 +620,18 @@ export class ComsView {
     });
     // the router's own crosspoints (WebRouter .wr-matrix-btn: the same button, lamp and colours in every theme;
     // user, 2026-12-04: "a matrix that matches and includes the router"), the send level under a made one
-    const head = DESTS.map((d) => `<th scope="col" data-dst-head="${d}"><span>${nice(d)}</span><i class="coms-bar" data-dst-bar="${d}"></i></th>`).join('');
+    const head = DESTS.map((d) => `<th scope="col" data-dst-head="${d}" title="${esc(nice(d) + whatIs(d))}"><span>${nice(d)}</span><i class="coms-bar" data-dst-bar="${d}"></i></th>`).join('');
     const row = (src: string) => `<tr class="${src in ROUTER_NAME ? 'coms-router' : ''}"><th scope="row" data-src-head="${src}" title="${esc(src in ROUTER_NAME ? `the router's ${src} (${s.router?.[src] ?? ''})` : nice(src))}"><span>${src in ROUTER_NAME ? `<b>${src}</b> ${ROUTER_NAME[src]}` : nice(src)}</span><i class="coms-bar" data-src-bar="${src}"></i></th>${DESTS.map((dst) => {
       if (src === dst) return '<td class="wr-td-crosspoint coms-xp-none"></td>';
       const x = coms.xp(src, dst);
       const name = (v: string) => ROUTER_NAME[v] ?? nice(v);
-      return `<td class="wr-td-crosspoint"><button type="button" class="wr-matrix-btn coms-xp${x.on ? ' connected' : ''}" data-xp data-src="${src}" data-dst="${dst}" aria-pressed="${x.on}" aria-label="${esc(`${name(src)} to ${nice(dst)}`)}" title="${esc(`${name(src)} → ${nice(dst)} · ${dB(x.db)} dB`)}"><span class="wr-matrix-led"></span><span class="coms-db">${x.on && x.db ? dB(x.db) : ''}</span></button></td>`;
+      return `<td class="wr-td-crosspoint"><button type="button" class="wr-matrix-btn coms-xp${x.on ? ' connected' : ''}" data-xp data-src="${src}" data-dst="${dst}" aria-pressed="${x.on}" aria-label="${esc(`${name(src)} to ${nice(dst)}`)}" title="${esc(`${name(src)} → ${nice(dst)}${whatIs(dst)} · ${dB(x.db)} dB`)}"><span class="wr-matrix-led"></span><span class="coms-db">${x.on && x.db ? dB(x.db) : ''}</span></button></td>`;
     }).join('')}</tr>`;
     const rows = SOURCES.filter((x) => !(x in ROUTER_NAME)).map(row).join('')
       + `<tr class="coms-sect"><th colspan="${DESTS.length + 1}">ROUTER</th></tr>` + SOURCES.filter((x) => x in ROUTER_NAME).map(row).join('');
     const matrix = this.slot(this.pick('program', 'PROGRAM (CUE)') + `<div class="ir-tx${s.error ? ' ir-tx-err' : ''}" title="${esc(s.error)}">${esc(s.error)}</div>`,
       'MATRIX', 'MATRIX', 'Talk Crosspoints',
-      `<table class="coms-matrix" aria-label="INTERCOM crosspoints: sources down, destinations across"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`, 3);
+      `<table class="coms-matrix" aria-label="INTERCOM crosspoints: sources down, destinations across"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`, 4);
     // the IFBs: into the Monitoring rack's bay as they are (their element is display: contents)
     // the last panel of the lines jumps to the MATRIX on the next tab, and the MATRIX has one back (user, 2026-12-05:
     // "the last panel on the intercom should be a jump to the matrix and the matrix needs a jump back to the panels")

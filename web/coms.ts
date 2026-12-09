@@ -16,7 +16,10 @@ export const LINES = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 export const SOURCES = ['TALK', 'PROGRAM', 'LINE1', 'LINE2', 'LINE3', 'LINE4', 'LINE5', 'LINE6', 'LINE7', 'LINE8', 'MXL67-1', 'MXL67-2', 'MXL67-3', 'MXL67-4', 'MXL67-5', 'MXL67-6'] as const;
 /** the IFBs (user, 2026-12-08: "make 8 IFBs"), each with a RETURN ("Each IFB needs a return") */
 export const IFBS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
-export const DESTS = ['TB1', 'TB2', 'TB3', 'TB4', 'LINE1', 'LINE2', 'LINE3', 'LINE4', 'LINE5', 'LINE6', 'LINE7', 'LINE8', 'PARTY'] as const;
+/** … then the eight IFBs and the faders' AUX 1-4 (user, 2026-12-09: "none of those show up on the matrix", "talk to
+ *  the AUX busses from the matrix"; the TAP's COMS.WBSps.ca/rust DESTS) */
+export const DESTS = ['TB1', 'TB2', 'TB3', 'TB4', 'LINE1', 'LINE2', 'LINE3', 'LINE4', 'LINE5', 'LINE6', 'LINE7', 'LINE8', 'PARTY',
+  'IFB1', 'IFB2', 'IFB3', 'IFB4', 'IFB5', 'IFB6', 'IFB7', 'IFB8', 'AUX1', 'AUX2', 'AUX3', 'AUX4'] as const;
 export type Src = typeof SOURCES[number];
 export type Dst = typeof DESTS[number];
 export type RxSlot = 'op' | 'prod' | 'program' | `line${typeof LINES[number]}` | `ifb${typeof IFBS[number]}` | `cue${typeof LINES[number]}` | `ret${typeof IFBS[number]}`;
