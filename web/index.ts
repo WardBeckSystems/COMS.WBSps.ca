@@ -228,7 +228,8 @@ const m494WideExtra = (n: number) => {
     + [0, 1, 2].map((k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3), x0 = WCELL * 3 * k + 1.2, x1 = WCELL * 3 * (k + 1) - 1.2;
       return screen(x0, WB.names + 4.2, x1, WB.names - 3.6, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName(m))), '', 4)
-        + numbers(x0, WB.nums + 3, x1, WB.nums - 3, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`);
+        // the tape three lines tall (user, 2026-12-09: "masking tape should be 3 lines"): room to write who is on the key
+        + numbers(x0, WB.nums + 3, x1, WB.nums - 15, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`).replace('class="coms-nums"', 'class="coms-nums coms-nums3"');
     }).join('')
     + cueScreen(n, 127, 105, 200, 95)
     + rxHit(n, 35, 124, 51, 108);
@@ -259,7 +260,10 @@ const STN_PANEL: Panel = {
 const stnExtra = (n: number) => {
   const name = names[`LINE${n}`] ?? coms.s.rx[`line${n}` as RxSlot]?.label ?? '';
   return `<div class="coms-grille" style="${box(9, 118, 93, 50)}" aria-hidden="true"></div>`
-    + screen2(100, 127, 160, 118, name || `LINE ${n}`, `STATION ${n}: LINE ${n}${name ? ` ${name}` : ''}`, 8)
+    // yellow = the user's label: click it to name the turret (user, 2026-12-09: "if its yellow you can change the name"),
+    // the same name as its line's (M494 / M7880)
+    + screen2(100, 127, 160, 118, name || `LINE ${n}`, `STATION ${n}: LINE ${n}${name ? ` ${name}` : ''} (click: name it)`, 8)
+      .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" data-coms-max="16" role="button" tabindex="0"`)
     + `<div class="coms-badge" style="${box(131, 17, 157, 9)}" aria-label="Ward-Beck Systems"><svg viewBox="0 0 74 22" aria-hidden="true"><path d="${WBS_LOGO_PATH}" fill="currentColor" fill-rule="evenodd"/></svg></div>`; // the logo, not lettering (user, 2026-12-09: "these need logos")
 };
 
@@ -528,7 +532,7 @@ export class ComsView {
     if (!t) return false;
     e.preventDefault();
     e.stopPropagation();
-    editTape(t, tapes, () => this.render(), 16);
+    editTape(t, tapes, () => this.render(), 24);
     return true;
   }
 
@@ -538,7 +542,7 @@ export class ComsView {
     e.preventDefault();
     e.stopPropagation();
     const d = sc.dataset.comsName!;
-    openDotKeyboard({ title: d.replace(/^LINE(\d)$/, 'LINE $1'), value: names[d] ?? '', max: PANEL === `M494.${d.slice(4)}` ? 16 : 10,
+    openDotKeyboard({ title: d.replace(/^LINE(\d)$/, 'LINE $1'), value: names[d] ?? '', max: sc.dataset.comsMax ? +sc.dataset.comsMax : PANEL === `M494.${d.slice(4)}` ? 16 : 10,
       // T9 offers the names on the panels first: the lines' names and what they receive
       words: [...Object.values(names), ...Object.values(coms.s.rx).map((r) => r?.label ?? '')].filter(Boolean) as string[], done: (v) => { setName(d, v); this.render(); } });
     return true;
