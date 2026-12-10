@@ -100,12 +100,15 @@ const dmText = (t: string) => [...t.toUpperCase().replace(/[—–]/g, '-')].map
  *  user's label (user, 2026-12-05: "IF IT's YELLOW dot matrix it is a user label"). */
 export function screen(x0: number, y0: number, x1: number, y1: number, cells: string[], title = '', width = 0, ink: 'red' | 'yellow' = 'red'): string {
   // every cell as wide as `width` characters (the windows of a kind keep one size of letter)
-  const n = Math.max(1, cells.length), chars = Math.max(width, 1, ...cells.map((c) => c.length));
-  const cw = chars * 6.2 + 2, vbw = n * cw, vbh = 9;
-  const dots = cells.map((c, i) => {
-    const t = dmText(c);
-    return renderDotMatrix(t, i * cw + (cw - t.length * 6.2) / 2 + 1.6, 1, 1, ink === 'yellow' ? DM_YELLOW : '#ff3b2f', ink === 'yellow' ? '#2a2304' : '#2a0907');
-  }).join('');
+  // one line of dots across the whole window: each cell centred in its `chars`, a space between cells, so the unlit
+  // dots show in the blank space too (user, 2026-12-09: "the off dot matrix should display the blank space")
+  const chars = Math.max(width, 1, ...cells.map((c) => c.length));
+  const line = (cells.length ? cells : ['']).map((c) => {
+    const t = dmText(c).slice(0, chars), l = Math.floor((chars - t.length) / 2);
+    return ' '.repeat(l) + t + ' '.repeat(chars - t.length - l);
+  }).join(' ');
+  const vbw = line.length * 6.2 + 2, vbh = 9;
+  const dots = renderDotMatrix(line, 1.6, 1, 1, ink === 'yellow' ? DM_YELLOW : '#ff3b2f', ink === 'yellow' ? '#2a2304' : '#2a0907');
   return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title || cells.join(' · '))}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
 /** A dot-matrix window of two lines (user, 2026-12-06: "I think we can afford 2 lines of 8"): `text` broken after
