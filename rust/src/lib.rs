@@ -610,7 +610,7 @@ fn worker() {
             if !t.open() { l.fill(0.0); }
         }
         for (o, l) in mic_out.iter().zip(panels[2 * LINES..].iter()) {
-            wbs_mxl::write_planar(o, &[l.clone()]);
+            wbs_mxl::write_planar(o, std::slice::from_ref(l));
         }
         // the M451: the talking mics, the compressor, the level, the slate
         let (thr, lvl) = (g.threshold_db, lin(g.level_db));
