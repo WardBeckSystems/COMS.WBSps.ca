@@ -196,7 +196,10 @@ const BANK_D = 7.2 * BS;
 /** the strips' half width (2.3 … 38.4 before), from the panel's middle */
 const BANK_HW = 18.05 * BS;
 /** the rows of three, by centre: names strip top, upper key, lower key, number strip */
-const BANKS = [71, 45, 19].map((c) => ({ names: c + 9.3 * BS, up: c + 1.7 * BS, lo: c - 5.9 * BS, nums: c - 9.9 * BS }));
+// the bottom row down to kiss the bottom screw, the middle one between, so a silk line fits under each strip of tape
+// (user, 2026-12-09: "the bottom row can kiss the screw", "a silk screen white line splitting the masking tape from
+// the top display")
+const BANKS = [71, 43, 15].map((c) => ({ names: c + 9.3 * BS, up: c + 1.7 * BS, lo: c - 5.9 * BS, nums: c - 9.9 * BS }));
 /** the cells, line order, three a row; the ninth: ALL */
 const CELLS = [...LINES, 'ALL'] as const;
 /** the levels and CUE above the rows; the lamps at the knobs' top right */
@@ -218,8 +221,8 @@ const m494Panel = (n: number): Panel => ({
     { ...lineKnob('talk_db', 'TALK LEVEL', KNOB_Y), at: [10.6, KNOB_Y], d: 8 }, { kind: 'text', at: [10.6, KNOB_Y - 9.5], s: 'TALK', size: 2.1 },
     { ...lineKnob('cue_db', 'CUE LEVEL', KNOB_Y), at: [30, KNOB_Y], d: 8 }, { kind: 'text', at: [30, KNOB_Y - 9.5], s: 'CUE', size: 2.1 },
     { kind: 'push', key: 'cue', label: 'CUE: PROGRAM down this line', at: [8, CUE_Y], d: 7.5, colour: 'black' },
-    { kind: 'led', label: 'receiving', at: [17.4, LAMP_Y], colour: 'green', meter: 'rx' }, { kind: 'text', at: [17.4, LAMP_Y - 3.4], s: 'RX', size: 1.8 },
-    { kind: 'led', label: 'transmitting', at: [36.8, LAMP_Y], colour: 'red', meter: 'tx' }, { kind: 'text', at: [36.8, LAMP_Y - 3.4], s: 'TX', size: 1.8 },
+    { kind: 'led', label: 'receiving', at: [17.4, LAMP_Y], colour: 'green', meter: 'rx' }, { kind: 'text', at: [14.2, LAMP_Y - 0.6], s: 'RX', size: 1.8 },
+    { kind: 'led', label: 'transmitting', at: [36.8, LAMP_Y], colour: 'red', meter: 'tx' }, { kind: 'text', at: [33.6, LAMP_Y - 0.6], s: 'TX', size: 1.8 },
   ],
 });
 const M494_PANELS = LINES.map((n) => m494Panel(n));
@@ -249,8 +252,8 @@ const m494Wide = (n: number): Panel => ({
     }),
     { ...lineKnob('talk_db', 'TALK LEVEL', 104), at: [26, 104], d: 16 }, { kind: 'text', at: [26, 86.5], s: 'TALK', size: 3.6 },
     { ...lineKnob('cue_db', 'CUE LEVEL', 104), at: [66, 104], d: 16 }, { kind: 'text', at: [66, 86.5], s: 'CUE', size: 3.6 },
-    { kind: 'led', label: 'receiving', at: [43, 118], colour: 'green', meter: 'rx', size: 7 }, { kind: 'text', at: [43, 112.5], s: 'RX', size: 3.6 },
-    { kind: 'led', label: 'transmitting', at: [83, 118], colour: 'red', meter: 'tx', size: 7 }, { kind: 'text', at: [83, 112.5], s: 'TX', size: 3.6 },
+    { kind: 'led', label: 'receiving', at: [43, 118], colour: 'green', meter: 'rx', size: 7 }, { kind: 'text', at: [36.4, 117.4], s: 'RX', size: 3.6 },
+    { kind: 'led', label: 'transmitting', at: [83, 118], colour: 'red', meter: 'tx', size: 7 }, { kind: 'text', at: [76.4, 117.4], s: 'TX', size: 3.6 },
     { kind: 'push', key: 'cue', label: 'CUE: PROGRAM (or its own CUE input) to this panel', at: [116, 100], d: 15, colour: 'black' },
   ],
 });
@@ -283,7 +286,7 @@ const STN_PANEL: Panel = {
     { kind: 'text', at: [118, 113], s: 'MIC', size: 3.4 },
     { kind: 'push', key: 'mic_on', label: 'MIC ON: the turret talks (its own STN row on the MATRIX)', at: [118, 100], d: 15, colour: 'white' },
     // its own mic's input, a click on the RX lamp (user, 2026-12-09: each panel its own receive)
-    { kind: 'led', label: 'receiving', at: [145, 113], colour: 'green', meter: 'rx' }, { kind: 'text', at: [145, 108.6], s: 'RX', size: 2.6 },
+    { kind: 'led', label: 'receiving', at: [145, 113], colour: 'green', meter: 'rx' }, { kind: 'text', at: [140.2, 112.1], s: 'RX', size: 2.6 },
     { kind: 'text', at: [118, 88.5], s: 'ON', size: 3.4 },
     { kind: 'push', key: 'mic_off', label: 'MIC OFF', at: [118, 72], d: 15, colour: 'black' },
     { kind: 'text', at: [118, 60.5], s: 'OFF', size: 3.4 },
@@ -345,7 +348,9 @@ const m494Extra = (n: number) => {
     + BANKS.map((b, k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3);
       return screen(BC - BANK_HW, b.names + 3.2 * BS, BC + BANK_HW, b.names - 3.6 * BS, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName('LINE', m))), '', 4, 'red', 2)
-        + numbers(BC - BANK_HW, b.nums + 1.4 * BS, BC + BANK_HW, b.nums - 1.6 * BS, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`);
+        + numbers(BC - BANK_HW, b.nums + 1.4 * BS, BC + BANK_HW, b.nums - 1.6 * BS, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`)
+        // the silk line between this row's tape and the next row's screen, 80 % wide
+        + (BANKS[k + 1] ? `<i class="coms-silk" style="${box(BC - BANK_HW * 0.8, (b.nums - 1.6 * BS + BANKS[k + 1].names + 3.2 * BS) / 2 + 0.15, BC + BANK_HW * 0.8, (b.nums - 1.6 * BS + BANKS[k + 1].names + 3.2 * BS) / 2 - 0.15)}"></i>` : '');
     }).join('')
     + cueScreen('LINE', n, 14, CUE_Y + 2.6, 37.6, CUE_Y - 2.6)
     + rxHit('LINE', n, 13.4, 120, 21.4, 109);
