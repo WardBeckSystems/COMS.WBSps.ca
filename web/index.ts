@@ -98,17 +98,27 @@ const box = (x0: number, y0: number, x1: number, y1: number) =>
 const dmText = (t: string) => [...t.toUpperCase().replace(/[—–]/g, '-')].map((c) => (FONT_5X7[c] ? c : ' ')).join('');
 /** A dot-matrix window: `cells` names side by side (one per column), or one line of text. Red, or yellow for a
  *  user's label (user, 2026-12-05: "IF IT's YELLOW dot matrix it is a user label"). */
-export function screen(x0: number, y0: number, x1: number, y1: number, cells: string[], title = '', width = 0, ink: 'red' | 'yellow' = 'red'): string {
+export function screen(x0: number, y0: number, x1: number, y1: number, cells: string[], title = '', width = 0, ink: 'red' | 'yellow' = 'red', rows: 1 | 2 = 1): string {
   // every cell as wide as `width` characters (the windows of a kind keep one size of letter)
   // one line of dots across the whole window: each cell centred in its `chars`, a space between cells, so the unlit
   // dots show in the blank space too (user, 2026-12-09: "the off dot matrix should display the blank space")
-  const chars = Math.max(width, 1, ...cells.map((c) => c.length));
-  const line = (cells.length ? cells : ['']).map((c) => {
-    const t = dmText(c).slice(0, chars), l = Math.floor((chars - t.length) / 2);
-    return ' '.repeat(l) + t + ' '.repeat(chars - t.length - l);
-  }).join(' ');
-  const vbw = line.length * 6.2 + 2, vbh = 9;
-  const dots = renderDotMatrix(line, 1.6, 1, 1, ink === 'yellow' ? DM_YELLOW : '#ff3b2f', ink === 'yellow' ? '#2a2304' : '#2a0907');
+  const chars = rows === 2 ? Math.max(width, 1) : Math.max(width, 1, ...cells.map((c) => c.length));
+  const fit = (t: string) => { const l = Math.floor((chars - t.length) / 2); return ' '.repeat(l) + t + ' '.repeat(chars - t.length - l); };
+  // two rows a key (user, 2026-12-09: "all intercoms have double rowed alphas allowing for 8 chars"): a name broken at
+  // its space when both halves fit, else after `chars` letters
+  const two = (c: string): [string, string] => {
+    const t = dmText(c).trim().replace(/\s+/g, ' ');
+    if (t.length <= chars) return [t, ''];
+    // at a space or a hyphen (WARD-BECK → WARD / BECK), the break itself not shown
+    const k = t.search(/[ -]/);
+    if (k > 0 && k <= chars) return [t.slice(0, k), t.slice(k + 1).replace(/[ -]/g, '').slice(0, chars)];
+    const u = t.replace(/[ -]/g, '');
+    return [u.slice(0, chars), u.slice(chars, chars * 2)];
+  };
+  const parts = (cells.length ? cells : ['']).map((c) => (rows === 2 ? two(c) : [dmText(c).slice(0, chars), '']));
+  const lines = Array.from({ length: rows }, (_, r) => parts.map((p) => fit(p[r])).join(' '));
+  const vbw = lines[0].length * 6.2 + 2, vbh = 9 * rows;
+  const dots = lines.map((line, r) => renderDotMatrix(line, 1.6, 1 + r * 9, 1, ink === 'yellow' ? DM_YELLOW : '#ff3b2f', ink === 'yellow' ? '#2a2304' : '#2a0907')).join('');
   return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title || cells.join(' · '))}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
 /** A dot-matrix window of two lines (user, 2026-12-06: "I think we can afford 2 lines of 8"): `text` broken after
@@ -169,7 +179,7 @@ const M451_PANEL: Panel = {
   ],
 };
 const M451_EXTRA = rowScreen('OPERATOR', 120) + rowScreen('PRODUCER', 109) + rowScreen('SLATE', 46)
-  + screen(2.5, 39.5, 38.1, 35.5, ['TB1', 'TB2', 'TB3'], '', 4) + screen(2.5, 22.5, 38.1, 18.5, ['TB4', 'PRTY', 'ALL'], '', 4);
+  + screen(2.5, 40.5, 38.1, 33.5, ['TB1', 'TB2', 'TB3'], '', 4, 'red', 2) + screen(2.5, 23.5, 38.1, 16.5, ['TB4', 'PRTY', 'ALL'], '', 4, 'red', 2);
 
 /** A coms line (the M494), a key panel: its input on a little screen at the top; under it TALK and CUE LEVEL, CUE
  *  (PROGRAM down the line), the RX and TX lamps at the knobs' top right (user, 2026-12-04: "cue and levels and indicators above", then
@@ -253,7 +263,7 @@ const m494WideExtra = (n: number) => {
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="PNL${n}" data-coms-max="16" role="button" tabindex="0"`)
     + [0, 1, 2].map((k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3), x0 = WCELL * 3 * k + 1.2, x1 = WCELL * 3 * (k + 1) - 1.2;
-      return screen(x0, WB.names + 4.2, x1, WB.names - 3.6, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName('PNL', m))), '', 4)
+      return screen(x0, WB.names + 6.2, x1, WB.names - 7.4, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName('PNL', m))), '', 4, 'red', 2)
         // the tape three lines tall (user, 2026-12-09: "masking tape should be 3 lines"): room to write who is on the key
         // (the tapes stay where they were written: keyed LINE<n>, the M7880's since it was LINE n's)
         + numbers(x0, WB.nums + 3, x1, WB.nums - 15, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`).replace('class="coms-nums"', 'class="coms-nums coms-nums3"');
@@ -322,8 +332,9 @@ const others = (k: Kind, n: number) => LINES.filter((m) => m !== n).map((m) => `
 /** A panel's name on a key: its name, else what it receives, short; else its number. */
 const shortName = (k: Kind, m: number) => {
   const l = names[`${k}${m}`] ?? coms.s.rx[rxSlot(k, m)]?.label ?? '';
-  const t = dmText(l).replace(/\s+/g, '');
-  return t ? t.slice(0, 4) : `${k[0]}${m}`;
+  // up to 8 letters, two rows of 4 on the key (screen rows 2)
+  const t = dmText(l).trim().replace(/\s+/g, ' ');
+  return t ? t.slice(0, 9) : `${k[0]}${m}`;
 };
 const m494Extra = (n: number) => {
   const rx = coms.s.rx[`line${n}` as RxSlot];
@@ -333,7 +344,7 @@ const m494Extra = (n: number) => {
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
     + BANKS.map((b, k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3);
-      return screen(BC - BANK_HW, b.names + 2.2 * BS, BC + BANK_HW, b.names - 1.8 * BS, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName('LINE', m))), '', 4)
+      return screen(BC - BANK_HW, b.names + 3.2 * BS, BC + BANK_HW, b.names - 3.6 * BS, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName('LINE', m))), '', 4, 'red', 2)
         + numbers(BC - BANK_HW, b.nums + 1.4 * BS, BC + BANK_HW, b.nums - 1.6 * BS, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`);
     }).join('')
     + cueScreen('LINE', n, 14, CUE_Y + 2.6, 37.6, CUE_Y - 2.6)
