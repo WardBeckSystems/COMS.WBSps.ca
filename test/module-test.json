@@ -1,0 +1,11 @@
+{
+  "views": [
+    {"view": "coms", "minModules": 10, "models": ["M451", "M494", "MATRIX"]},
+    {"view": "ifb", "minModules": 8, "models": ["IFB 1", "IFB 8"]}
+  ],
+  "rust": {"crates": ["wbs-coms"]},
+  "api": [
+    {"path": "/api/coms", "keys": ["sources", "dests", "xp", "ifb", "op_talk"]},
+    {"path": "/api/microcom", "keys": ["ok", "ports", "productions"]}
+  ]
+}
