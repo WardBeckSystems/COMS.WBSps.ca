@@ -24,6 +24,10 @@ The second tab: ← PANELS, the MATRIX, the two VUs and MICROCOM III, ten module
 keyboard its `src/views/xtm/lib/` dot matrix), `web/coms.ts` polls the TAP, `web/mc3.ts` runs MICROCOM III, `web/coms.css` the MATRIX, the strips and the screen.
 Clone with `--recursive` (or `git submodule update --init`) for `Microcom-Simulator/`.
 
+## Parameters
+
+Every setting of the rack is declared in the Tap's parameter registry (`rust/src/plugin.rs` `params()`, `GET /api/params?module=coms`): `coms/talkback/op`, `coms/xp/talk/tb1/on`, `coms/ifb/2/order/1`, `coms/stn/3/mic`: about 2,700, every MATRIX crosspoint included. Each is an NMOS IS-07 tally and an IS-12 object of the same path, and the XTM's API card names it.
+
 ## Layout
 
 The face and the engine go together, one repo:

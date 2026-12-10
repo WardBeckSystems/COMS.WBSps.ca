@@ -124,7 +124,7 @@ const IFB_HOLD_S: f64 = 0.5;
 /// An IFB's INTERRUPT ORDER (user, 2026-12-04: "this needs 5 inputs for interrupt order … this is a gate that opens"):
 /// five inputs, each a gate open while it carries talk; the first open one in the order is the one heard.
 pub const IFB_ORDER: usize = 5;
-const IFB_BUSES: [&str; 5] = ["TB1", "TB2", "TB3", "TB4", "PARTY"];
+pub const IFB_BUSES: [&str; 5] = ["TB1", "TB2", "TB3", "TB4", "PARTY"];
 
 /// What an IFB's interrupt can be: a talk bus, the party bus, or any source of the matrix.
 fn ifb_input_ok(s: &str) -> bool {

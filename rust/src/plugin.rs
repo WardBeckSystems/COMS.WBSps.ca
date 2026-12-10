@@ -30,6 +30,7 @@ impl Plugin for ComsPlugin {
 pub fn plug() {
     wbs_plugin::register(&ComsPlugin);
     wbs_plugin::path::provide(hop);
+    wbs_plugin::params::declare(params());
     // the COMS engine receives again once the MXL engine is up
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(3));
@@ -93,4 +94,72 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
     }
     let what = if on.is_empty() { "no crosspoint made".to_string() } else { on.join(", ") };
     Some(h.step(format!("Intercom matrix onto {dst}: {what}, summed")))
+}
+
+/// Every parameter of the rack, for the registry (wbs_plugin::params: IS-07, IS-12, the API card, LOGIC): the M451
+/// (coms/talkback/…), every MATRIX crosspoint (coms/xp/<src>/<dst>/on|level), the IFBs (coms/ifb/<n>/…), the turrets
+/// (coms/stn/<n>/…) and every receiver's input (coms/rx/<slot>).
+pub fn params() -> Vec<wbs_plugin::params::Param> {
+    use wbs_plugin::params::Param;
+    const M: &str = "coms";
+    const A: &str = "/api/coms";
+    let mut v = vec![
+        Param::boolean(M, "coms/talkback/op", "M451 · OPERATOR TALK").read(A, "/op_talk").write(A, r#"{"op_talk": $v}"#).on_air(),
+        Param::boolean(M, "coms/talkback/prod", "M451 · PRODUCER TALK").read(A, "/prod_talk").write(A, r#"{"prod_talk": $v}"#).on_air(),
+        Param::boolean(M, "coms/talkback/slate", "M451 · SLATE").read(A, "/slate").write(A, r#"{"slate": $v}"#).on_air(),
+        Param::number(M, "coms/talkback/threshold", "M451 · THRESHOLD", -40.0, 0.0, "dB", 0.5).read(A, "/threshold_db").write(A, r#"{"threshold_db": $v}"#),
+        Param::number(M, "coms/talkback/level", "M451 · LEVEL", -20.0, 10.0, "dB", 0.5).read(A, "/level_db").write(A, r#"{"level_db": $v}"#),
+        Param::action(M, "coms/talkback/all/on", "M451 · ALL ON").write(A, r#"{"all": true}"#).on_air(),
+        Param::action(M, "coms/talkback/all/off", "M451 · ALL OFF").write(A, r#"{"all": false}"#),
+    ];
+    for s in crate::SOURCES {
+        for d in crate::DESTS {
+            if s == d {
+                continue;
+            }
+            let (p, l, r) = (format!("coms/xp/{}/{}", s.to_lowercase(), d.to_lowercase()), format!("MATRIX {s} → {d}"), format!("/xp/{s}>{d}"));
+            let air = d.starts_with("AUX") || d.starts_with("IFB");
+            let on = Param::boolean(M, format!("{p}/on"), format!("{l} · ON")).read(A, format!("{r}/on")).write(A, format!(r#"{{"xp": {{"src": "{s}", "dst": "{d}", "on": $v}}}}"#));
+            v.push(if air { on.on_air() } else { on });
+            v.push(Param::number(M, format!("{p}/level"), format!("{l} · LEVEL"), -60.0, 10.0, "dB", 0.5).read(A, format!("{r}/db")).write(A, format!(r#"{{"xp": {{"src": "{s}", "dst": "{d}", "db": $v}}}}"#)));
+        }
+    }
+    let inputs: Vec<&str> = std::iter::once("").chain(crate::IFB_BUSES).chain(crate::SOURCES).collect();
+    for n in 1..=8 {
+        let (i, p, l) = (n - 1, format!("coms/ifb/{n}"), format!("IFB {n}"));
+        v.push(Param::number(M, format!("{p}/depth"), format!("{l} · DEPTH"), -40.0, 0.0, "dB", 0.5).read(A, format!("/ifb/{i}/depth_db")).write(A, format!(r#"{{"ifb": {{"n": {n}, "depth_db": $v}}}}"#)).on_air());
+        for slot in 1..=5 {
+            v.push(Param::options(M, format!("{p}/order/{slot}"), format!("{l} · ORDER {slot}"), &inputs).read(A, format!("/ifb/{i}/order/{}", slot - 1))
+                .write(A, format!(r#"{{"ifb": {{"n": {n}, "slot": {slot}, "input": $v}}}}"#)).on_air());
+        }
+        let (p, l) = (format!("coms/stn/{n}"), format!("M7886 STN {n}"));
+        let stn = |key: &str| format!(r#"{{"stn": {{"n": {n}, "{key}": $v}}}}"#);
+        v.push(Param::boolean(M, format!("{p}/mic"), format!("{l} · MIC ON")).read(A, format!("/stn/{i}/mic")).write(A, stn("mic")).on_air());
+        v.push(Param::boolean(M, format!("{p}/talkback"), format!("{l} · TALKBACK")).read(A, format!("/stn/{i}/talkback")).write(A, stn("talkback")).on_air());
+        for (key, name, what) in [("spk_db", "speaker", "SPEAKER"), ("hs_l_db", "headset_l", "HEADSET L"), ("hs_r_db", "headset_r", "HEADSET R")] {
+            v.push(Param::number(M, format!("{p}/{name}"), format!("{l} · {what}"), -60.0, 10.0, "dB", 0.5).read(A, format!("/stn/{i}/{key}")).write(A, stn(key)));
+        }
+    }
+    for k in crate::RX {
+        v.push(Param::text(M, format!("coms/rx/{k}"), format!("COMS INPUT {}", k.to_uppercase())).read(A, format!("/rx/{k}/flow")).write(A, format!(r#"{{"rx": {{"{k}": $v}}}}"#)).on_air());
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_parameter_reads_a_value_and_its_body_parses() {
+        let st = crate::status();
+        for p in super::params() {
+            if let Some((_, ptr)) = &p.get {
+                assert!(st.pointer(ptr).is_some(), "{} reads nothing at {ptr}", p.path);
+            }
+            let probe = match &p.kind {
+                wbs_plugin::params::Kind::Text | wbs_plugin::params::Kind::Enum(_) => serde_json::json!(""),
+                _ => serde_json::json!(0),
+            };
+            p.body(&probe).unwrap_or_else(|e| panic!("{e}"));
+        }
+    }
 }
