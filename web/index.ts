@@ -35,7 +35,7 @@ import { DM_YELLOW } from '../../src/views/xtm/lib/dot-name';
 import { FONT_5X7 } from '../../src/views/xtm/lib/font-5x7';
 import { coms, SOURCES, DESTS, LINES, IFBS, type RxSlot } from './coms';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
-import { openDotKeyboard } from '../../src/views/xtm/lib/dot-keyboard';
+import { openDotKeyboard, type DotKeyboard } from '../../src/views/xtm/lib/dot-keyboard';
 import { editTape, maskingTape, tapeBusy, tapeStore } from '../../src/modules/masking-tape';
 import { mountMc3 } from './mc3';
 import { PANEL, popOutPanel, panelOut, onPanels, panelUrl } from '../../src/app/lower-unit-switcher';
@@ -222,9 +222,9 @@ const M494_WIDE = LINES.map((n) => m494Wide(n));
 const m494WideExtra = (n: number) => {
   const rx = coms.s.rx[`line${n}` as RxSlot];
   const input = coms.online ? (rx?.label || rx?.flow || '-') : 'NO TAP';
-  const name = names[`LINE${n}`];
+  const name = names[`PNL${n}`]; // the M7880 panel's own name (user, 2026-12-09: "the announcer turrets and the panels and the intercoms are all different panels")
   return screen2(100, 127, 200, 113, name ?? input, `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 8)
-    .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
+    .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="PNL${n}" data-coms-max="16" role="button" tabindex="0"`)
     + [0, 1, 2].map((k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3), x0 = WCELL * 3 * k + 1.2, x1 = WCELL * 3 * (k + 1) - 1.2;
       return screen(x0, WB.names + 4.2, x1, WB.names - 3.6, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName(m))), '', 4)
@@ -258,12 +258,12 @@ const STN_PANEL: Panel = {
 };
 /** the grille, the line's name (yellow: a user's label) and the badge */
 const stnExtra = (n: number) => {
-  const name = names[`LINE${n}`] ?? coms.s.rx[`line${n}` as RxSlot]?.label ?? '';
+  const name = names[`STN${n}`] ?? ''; // the turret's own name (not the line's, nor the M7880's)
   return `<div class="coms-grille" style="${box(9, 118, 93, 50)}" aria-hidden="true"></div>`
     // yellow = the user's label: click it to name the turret (user, 2026-12-09: "if its yellow you can change the name"),
     // the same name as its line's (M494 / M7880)
-    + screen2(100, 127, 160, 118, name || `LINE ${n}`, `STATION ${n}: LINE ${n}${name ? ` ${name}` : ''} (click: name it)`, 8)
-      .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" data-coms-max="16" role="button" tabindex="0"`)
+    + screen2(100, 127, 160, 118, name || `TURRET ${n}`, `M7886 ${n} on LINE ${n}${name ? `: ${name}` : ''} (click: name it)`, 8)
+      .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="STN${n}" data-coms-max="16" role="button" tabindex="0"`)
     + `<div class="coms-badge" style="${box(131, 17, 157, 9)}" aria-label="Ward-Beck Systems"><svg viewBox="0 0 74 22" aria-hidden="true"><path d="${WBS_LOGO_PATH}" fill="currentColor" fill-rule="evenodd"/></svg></div>`; // the logo, not lettering (user, 2026-12-09: "these need logos")
 };
 
@@ -517,8 +517,10 @@ export class ComsView {
     const cur = coms.s.rx[slot]?.flow ?? '';
     const choices: DotChoice[] = [
       { value: '', label: cue ? 'PROGRAM' : '- none -' },
-      ...(coms.s.hw_inputs ?? []).map((h): DotChoice => ({ value: h.id, label: h.label, group: 'SOUND CARDS' })),
-      ...racks.flows.filter((x) => !x.id.startsWith('wbs-coms-')).map((x): DotChoice => ({ value: x.id, label: x.label, group: 'MXL', title: `${x.channels} ch · ${x.rate / 1000} kHz` })),
+      // ungrouped, so it opens as the STREAM MANAGER: families, and type to filter (user, 2026-12-09: "this program
+      // should be a search list with filter")
+      ...(coms.s.hw_inputs ?? []).map((h): DotChoice => ({ value: h.id, label: `SOUND CARD ${h.label}` })),
+      ...racks.flows.filter((x) => !x.id.startsWith('wbs-coms-')).map((x): DotChoice => ({ value: x.id, label: `${x.label} (${x.channels})`, title: `${x.channels} ch · ${x.rate / 1000} kHz` })),
     ];
     if (cur && !choices.some((c) => c.value === cur)) choices.push({ value: cur, label: coms.s.rx[slot]?.label || cur });
     openDotMenu(sc, choices, cur, (v) => coms.set({ rx: { [slot]: v } }), undefined, cue ? `LINE ${slot.slice(3)} CUE` : `LINE ${slot.slice(4)} RX`);
@@ -541,10 +543,16 @@ export class ComsView {
     if (!sc) return false;
     e.preventDefault();
     e.stopPropagation();
-    const d = sc.dataset.comsName!;
-    openDotKeyboard({ title: d.replace(/^LINE(\d)$/, 'LINE $1'), value: names[d] ?? '', max: sc.dataset.comsMax ? +sc.dataset.comsMax : PANEL === `M494.${d.slice(4)}` ? 16 : 10,
+    const max = sc.dataset.comsMax ? +sc.dataset.comsMax : PANEL === `M494.${sc.dataset.comsName!.slice(4)}` ? 16 : 10;
+    // each kind its own names (LINE n the M494, PNL n the M7880, STN n the M7886); the neighbours of the same kind a
+    // Ctrl+← / → (or Ctrl+Enter) away
+    const [, kind = 'LINE'] = /^([A-Z]+)\d+$/.exec(sc.dataset.comsName!) ?? [];
+    const what: Record<string, string> = { LINE: 'LINE', PNL: 'M7880 PANEL', STN: 'M7886 TURRET' };
+    const kb = (d: string): DotKeyboard => ({ title: `${what[kind] ?? kind} ${d.slice(kind.length)}`, value: names[d] ?? '', max,
       // T9 offers the names on the panels first: the lines' names and what they receive
-      words: [...Object.values(names), ...Object.values(coms.s.rx).map((r) => r?.label ?? '')].filter(Boolean) as string[], done: (v) => { setName(d, v); this.render(); } });
+      words: [...Object.values(names), ...Object.values(coms.s.rx).map((r) => r?.label ?? '')].filter(Boolean) as string[], done: (v) => { setName(d, v); this.render(); },
+      neighbour: (dir) => { const n = +d.slice(kind.length) + dir; return n >= 1 && n <= LINES.length ? kb(`${kind}${n}`) : null; } });
+    openDotKeyboard(kb(sc.dataset.comsName!));
     return true;
   }
 
