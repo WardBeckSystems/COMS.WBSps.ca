@@ -528,7 +528,7 @@ fn worker() {
             Some(open(d, &label, 1))
         })
         .collect();
-    let ifb_out: Vec<Arc<MxlFlow>> = (1..=IFBS).map(|i| open(&format!("ifb{i}"), &format!("COMS IFB {i}"), 2)).collect();
+    let ifb_out: Vec<Arc<MxlFlow>> = (1..=IFBS).map(|i| open(&format!("ifb{i}"), &format!("IFB SEND {i}"), 2)).collect();
     let stn_out: Vec<Arc<MxlFlow>> = (1..=LINES).map(|i| open(&format!("stn{i}"), &format!("M7886 Announcer {i} (speaker, headset L, R)"), 3)).collect();
     // each announcer's voice on its own (user, 2026-12-06: "all the announcers should feed this by default", the P160's
     // POD16s, P160.WBSps.ca/rust start): its own receive (stn<n>) while MIC ON is latched or TALKBACK held, wbs-coms-mic1 … 8
