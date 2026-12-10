@@ -16,19 +16,32 @@
 //!                  it (down in 10 ms, back up in 0.5 s after the talk stops). Each has a RETURN (user, 2026-12-08:
 //!                  "Each IFB needs a return"): a receiver, ret1 … ret8, the talent's talkback coming back, metered.
 //!   MATRIX         every source × destination: on, and its send level (dB).
-//!   M7880 ×8       (user, 2026-12-06: "this should be a turret as well … a rack of these in the intercoms") the
-//!                  station at the far end of each line: MIC ON / OFF latch its mic (the line's receive) open or shut,
-//!                  TALKBACK holds it open while pressed; SPEAKER LEVEL and HEADSET L / R set what it hears (the line's
-//!                  transmit) on a three-channel flow, wbs-coms-stn1 … (1 speaker, 2 headset L, 3 headset R); its voice
-//!                  (the line's receive, gated by its MIC keys) on wbs-coms-mic1 …, the P160's POD16s' default inputs.
-//!                  Now the M7886 ANNOUNCER TURRET (user, 2026-12-06: "These are Announcer Turrets", "new number").
+//!   M7886 ×8       (user, 2026-12-06: "this should be a turret as well … a rack of these in the intercoms"; "These
+//!                  are Announcer Turrets", "new number") STN n, an announcer turret: MIC ON / OFF latch its mic (its
+//!                  own receiver, stn<n>) open or shut, TALKBACK holds it open while pressed; SPEAKER LEVEL and HEADSET
+//!                  L / R set what it hears (its own STN n mix) on a three-channel flow, wbs-coms-stn1 … (1 speaker,
+//!                  2 headset L, 3 headset R); its voice (gated by its MIC keys) on wbs-coms-mic1 …, the P160's POD16s'
+//!                  default inputs.
+//!   M7880 ×8       PNL n, the wide line panel: its own receive (pnl<n>) and transmit (wbs-coms-pnl<n>), keys as the M494's.
 //!
-//! Sources: TALK, PROGRAM, LINE1 … LINE8 (each line's receive). Destinations, each an MXL flow (mono): TB1 … TB4
-//! (wbs-coms-tb1 …), LINE1 … LINE8 (what each line transmits, wbs-coms-line1 …), PARTY (wbs-coms-party). The IFBs are
-//! two-channel flows, wbs-coms-ifb1 … 8.
+//! Every panel its own endpoint on the matrix (user, 2026-12-09: "the intercom matrix should be much larger", "the
+//! announcer turrets and the panels and the intercoms are all different panels", "8 announce turrets, then 8 panels then
+//! 8 module panels"): three kinds, eight of each, each with its own row (what it says: its own receive) and its own
+//! column (what it hears: its own transmit), no longer sharing LINE n:
+//!   LINE n  the M494 line module (receiver line<n>, CUE input cue<n>; transmits wbs-coms-line<n>, "COMS Line n Transmit")
+//!   PNL n   the M7880 wide line panel (receiver pnl<n>, CUE input pnlcue<n>; transmits wbs-coms-pnl<n>, "COMS Panel n
+//!           Transmit")
+//!   STN n   the M7886 announcer turret (receiver stn<n>: its mic, gated by MIC ON / TALKBACK, also out alone on
+//!           wbs-coms-mic<n>; it hears its own STN n mix on wbs-coms-stn<n>, 3 ch: speaker, headset L, headset R)
+//! The party line's mix-minus holds for every one of them on PARTY. An old coms.json (before "layout": 2, when the
+//! turret was LINE n's far end) loads with each turret's mic on its line's receiver and hearing what its line heard.
+//!
+//! Sources: TALK, PROGRAM, LINE1 … 8, PNL1 … 8, STN1 … 8, MXL67-1 … 6 (the router). Destinations: TB1 … TB4
+//! (wbs-coms-tb1 …), LINE1 … 8, PNL1 … 8, STN1 … 8, PARTY (wbs-coms-party), IFB1 … 8 (into the IFB, whose two-channel
+//! flows are wbs-coms-ifb1 … 8), AUX1 … 4 (wbs-coms-aux1 …). Each a mono MXL flow but the IFBs and the turrets.
 //!
 //! GET  /api/coms   everything: receivers, keys, crosspoints, levels, meters, the flows
-//! POST /api/coms   {rx: {op|prod|program|line1…8|ifb1…8|cue1…8|ret1…8: flow}} · {op_talk|prod_talk|slate: bool} ·
+//! POST /api/coms   {rx: {op|prod|program|line1…8|pnl1…8|stn1…8|ifb1…8|cue1…8|pnlcue1…8|ret1…8: flow}} · {op_talk|prod_talk|slate: bool} ·
 //!                  {threshold_db: -40…0} · {level_db: -20…10} · {xp: {src, dst, on?, db?: -60…10}} · {all: bool} ·
 //!                  {ifb: {n: 1…8, order?: [5 inputs], slot?: 1…5, input?: TB1…TB4|PARTY|a source|"", depth_db?: -40…0}}
 //!                  (bus?: the first of the order, as before) ·
@@ -47,7 +60,18 @@ use std::time::{Duration, Instant};
 use wbs_mxl::{engine, MxlFlow};
 
 pub const RATE: u32 = 48000;
-pub const SOURCES: [&str; 16] = ["TALK", "PROGRAM", "LINE1", "LINE2", "LINE3", "LINE4", "LINE5", "LINE6", "LINE7", "LINE8", "MXL67-1", "MXL67-2", "MXL67-3", "MXL67-4", "MXL67-5", "MXL67-6"];
+/// the three kinds of panel, eight each (user, 2026-12-09: "8 announce turrets, then 8 panels then 8 module panels"),
+/// each its own row and column: the M494 lines, the M7880 panels, the M7886 turrets
+pub const KINDS: [&str; 3] = ["LINE", "PNL", "STN"];
+pub const SOURCES: [&str; 32] = ["TALK", "PROGRAM",
+    "LINE1", "LINE2", "LINE3", "LINE4", "LINE5", "LINE6", "LINE7", "LINE8",
+    "PNL1", "PNL2", "PNL3", "PNL4", "PNL5", "PNL6", "PNL7", "PNL8",
+    "STN1", "STN2", "STN3", "STN4", "STN5", "STN6", "STN7", "STN8",
+    "MXL67-1", "MXL67-2", "MXL67-3", "MXL67-4", "MXL67-5", "MXL67-6"];
+/// A panel endpoint (LINE n, PNL n, STN n): its kind and number.
+pub fn panel(s: &str) -> Option<(&'static str, usize)> {
+    KINDS.iter().find_map(|k| s.strip_prefix(k).and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=LINES).contains(n)).map(|n| (*k, n)))
+}
 /// The router's transmitters, sources on the matrix too (user, 2026-12-04: "a matrix that matches and includes the
 /// router"): the Web Router's MXL67 columns and the flows they write.
 pub const ROUTER: [(&str, &str); 6] = [
@@ -57,19 +81,36 @@ pub const ROUTER: [(&str, &str); 6] = [
 /// … then (user, 2026-12-09: "none of those show up on the matrix", "talk to the AUX busses from the matrix") the eight
 /// IFBs (talk straight into one: heard over its program, which ducks) and the faders' AUX 1 … 4 (wbs-coms-aux<n>,
 /// summed into the AUX before its M479 by Faders.WBSps.ca)
-pub const DESTS: [&str; 25] = ["TB1", "TB2", "TB3", "TB4", "LINE1", "LINE2", "LINE3", "LINE4", "LINE5", "LINE6", "LINE7", "LINE8", "PARTY",
+pub const DESTS: [&str; 41] = ["TB1", "TB2", "TB3", "TB4",
+    "LINE1", "LINE2", "LINE3", "LINE4", "LINE5", "LINE6", "LINE7", "LINE8",
+    "PNL1", "PNL2", "PNL3", "PNL4", "PNL5", "PNL6", "PNL7", "PNL8",
+    "STN1", "STN2", "STN3", "STN4", "STN5", "STN6", "STN7", "STN8", "PARTY",
     "IFB1", "IFB2", "IFB3", "IFB4", "IFB5", "IFB6", "IFB7", "IFB8", "AUX1", "AUX2", "AUX3", "AUX4"];
-/// the IFB destinations start here in DESTS (their own output is the IFB's, not a flow of their own)
-const IFB_DEST0: usize = 13;
-/// a destination with a flow of its own (every one but the IFBs)
-fn own_flow(d: &str) -> bool { !d.starts_with("IFB") }
-/// the receivers: the M451's two mics, the cue feed, the eight lines' receive, the eight IFBs' programs, then each
-/// line's own CUE input (user, 2026-12-06: "the CUE is the input for this user's panel"): set, it is what that line's
-/// CUE sends in place of PROGRAM; then each IFB's RETURN (the talent's talkback)
-pub const RX: [&str; 35] = ["op", "prod", "program", "line1", "line2", "line3", "line4", "line5", "line6", "line7", "line8",
+/// a destination with a mono flow of its own (not the IFBs: theirs is the IFB's; not the turrets: theirs is the
+/// three-channel wbs-coms-stn<n>)
+fn own_flow(d: &str) -> bool { !d.starts_with("IFB") && !d.starts_with("STN") }
+/// the receivers: the M451's two mics, the cue feed, each panel's own receive (the eight lines', panels' and turrets'
+/// mics), the eight IFBs' programs, then each line's own CUE input (user, 2026-12-06: "the CUE is the input for this
+/// user's panel"): set, it is what that line's CUE sends in place of PROGRAM, and the panels' the same (pnlcue<n>);
+/// then each IFB's RETURN (the talent's talkback)
+pub const RX: [&str; 59] = ["op", "prod", "program",
+    "line1", "line2", "line3", "line4", "line5", "line6", "line7", "line8",
+    "pnl1", "pnl2", "pnl3", "pnl4", "pnl5", "pnl6", "pnl7", "pnl8",
+    "stn1", "stn2", "stn3", "stn4", "stn5", "stn6", "stn7", "stn8",
     "ifb1", "ifb2", "ifb3", "ifb4", "ifb5", "ifb6", "ifb7", "ifb8",
     "cue1", "cue2", "cue3", "cue4", "cue5", "cue6", "cue7", "cue8",
+    "pnlcue1", "pnlcue2", "pnlcue3", "pnlcue4", "pnlcue5", "pnlcue6", "pnlcue7", "pnlcue8",
     "ret1", "ret2", "ret3", "ret4", "ret5", "ret6", "ret7", "ret8"];
+/// A panel's own CUE input (LINE n: cue<n>, PNL n: pnlcue<n>; the turrets have no CUE key).
+fn cue_slot(d: &str) -> Option<String> {
+    match panel(d)? {
+        ("LINE", n) => Some(format!("cue{n}")),
+        ("PNL", n) => Some(format!("pnlcue{n}")),
+        _ => None,
+    }
+}
+/// coms.json's layout: 2 since every panel is its own endpoint (an older save is mapped on load)
+const LAYOUT: u64 = 2;
 /// the IFBs (user, 2026-12-08: "make 8 IFBs")
 pub const IFBS: usize = 8;
 /// the coms lines (M494s)
@@ -102,7 +143,7 @@ struct Xp {
     db: f64,
 }
 
-/// An M7880 station: its mic latched on (MIC ON / OFF), held open (TALKBACK), its three listening levels.
+/// An M7886 turret (STN n): its mic latched on (MIC ON / OFF), held open (TALKBACK), its three listening levels.
 #[derive(Clone, Copy)]
 struct Stn {
     mic: bool,
@@ -158,9 +199,13 @@ struct Coms {
 
 fn state() -> &'static Mutex<Coms> {
     static S: OnceLock<Mutex<Coms>> = OnceLock::new();
-    S.get_or_init(|| {
+    S.get_or_init(|| Mutex::new(Coms::new()))
+}
+
+impl Coms {
+    fn new() -> Coms {
         let ifb = Ifb { order: ifb_default("TB1"), depth_db: -24.0, hold: [0.0; IFB_ORDER], live: None, g: 1.0 };
-        Mutex::new(Coms {
+        Coms {
             rx: BTreeMap::new(),
             labels: BTreeMap::new(),
             op_talk: false,
@@ -179,8 +224,8 @@ fn state() -> &'static Mutex<Coms> {
             gr_db: 0.0,
             errors: Vec::new(),
             dirty: true,
-        })
-    })
+        }
+    }
 }
 
 pub fn flow_id(dst: &str) -> String {
@@ -210,7 +255,7 @@ impl Coms {
             .collect();
         let m = |p: &BTreeMap<String, f64>, keys: &[&str]| keys.iter().map(|k| (k.to_string(), json!(dbfs(*p.get(*k).unwrap_or(&0.0))))).collect::<Map<String, Value>>();
         json!({
-            "sources": SOURCES, "dests": DESTS, "rx_slots": &RX[..], "hw_inputs": hw_inputs(),
+            "sources": &SOURCES[..], "dests": &DESTS[..], "rx_slots": &RX[..], "hw_inputs": hw_inputs(),
             "rx": rx, "op_talk": self.op_talk, "prod_talk": self.prod_talk, "slate": self.slate,
             "threshold_db": self.threshold_db, "level_db": self.level_db, "gr_db": (self.gr_db * 10.0).round() / 10.0,
             "xp": xp,
@@ -220,10 +265,13 @@ impl Coms {
                 "flow": flow_id(&format!("ifb{}", i + 1)), "dbfs": dbfs(self.ifb_peak[i]),
                 "ret": self.rx.get(&format!("ret{}", i + 1)).cloned().unwrap_or_default(), "ret_dbfs": dbfs(self.ret_peak[i])})).collect::<Vec<_>>(),
             "stn": self.stn.iter().enumerate().map(|(i, t)| json!({"n": i + 1, "mic": t.mic, "talkback": t.talkback, "open": t.open(),
-                "spk_db": t.spk_db, "hs_l_db": t.hs_l_db, "hs_r_db": t.hs_r_db, "flow": flow_id(&format!("stn{}", i + 1)), "dbfs": dbfs(t.peak)})).collect::<Vec<_>>(),
+                "spk_db": t.spk_db, "hs_l_db": t.hs_l_db, "hs_r_db": t.hs_r_db, "flow": flow_id(&format!("stn{}", i + 1)), "dbfs": dbfs(t.peak),
+                "rx": self.rx.get(&format!("stn{}", i + 1)).cloned().unwrap_or_default(), "mic_flow": flow_id(&format!("mic{}", i + 1))})).collect::<Vec<_>>(),
+            "kinds": KINDS,
             "src_dbfs": m(&self.src_peak, &SOURCES), "dst_dbfs": m(&self.dst_peak, &DESTS),
             "router": ROUTER.iter().map(|(k, f)| (k.to_string(), json!(f))).collect::<Map<String, Value>>(),
-            "flows": DESTS.iter().filter(|d| own_flow(d)).map(|d| (d.to_string(), json!(flow_id(d)))).collect::<Map<String, Value>>(),
+            // every destination's output: its own mono flow; a turret's its three-channel wbs-coms-stn<n>
+            "flows": DESTS.iter().filter(|d| own_flow(d) || d.starts_with("STN")).map(|d| (d.to_string(), json!(flow_id(d)))).collect::<Map<String, Value>>(),
             "error": self.errors.join("; "),
         })
     }
@@ -470,8 +518,12 @@ fn worker() {
                 "PARTY" => "COMS Party Bus".to_string(),
                 d if d.starts_with("TB") => format!("COMS Talk Bus {}", &d[2..]),
                 d if d.starts_with("AUX") => format!("COMS Talk to AUX {}", &d[3..]),
-                d if d.starts_with("IFB") => return None,
-                d => format!("COMS Line {} Transmit", &d[4..]),
+                d if !own_flow(d) => return None,
+                d => match panel(d) {
+                    Some(("PNL", n)) => format!("COMS Panel {n} Transmit"),
+                    Some((_, n)) => format!("COMS Line {n} Transmit"),
+                    None => format!("COMS {d}"),
+                },
             };
             Some(open(d, &label, 1))
         })
@@ -479,7 +531,7 @@ fn worker() {
     let ifb_out: Vec<Arc<MxlFlow>> = (1..=IFBS).map(|i| open(&format!("ifb{i}"), &format!("COMS IFB {i}"), 2)).collect();
     let stn_out: Vec<Arc<MxlFlow>> = (1..=LINES).map(|i| open(&format!("stn{i}"), &format!("M7886 Announcer {i} (speaker, headset L, R)"), 3)).collect();
     // each announcer's voice on its own (user, 2026-12-06: "all the announcers should feed this by default", the P160's
-    // POD16s, P160.WBSps.ca/rust start): its line's receive while MIC ON is latched or TALKBACK held, wbs-coms-mic1 … 8
+    // POD16s, P160.WBSps.ca/rust start): its own receive (stn<n>) while MIC ON is latched or TALKBACK held, wbs-coms-mic1 … 8
     let mic_out: Vec<Arc<MxlFlow>> = (1..=LINES).map(|i| open(&format!("mic{i}"), &format!("M7886 Announcer {i} Mic"), 1)).collect();
     wbs_log::info("coms", "COMS: talk buses, lines, party bus and IFBs transmitting");
     let mut ins: BTreeMap<&str, In> = RX.iter().map(|k| (*k, In::default())).collect();
@@ -543,19 +595,22 @@ fn worker() {
         clock += Duration::from_secs_f64(n as f64 / RATE as f64);
         let mut take = |k: &str, st: bool| ins.get_mut(k).unwrap().take(n, st);
         let (op, prod, pgm) = (take("op", false), take("prod", false), take("program", false));
-        let mut lines: Vec<[Vec<f64>; 2]> = (1..=LINES).map(|i| take(&format!("line{i}"), false)).collect();
+        // each panel's own receive, LINE1 … 8, PNL1 … 8, STN1 … 8 (SOURCES' order)
+        let mut panels: Vec<Vec<f64>> = KINDS.iter().flat_map(|k| (1..=LINES).map(move |i| format!("{}{i}", k.to_ascii_lowercase())))
+            .map(|k| { let [m, _] = take(&k, false); m }).collect();
         let ifb_pgm: Vec<[Vec<f64>; 2]> = (1..=IFBS).map(|i| take(&format!("ifb{i}"), true)).collect();
         let rets: Vec<[Vec<f64>; 2]> = (1..=IFBS).map(|i| take(&format!("ret{i}"), false)).collect();
-        let cues: Vec<[Vec<f64>; 2]> = (1..=LINES).map(|i| take(&format!("cue{i}"), false)).collect();
+        // each line's and panel's own CUE input, by its destination
+        let cue_in: BTreeMap<&str, Vec<f64>> = DESTS.iter().filter_map(|d| cue_slot(d).map(|c| (*d, { let [m, _] = take(&c, false); m }))).collect();
         let routed: Vec<Vec<f64>> = rtr.iter_mut().map(|i| { let [m, _] = i.take(n, false); m }).collect();
 
         let mut g = lock(state());
-        // each station's mic: the line's receive heard only while MIC ON is latched or TALKBACK held
-        for (l, t) in lines.iter_mut().zip(g.stn.iter()) {
-            if !t.open() { l[0].fill(0.0); }
+        // each turret's mic: its own receive heard only while MIC ON is latched or TALKBACK held
+        for (l, t) in panels[2 * LINES..].iter_mut().zip(g.stn.iter()) {
+            if !t.open() { l.fill(0.0); }
         }
-        for (o, l) in mic_out.iter().zip(lines.iter()) {
-            wbs_mxl::write_planar(o, &[l[0].clone()]);
+        for (o, l) in mic_out.iter().zip(panels[2 * LINES..].iter()) {
+            wbs_mxl::write_planar(o, &[l.clone()]);
         }
         // the M451: the talking mics, the compressor, the level, the slate
         let (thr, lvl) = (g.threshold_db, lin(g.level_db));
@@ -579,55 +634,25 @@ fn worker() {
         }
         g.gr_db = gr_max;
         let src: BTreeMap<&str, &Vec<f64>> = [("TALK", &talk), ("PROGRAM", &pgm[0])].into_iter()
-            .chain(SOURCES[2..2 + LINES].iter().zip(&lines).map(|(k, l)| (*k, &l[0])))
+            .chain(SOURCES[2..2 + 3 * LINES].iter().zip(&panels).map(|(k, l)| (*k, l)))
             .chain(ROUTER.iter().zip(&routed).map(|((k, _), v)| (*k, v))).collect();
-        let peak = |v: &[f64]| v.iter().fold(0.0f64, |m, x| m.max(x.abs()));
         for (k, v) in &src {
             g.src_peak.insert(k.to_string(), peak(v));
         }
-        // every destination: its crosspoints, each at its send level
-        let mut mix: BTreeMap<&str, Vec<f64>> = DESTS.iter().map(|d| (*d, vec![0.0; n])).collect();
-        for d in DESTS {
-            for s in SOURCES {
-                let x = g.xp(s, d);
-                if !x.on || s == d {
-                    continue;
-                }
-                let k = lin(x.db);
-                // a line's own CUE input, when it has one, in place of PROGRAM
-                let own_cue = (s == "PROGRAM" && d.starts_with("LINE"))
-                    .then(|| d[4..].parse::<usize>().ok()).flatten()
-                    .filter(|i| g.rx.get(&format!("cue{i}")).is_some_and(|f| !f.is_empty()))
-                    .map(|i| &cues[i - 1][0]);
-                let m = mix.get_mut(d).unwrap();
-                for (o, v) in m.iter_mut().zip(own_cue.unwrap_or(src[s]).iter()) {
-                    *o += k * v;
-                }
-            }
-        }
-        // the party line: a line on it hears the party less its own voice (mix-minus)
-        let party = mix["PARTY"].clone();
-        for l in &SOURCES[2..2 + LINES] {
-            let x = g.xp(l, "PARTY");
-            if !x.on {
-                continue;
-            }
-            let k = lin(x.db);
-            let own = src[l].clone();
-            let m = mix.get_mut(l).unwrap();
-            for i in 0..n {
-                m[i] += party[i] - k * own[i];
-            }
-        }
+        // a line's or panel's own CUE input, when it has one, in place of PROGRAM
+        let cues: BTreeMap<&str, &Vec<f64>> = cue_in.iter()
+            .filter(|(d, _)| cue_slot(d).is_some_and(|c| g.rx.get(&c).is_some_and(|f| !f.is_empty())))
+            .map(|(d, v)| (*d, v)).collect();
+        let mix = mix_block(&g, &src, &cues, n);
         for (j, d) in DESTS.iter().enumerate() {
             g.dst_peak.insert(d.to_string(), peak(&mix[d]));
             if let Some(o) = &outs[j] {
                 wbs_mxl::write_planar(o, &[mix[d].clone()]);
             }
         }
-        // each station hears its line's transmit: the speaker and the headset sides at their levels
+        // each turret hears its own STN n mix: the speaker and the headset sides at their levels
         for (i, o) in stn_out.iter().enumerate() {
-            let line = &mix[DESTS[4 + i]];
+            let line = &mix[DESTS[DESTS.iter().position(|d| *d == "STN1").unwrap() + i]];
             let t = g.stn[i];
             let out: Vec<Vec<f64>> = [t.spk_db, t.hs_l_db, t.hs_r_db].iter().map(|db| { let k = lin(*db); line.iter().map(|v| v * k).collect() }).collect();
             g.stn[i].peak = out.iter().map(|c| peak(c)).fold(0.0, f64::max);
@@ -652,7 +677,7 @@ fn worker() {
             f.live = (0..IFB_ORDER).find(|j| f.hold[*j] > 0.0);
             let talk: &Vec<f64> = f.live.map(|j| sigs[j]).unwrap_or(&silent);
             // the matrix's own crosspoints into this IFB: always heard, the program ducked while they talk
-            let direct = &mix[DESTS[IFB_DEST0 + k]];
+            let direct = &mix[format!("IFB{}", k + 1).as_str()];
             let target = if f.live.is_some() || peak(direct) > lin(IFB_KEY_DBFS) { low } else { 1.0 };
             let mut out = [vec![0.0; n], vec![0.0; n]];
             for i in 0..n {
@@ -667,6 +692,43 @@ fn worker() {
     }
 }
 
+/// A block's loudest sample (linear).
+fn peak(v: &[f64]) -> f64 {
+    v.iter().fold(0.0f64, |m, x| m.max(x.abs()))
+}
+
+/// One block of the matrix: every destination the sum of its made crosspoints, each at its send level (a line's or a
+/// panel's PROGRAM its own CUE input when `cues` has one); then the party line: every LINE, PNL and STN on it hears
+/// the party less its own voice (mix-minus).
+fn mix_block(g: &Coms, src: &BTreeMap<&str, &Vec<f64>>, cues: &BTreeMap<&str, &Vec<f64>>, n: usize) -> BTreeMap<&'static str, Vec<f64>> {
+    let mut mix: BTreeMap<&'static str, Vec<f64>> = DESTS.iter().map(|d| (*d, vec![0.0; n])).collect();
+    // only the made crosspoints (most of the 32 × 41 are off)
+    for ((s, d), x) in g.xp.iter().filter(|(_, x)| x.on) {
+        if s == d {
+            continue;
+        }
+        let (Some(m), Some(v)) = (mix.get_mut(d.as_str()), src.get(s.as_str())) else { continue };
+        let v = if s == "PROGRAM" { cues.get(d.as_str()).copied().unwrap_or(v) } else { v };
+        let k = lin(x.db);
+        for (o, v) in m.iter_mut().zip(v.iter()) {
+            *o += k * v;
+        }
+    }
+    let party = mix["PARTY"].clone();
+    for l in &SOURCES[2..2 + 3 * LINES] {
+        let x = g.xp(l, "PARTY");
+        if !x.on {
+            continue;
+        }
+        let (k, Some(own)) = (lin(x.db), src.get(l)) else { continue };
+        let m = mix.get_mut(l).unwrap();
+        for i in 0..n.min(own.len()) {
+            m[i] += party[i] - k * own[i];
+        }
+    }
+    mix
+}
+
 fn file() -> PathBuf {
     wbs_log::log_path().with_file_name("coms.json")
 }
@@ -678,6 +740,7 @@ fn save() {
     let g = lock(state());
     let xp: Map<String, Value> = g.xp.iter().map(|((s, d), x)| (format!("{s}>{d}"), json!({"on": x.on, "db": x.db}))).collect();
     let v = json!({
+        "layout": LAYOUT,
         "rx": g.rx, "threshold_db": g.threshold_db, "level_db": g.level_db, "xp": xp,
         "ifb": g.ifb.iter().map(|f| json!({"order": f.order, "depth_db": f.depth_db})).collect::<Vec<_>>(),
         "stn": g.stn.iter().map(|t| json!({"mic": t.mic, "spk_db": t.spk_db, "hs_l_db": t.hs_l_db, "hs_r_db": t.hs_r_db})).collect::<Vec<_>>(),
@@ -691,7 +754,14 @@ fn save() {
 fn restore() {
     let Ok(text) = std::fs::read_to_string(file()) else { return };
     let Ok(v) = serde_json::from_str::<Value>(&text) else { return };
-    let mut g = lock(state());
+    load(&mut lock(state()), &v);
+}
+
+/// A saved rack into the engine. A save from before every panel was its own endpoint (no "layout": 2; the turret
+/// was LINE n's far end, its mic the line's receive and it heard the line's transmit): each turret's mic is its
+/// line's receiver again (wbs-coms-mic<n> carries the same voice) and it hears what its line heard (each X>LINE n
+/// crosspoint made X>STN n too). The panels (PNL n) start fresh.
+fn load(g: &mut Coms, v: &Value) {
     if let Some(Value::Object(rx)) = v.get("rx") {
         for (k, f) in rx {
             if RX.contains(&k.as_str()) {
@@ -730,6 +800,18 @@ fn restore() {
             if let Some(b) = t.get("mic").and_then(Value::as_bool) { s.mic = b; }
             for (k, x) in [("spk_db", &mut s.spk_db), ("hs_l_db", &mut s.hs_l_db), ("hs_r_db", &mut s.hs_r_db)] {
                 if let Some(d) = t.get(k).and_then(Value::as_f64) { *x = d.clamp(-60.0, 10.0); }
+            }
+        }
+    }
+    if v.get("layout").and_then(Value::as_u64).unwrap_or(1) < LAYOUT {
+        for i in 1..=LINES {
+            let (line, stn) = (format!("LINE{i}"), format!("STN{i}"));
+            if let Some(f) = g.rx.get(&format!("line{i}")).filter(|f| !f.is_empty()).cloned() {
+                g.rx.entry(format!("stn{i}")).or_insert(f);
+            }
+            let heard: Vec<(String, Xp)> = g.xp.iter().filter(|((s, d), x)| *d == line && x.on && *s != stn).map(|((s, _), x)| (s.clone(), *x)).collect();
+            for (s, x) in heard {
+                g.xp.entry((s, stn.clone())).or_insert(x);
             }
         }
     }
@@ -813,5 +895,86 @@ mod tests {
         let mut d = Map::new();
         d.insert("stn".into(), json!({"n": 9}));
         assert!(post(&d).is_err(), "eight stations");
+    }
+
+    #[test]
+    fn every_panel_its_own_endpoint() {
+        // three kinds × eight, each a row and a column
+        for k in ["LINE", "PNL", "STN"] {
+            for n in 1..=8 {
+                let e = format!("{k}{n}");
+                assert!(SOURCES.contains(&e.as_str()) && DESTS.contains(&e.as_str()), "{e} a source and a destination");
+                assert!(RX.contains(&e.to_ascii_lowercase().as_str()), "{e} its own receiver");
+                assert_eq!(panel(&e), Some((k, n)));
+            }
+        }
+        assert_eq!(panel("PNL9"), None);
+        assert!(RX.contains(&"pnlcue8") && cue_slot("PNL8").as_deref() == Some("pnlcue8") && cue_slot("STN1").is_none());
+        let mut d = Map::new();
+        d.insert("xp".into(), json!({"src": "pnl2", "dst": "stn7", "on": true, "db": -3}));
+        let v = post(&d).unwrap();
+        assert_eq!(v["xp"]["PNL2>STN7"], json!({"on": true, "db": -3.0}), "a panel talks to a turret");
+        assert_eq!(v["flows"]["PNL2"], json!("wbs-coms-pnl2"));
+        assert_eq!(v["flows"]["STN7"], json!("wbs-coms-stn7"), "a turret's column is its 3-ch flow");
+        assert_eq!(v["stn"][6]["mic_flow"], json!("wbs-coms-mic7"));
+        let mut d = Map::new();
+        d.insert("xp".into(), json!({"src": "STN3", "dst": "STN3", "on": true}));
+        assert!(post(&d).is_err(), "a turret cannot feed itself");
+        let mut d = Map::new();
+        d.insert("rx".into(), json!({"stn4": "wbs-flow-ref-tone", "pnl4": "wbs-flow-ref-tone-low"}));
+        let v = post(&d).unwrap();
+        assert_eq!((v["rx"]["stn4"]["flow"].clone(), v["rx"]["pnl4"]["flow"].clone()), (json!("wbs-flow-ref-tone"), json!("wbs-flow-ref-tone-low")));
+        assert_eq!(v["stn"][3]["rx"], json!("wbs-flow-ref-tone"));
+    }
+
+    #[test]
+    fn mix_minus_for_every_kind_and_own_cues() {
+        let mut g = Coms::new();
+        let on = |db| Xp { on: true, db };
+        for e in ["LINE1", "PNL1", "STN1"] {
+            g.xp.insert((e.into(), "PARTY".into()), on(0.0));
+        }
+        g.xp.insert(("PROGRAM".into(), "PNL2".into()), on(0.0));
+        g.xp.insert(("PROGRAM".into(), "LINE2".into()), on(0.0));
+        g.xp.insert(("PNL3".into(), "STN3".into()), on(-6.0));
+        let n = 4;
+        let sig = |v: f64| vec![v; n];
+        let (a, b, c, z, p, pc, t) = (sig(0.1), sig(0.2), sig(0.4), sig(0.0), sig(0.5), sig(0.05), sig(0.3));
+        let mut src: BTreeMap<&str, &Vec<f64>> = SOURCES.iter().map(|s| (*s, &z)).collect();
+        src.insert("LINE1", &a);
+        src.insert("PNL1", &b);
+        src.insert("STN1", &c);
+        src.insert("PROGRAM", &p);
+        src.insert("PNL3", &t);
+        let cues: BTreeMap<&str, &Vec<f64>> = [("PNL2", &pc)].into_iter().collect();
+        let m = mix_block(&g, &src, &cues, n);
+        let close = |x: f64, y: f64| (x - y).abs() < 1e-9;
+        assert!(close(m["PARTY"][0], 0.7));
+        assert!(close(m["LINE1"][0], 0.6) && close(m["PNL1"][0], 0.5) && close(m["STN1"][0], 0.3), "each hears the party less its own voice");
+        assert!(close(m["PNL2"][0], 0.05), "a panel's own CUE input in place of PROGRAM");
+        assert!(close(m["LINE2"][0], 0.5), "no CUE input: PROGRAM");
+        assert!(close(m["STN3"][0], 0.3 * lin(-6.0)), "a panel into a turret at its level");
+        assert!(close(m["LINE3"][0], 0.0), "LINE 3 is not PNL 3's or STN 3's");
+    }
+
+    #[test]
+    fn an_old_save_loads() {
+        // before every panel was its own endpoint: the turret was LINE 2's far end
+        let mut g = Coms::new();
+        load(&mut g, &json!({
+            "rx": {"line2": "wbs-flow-bit-spitter", "line3": ""},
+            "xp": {"TALK>LINE2": {"on": true, "db": -4}, "PROGRAM>LINE2": {"on": false, "db": 0}, "LINE5>LINE2": {"on": true, "db": 0}},
+            "stn": [{}, {"mic": false, "spk_db": -12}],
+        }));
+        assert_eq!(g.rx.get("stn2").map(String::as_str), Some("wbs-flow-bit-spitter"), "the turret's mic: its line's receiver");
+        assert!(!g.rx.contains_key("stn3"), "an empty receiver not copied");
+        assert!(g.xp("TALK", "STN2").on && g.xp("TALK", "STN2").db == -4.0, "it hears what its line heard");
+        assert!(g.xp("LINE5", "STN2").on && !g.xp("PROGRAM", "STN2").on);
+        assert!(g.xp("TALK", "LINE2").on, "the line keeps its own");
+        assert!(!g.stn[1].mic && g.stn[1].spk_db == -12.0, "the turret's keys and levels kept");
+        // a save of this layout is taken as it is
+        let mut g = Coms::new();
+        load(&mut g, &json!({"layout": LAYOUT, "rx": {"line2": "x"}, "xp": {"TALK>LINE2": {"on": true, "db": 0}}}));
+        assert!(!g.rx.contains_key("stn2") && !g.xp("TALK", "STN2").on);
     }
 }

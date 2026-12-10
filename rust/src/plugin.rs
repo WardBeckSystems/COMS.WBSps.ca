@@ -49,7 +49,8 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
         match s {
             "TALK" => h.flow(rx("op")).flow(rx("prod")),
             "PROGRAM" => h.flow(rx("program")),
-            s if s.starts_with("LINE") => h.flow(rx(&s.to_ascii_lowercase())),
+            // a line's, a panel's or a turret's own receive (line<n>, pnl<n>, stn<n>)
+            s if crate::panel(s).is_some() => h.flow(rx(&s.to_ascii_lowercase())),
             s => h.flow(crate::ROUTER.iter().find(|(k, _)| *k == s).map(|(_, f)| *f).unwrap_or("")),
         }
     };

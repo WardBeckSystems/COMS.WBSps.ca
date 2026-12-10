@@ -1,7 +1,8 @@
 /*! Copyright (c) 2016 Tony Kuzub. All rights reserved. Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). Distribution and reuse, in part or in any form, is strictly frowned upon; usage and permissions: 1@like.audio */
 /**
- * The COMS rack's engine, run by the Ward-Beck Audio Tap (apps/inserts coms.rs, /api/coms): the M451's mics, the
- * talk buses, the coms lines, the party bus, the IFBs and every crosspoint between them.
+ * The COMS rack's engine, run by the Ward-Beck Audio Tap (modules/COMS.WBSps.ca/rust, /api/coms): the M451's mics, the
+ * talk buses, the coms lines (M494), panels (M7880) and turrets (M7886), the party bus, the IFBs and every crosspoint
+ * between them.
  *
  * Polled ten times a second while the tab shows. A change from here is shown at once and sent; the next poll has the
  * TAP's word on it.
@@ -11,27 +12,39 @@ import { ShownTimer } from '../../src/modules/visible-loop';
 
 const DAEMON = 'http://localhost:8467';
 
-/** the coms lines, M494s (user, 2026-12-04: "make it 8 coms lines") */
+/** the coms lines, M494s (user, 2026-12-04: "make it 8 coms lines"); eight of each kind of panel */
 export const LINES = [1, 2, 3, 4, 5, 6, 7, 8] as const;
-export const SOURCES = ['TALK', 'PROGRAM', 'LINE1', 'LINE2', 'LINE3', 'LINE4', 'LINE5', 'LINE6', 'LINE7', 'LINE8', 'MXL67-1', 'MXL67-2', 'MXL67-3', 'MXL67-4', 'MXL67-5', 'MXL67-6'] as const;
+/** Every panel its own endpoint (user, 2026-12-09: "the intercom matrix should be much larger", "the announcer turrets
+ *  and the panels and the intercoms are all different panels", "8 announce turrets, then 8 panels then 8 module
+ *  panels"): LINE n the M494, PNL n the M7880, STN n the M7886, each its own row (its receive) and column (what it
+ *  hears). The TAP's COMS.WBSps.ca/rust KINDS. */
+export const KINDS = ['LINE', 'PNL', 'STN'] as const;
+export type Kind = typeof KINDS[number];
+const each = <K extends string>(k: K) => LINES.map((n) => `${k}${n}` as `${K}${typeof LINES[number]}`);
+export const SOURCES = ['TALK', 'PROGRAM', ...each('LINE'), ...each('PNL'), ...each('STN'), 'MXL67-1', 'MXL67-2', 'MXL67-3', 'MXL67-4', 'MXL67-5', 'MXL67-6'] as const;
 /** the IFBs (user, 2026-12-08: "make 8 IFBs"), each with a RETURN ("Each IFB needs a return") */
 export const IFBS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 /** … then the eight IFBs and the faders' AUX 1-4 (user, 2026-12-09: "none of those show up on the matrix", "talk to
  *  the AUX busses from the matrix"; the TAP's COMS.WBSps.ca/rust DESTS) */
-export const DESTS = ['TB1', 'TB2', 'TB3', 'TB4', 'LINE1', 'LINE2', 'LINE3', 'LINE4', 'LINE5', 'LINE6', 'LINE7', 'LINE8', 'PARTY',
+export const DESTS = ['TB1', 'TB2', 'TB3', 'TB4', ...each('LINE'), ...each('PNL'), ...each('STN'), 'PARTY',
   'IFB1', 'IFB2', 'IFB3', 'IFB4', 'IFB5', 'IFB6', 'IFB7', 'IFB8', 'AUX1', 'AUX2', 'AUX3', 'AUX4'] as const;
 export type Src = typeof SOURCES[number];
 export type Dst = typeof DESTS[number];
-export type RxSlot = 'op' | 'prod' | 'program' | `line${typeof LINES[number]}` | `ifb${typeof IFBS[number]}` | `cue${typeof LINES[number]}` | `ret${typeof IFBS[number]}`;
+type N = typeof LINES[number];
+/** the receivers: each panel's own (line<n>, pnl<n>, stn<n>), the lines' and panels' CUE inputs (cue<n>, pnlcue<n>) */
+export type RxSlot = 'op' | 'prod' | 'program' | `line${N}` | `pnl${N}` | `stn${N}` | `ifb${typeof IFBS[number]}` | `cue${N}` | `pnlcue${N}` | `ret${typeof IFBS[number]}`;
+export const RX_SLOTS: RxSlot[] = ['op', 'prod', 'program', ...LINES.map((n) => `line${n}` as RxSlot), ...LINES.map((n) => `pnl${n}` as RxSlot), ...LINES.map((n) => `stn${n}` as RxSlot),
+  ...IFBS.map((n) => `ifb${n}` as RxSlot), ...LINES.map((n) => `cue${n}` as RxSlot), ...LINES.map((n) => `pnlcue${n}` as RxSlot), ...IFBS.map((n) => `ret${n}` as RxSlot)];
 
 export interface Xp { on: boolean; db: number }
 /** An IFB: its INTERRUPT ORDER (five inputs, a gate each, the first open one heard), how far the program goes down. */
 export interface Ifb { n: number; bus: string; order?: string[]; open?: boolean[]; live?: number | null; depth_db: number; keyed: boolean; flow: string; dbfs: number;
   /** the RETURN: the talent's talkback coming back (receiver ret<n>), its level */
   ret?: string; ret_dbfs?: number }
-/** An M7886 announcer turret at a line's far end: its mic latched (MIC ON / OFF) or held (TALKBACK), its listening levels;
- *  it hears on wbs-coms-stn<n> (1 speaker, 2 headset L, 3 headset R). */
-export interface Stn { n: number; mic: boolean; talkback: boolean; open: boolean; spk_db: number; hs_l_db: number; hs_r_db: number; flow: string; dbfs: number }
+/** An M7886 announcer turret, STN n: its mic (receiver stn<n>) latched (MIC ON / OFF) or held (TALKBACK), its
+ *  listening levels; it hears its own STN n mix on wbs-coms-stn<n> (1 speaker, 2 headset L, 3 headset R), its voice
+ *  alone on wbs-coms-mic<n>. */
+export interface Stn { n: number; mic: boolean; talkback: boolean; open: boolean; spk_db: number; hs_l_db: number; hs_r_db: number; flow: string; dbfs: number; rx?: string; mic_flow?: string }
 export interface Coms {
   rx: Record<RxSlot, { flow: string; label: string }>;
   op_talk: boolean; prod_talk: boolean; slate: boolean;
@@ -51,7 +64,7 @@ export interface Coms {
 }
 
 const blank = (): Coms => ({
-  rx: Object.fromEntries((['op', 'prod', 'program', ...LINES.map((n) => `line${n}`), ...IFBS.map((n) => `ifb${n}`), ...LINES.map((n) => `cue${n}`), ...IFBS.map((n) => `ret${n}`)] as RxSlot[]).map((k) => [k, { flow: '', label: '' }])) as Coms['rx'],
+  rx: Object.fromEntries(RX_SLOTS.map((k) => [k, { flow: '', label: '' }])) as Coms['rx'],
   op_talk: false, prod_talk: false, slate: false, threshold_db: -20, level_db: 0, gr_db: 0,
   xp: {}, ifb: IFBS.map((n) => { const bus = `TB${(n - 1) % 4 + 1}`; return { n, bus, order: [bus, ...['TB1', 'TB2', 'TB3', 'TB4', 'PARTY'].filter((b) => b !== bus)], open: [false, false, false, false, false], live: null, depth_db: -24, keyed: false, flow: `wbs-coms-ifb${n}`, dbfs: -120 }; }),
   stn: LINES.map((n) => ({ n, mic: true, talkback: false, open: true, spk_db: 0, hs_l_db: 0, hs_r_db: 0, flow: `wbs-coms-stn${n}`, dbfs: -120 })),

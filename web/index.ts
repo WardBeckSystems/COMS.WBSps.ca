@@ -11,13 +11,23 @@
  *                  compressor), LEVEL; SLATE (the 25 Hz slating oscillator); the routing keys TB 1 … 4, PARTY, ALL.
  *   M494 LINE ×8   a coms line: what comes back (its receiver), TALK (the M451 down the line), CUE (PROGRAM down the
  *                  line), PARTY (on the party bus, hearing it less its own voice), the TALK and CUE send levels.
+ *   M7880 PNL ×8   the wide line panel (PANELS tabs; POP OUT at …/M494.<n>), keys as the M494's on its own PNL n.
+ *
+ * Every panel its own endpoint (user, 2026-12-09: "the intercom matrix should be much larger", "the announcer turrets
+ * and the panels and the intercoms are all different panels", "8 announce turrets, then 8 panels then 8 module
+ * panels"): LINE n (M494), PNL n (M7880) and STN n (M7886) each have their own receiver (line<n> / pnl<n> / stn<n>,
+ * picked at its RX lamp), their own row and column on the MATRIX and their own transmit (wbs-coms-line<n> /
+ * wbs-coms-pnl<n> / the turret's wbs-coms-stn<n>). A panel's keys work its own crosspoints: the M494's to the other
+ * LINEs, the M7880's to the other PNLs (cross-kind on the MATRIX); the lines and panels each have their own CUE input.
  *   IFB ×2         (in the Monitoring rack) the headphone interrupt: a program receiver, the bus that interrupts it, how far it goes DOWN.
  *   M7886 ×8       ANNOUNCER TURRET (user, 2026-12-06: "These are Announcer Turrets", "new number"; "this should be a turret as well, I would like a rack of these in the intercoms",
- *                  "4 modules wide that can pop out") the station at each line's far end: the speaker grille, MIC ON /
- *                  OFF (its mic, the line's receive, latched), TALKBACK (held open while pressed), SPEAKER LEVEL and
- *                  HEADSET L / R (what it hears, the line's transmit, on wbs-coms-stn<n>). Its own tab; POP OUT under
- *                  its bottom screw puts it alone in a window at ward-beck.ca/M7886.<n>.
- *   MATRIX         two modules wide, the 32ME's kind of screen: every source × destination, lit when on, its send
+ *                  "4 modules wide that can pop out") STN n: the speaker grille, MIC ON / OFF (its mic, receiver
+ *                  stn<n>, latched), TALKBACK (held open while pressed), SPEAKER LEVEL and HEADSET L / R (what it
+ *                  hears, its own STN n mix, on wbs-coms-stn<n>). Its own tab; POP OUT under its bottom screw puts it
+ *                  alone in a window at ward-beck.ca/M7886.<n>.
+ *   MATRIX ×2      the 32ME's kind of screen, five modules wide each, a whole rack together: every source × destination
+ *                  (32 × 41), the rows split over the two (TALK · PROGRAM · LINES · PANELS, then TURRETS · ROUTER), the
+ *                  columns grouped (TALK BUSES · LINES · PANELS · TURRETS · PARTY · IFB · AUX); lit when on, its send
  *                  level in it (click: on / off; wheel or drag: level; double-click: 0 dB). PROGRAM's receiver under it.
  *
  * The TAP does the audio (apps/inserts coms.rs → /api/coms); the talk buses, line transmits, the party bus and the
@@ -33,7 +43,7 @@ import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
 import { DM_YELLOW } from '../../src/views/xtm/lib/dot-name';
 import { FONT_5X7 } from '../../src/views/xtm/lib/font-5x7';
-import { coms, SOURCES, DESTS, LINES, IFBS, type RxSlot } from './coms';
+import { coms, SOURCES, DESTS, LINES, IFBS, KINDS, type Kind, type RxSlot } from './coms';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
 import { openDotKeyboard, type DotKeyboard } from '../../src/views/xtm/lib/dot-keyboard';
 import { editTape, maskingTape, tapeBusy, tapeStore } from '../../src/modules/masking-tape';
@@ -52,11 +62,24 @@ const setName = (d: string, v: string) => {
   if (v) names[d] = v; else delete names[d];
   try { localStorage.setItem(NAMES_KEY, JSON.stringify(names)); } catch { /* private window: this visit only */ }
 };
-const nice = (d: string) => names[d] ?? d.replace(/^(TB|LINE|IFB|AUX)(\d)$/, '$1 $2');
-/** what a destination is, for its title: a line is its M7886 announcer turret (and M7880 panel), an AUX the faders' bus */
-const whatIs = (d: string) => (/^LINE(\d)$/.test(d) ? ` · M7886 ${d.slice(4)} turret` : /^AUX\d$/.test(d) ? ' · the faders\' AUX bus (before its M479)' : /^IFB\d$/.test(d) ? ' · straight into the IFB (its program ducks)' : '');
+const nice = (d: string) => names[d] ?? d.replace(/^(TB|LINE|PNL|STN|IFB|AUX)(\d)$/, '$1 $2');
+/** what a destination is, for its title: each kind of panel its module, an AUX the faders' bus */
+const KIND_MODEL: Record<string, string> = { LINE: 'M494 line', PNL: 'M7880 panel', STN: 'M7886 turret' };
+const kindOf = (d: string): [Kind, number] | null => { const m = /^(LINE|PNL|STN)(\d)$/.exec(d); return m ? [m[1] as Kind, +m[2]!] : null; };
+const whatIs = (d: string) => (kindOf(d) ? ` · ${KIND_MODEL[kindOf(d)![0]]} ${kindOf(d)![1]}` : /^AUX\d$/.test(d) ? ' · the faders\' AUX bus (before its M479)' : /^IFB\d$/.test(d) ? ' · straight into the IFB (its program ducks)' : '');
 /** the router's transmitters on the matrix, by the names the router gives them (WebRouter SHORT_OUT) */
 const ROUTER_NAME: Record<string, string> = { 'MXL67-1': 'Repeater', 'MXL67-2': '1 kHz', 'MXL67-3': '400 Hz', 'MXL67-4': 'Bit Spitter', 'MXL67-5': 'Network', 'MXL67-6': 'MoIP' };
+/** The MATRIX's rows in sections (the M451's two, then each kind of panel, the router), split over its two halves after
+ *  the panels (user, 2026-12-09: "8 announce turrets, then 8 panels then 8 module panels") */
+const SRC_GROUPS: [string, string[]][] = [['', ['TALK', 'PROGRAM']],
+  ...KINDS.map((k): [string, string[]] => [{ LINE: 'LINES · M494', PNL: 'PANELS · M7880', STN: 'TURRETS · M7886' }[k], LINES.map((n) => `${k}${n}`)]),
+  ['ROUTER', SOURCES.filter((x) => x.startsWith('MXL67'))]];
+/** … and its columns, grouped under a header row */
+const DEST_GROUPS: [string, string[]][] = [['TB', DESTS.filter((d) => d.startsWith('TB'))],
+  ...KINDS.map((k): [string, string[]] => [{ LINE: 'LINES', PNL: 'PANELS', STN: 'TURRETS' }[k], LINES.map((n) => `${k}${n}`)]),
+  ['PTY', ['PARTY']], ['IFB', DESTS.filter((d) => d.startsWith('IFB'))], ['AUX', DESTS.filter((d) => d.startsWith('AUX'))]];
+/** the first column of each group: a rule down its left */
+const GROUP_START = new Set(DEST_GROUPS.map(([, ds]) => ds[0]!));
 const dB = (v: number) => (v <= -59.9 ? '−∞' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(Math.abs(v) < 10 && v % 1 ? 1 : 0)}`);
 
 /* The keys (user, 2026-12-04: "in the coms I would like buttons like this … like swooped pyramids … one per talk
@@ -203,36 +226,37 @@ const m494Wide = (n: number): Panel => ({
     ...CELLS.flatMap((m, i): PanelItem[] => {
       const x = wx(i), d = 14.4;
       return m === 'ALL'
-        ? [{ kind: 'push', key: 'talk_all', label: 'TALK to every line', at: [x, WB.up], d, colour: 'black' },
-          { kind: 'push', key: 'listen_all', label: 'LISTEN to every line', at: [x, WB.lo], d, colour: 'black' }]
+        ? [{ kind: 'push', key: 'talk_all', label: 'TALK to every panel', at: [x, WB.up], d, colour: 'black' },
+          { kind: 'push', key: 'listen_all', label: 'LISTEN to every panel', at: [x, WB.lo], d, colour: 'black' }]
         : m === n
-        ? [{ kind: 'push', key: 'party', label: 'PARTY: this line on the party bus', at: [x, WB.up], d, colour: 'white' },
-          { kind: 'push', key: 'talk', label: 'TALK: the M451 down this line', at: [x, WB.lo], d, colour: 'white' }]
-        : [{ kind: 'push', key: `to_LINE${m}`, label: `TALK to LINE ${m}`, at: [x, WB.up], d, colour: 'black' },
-          { kind: 'push', key: `from_LINE${m}`, label: `LISTEN to LINE ${m}`, at: [x, WB.lo], d, colour: 'black' }];
+        ? [{ kind: 'push', key: 'party', label: 'PARTY: this panel on the party bus', at: [x, WB.up], d, colour: 'white' },
+          { kind: 'push', key: 'talk', label: 'TALK: the M451 down to this panel', at: [x, WB.lo], d, colour: 'white' }]
+        : [{ kind: 'push', key: `to_PNL${m}`, label: `TALK to PANEL ${m}`, at: [x, WB.up], d, colour: 'black' },
+          { kind: 'push', key: `from_PNL${m}`, label: `LISTEN to PANEL ${m}`, at: [x, WB.lo], d, colour: 'black' }];
     }),
     { ...lineKnob('talk_db', 'TALK LEVEL', 104), at: [26, 104], d: 16 }, { kind: 'text', at: [26, 86.5], s: 'TALK', size: 3.6 },
     { ...lineKnob('cue_db', 'CUE LEVEL', 104), at: [66, 104], d: 16 }, { kind: 'text', at: [66, 86.5], s: 'CUE', size: 3.6 },
     { kind: 'led', label: 'receiving', at: [43, 118], colour: 'green', meter: 'rx', size: 7 }, { kind: 'text', at: [43, 112.5], s: 'RX', size: 3.6 },
     { kind: 'led', label: 'transmitting', at: [83, 118], colour: 'red', meter: 'tx', size: 7 }, { kind: 'text', at: [83, 112.5], s: 'TX', size: 3.6 },
-    { kind: 'push', key: 'cue', label: 'CUE: PROGRAM down this line', at: [116, 100], d: 15, colour: 'black' },
+    { kind: 'push', key: 'cue', label: 'CUE: PROGRAM (or its own CUE input) to this panel', at: [116, 100], d: 15, colour: 'black' },
   ],
 });
 const M494_WIDE = LINES.map((n) => m494Wide(n));
 const m494WideExtra = (n: number) => {
-  const rx = coms.s.rx[`line${n}` as RxSlot];
+  const rx = coms.s.rx[`pnl${n}` as RxSlot];
   const input = coms.online ? (rx?.label || rx?.flow || '-') : 'NO TAP';
   const name = names[`PNL${n}`]; // the M7880 panel's own name (user, 2026-12-09: "the announcer turrets and the panels and the intercoms are all different panels")
-  return screen2(100, 127, 200, 113, name ?? input, `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 8)
+  return screen2(100, 127, 200, 113, name ?? input, `PANEL ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 8)
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="PNL${n}" data-coms-max="16" role="button" tabindex="0"`)
     + [0, 1, 2].map((k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3), x0 = WCELL * 3 * k + 1.2, x1 = WCELL * 3 * (k + 1) - 1.2;
-      return screen(x0, WB.names + 4.2, x1, WB.names - 3.6, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName(m))), '', 4)
+      return screen(x0, WB.names + 4.2, x1, WB.names - 3.6, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName('PNL', m))), '', 4)
         // the tape three lines tall (user, 2026-12-09: "masking tape should be 3 lines"): room to write who is on the key
+        // (the tapes stay where they were written: keyed LINE<n>, the M7880's since it was LINE n's)
         + numbers(x0, WB.nums + 3, x1, WB.nums - 15, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`).replace('class="coms-nums"', 'class="coms-nums coms-nums3"');
     }).join('')
-    + cueScreen(n, 127, 105, 200, 95)
-    + rxHit(n, 35, 124, 51, 108);
+    + cueScreen('PNL', n, 127, 105, 200, 95)
+    + rxHit('PNL', n, 35, 124, 51, 108);
 };
 /**
  * The M7886 announcer turret (the panel in the 1994 TV broadcast intercom photos): four modules wide, the speaker grille top
@@ -244,7 +268,9 @@ const STN_PANEL: Panel = {
   w: SW, top: 128, bottom: 4,
   items: [
     { kind: 'text', at: [118, 113], s: 'MIC', size: 3.4 },
-    { kind: 'push', key: 'mic_on', label: 'MIC ON: the station talks down its line', at: [118, 100], d: 15, colour: 'white' },
+    { kind: 'push', key: 'mic_on', label: 'MIC ON: the turret talks (its own STN row on the MATRIX)', at: [118, 100], d: 15, colour: 'white' },
+    // its own mic's input, a click on the RX lamp (user, 2026-12-09: each panel its own receive)
+    { kind: 'led', label: 'receiving', at: [145, 113], colour: 'green', meter: 'rx' }, { kind: 'text', at: [145, 108.6], s: 'RX', size: 2.6 },
     { kind: 'text', at: [118, 88.5], s: 'ON', size: 3.4 },
     { kind: 'push', key: 'mic_off', label: 'MIC OFF', at: [118, 72], d: 15, colour: 'black' },
     { kind: 'text', at: [118, 60.5], s: 'OFF', size: 3.4 },
@@ -256,39 +282,45 @@ const STN_PANEL: Panel = {
     { kind: 'text', at: [59, 14], s: 'HEADSET', size: 3 },
   ],
 };
-/** the grille, the line's name (yellow: a user's label) and the badge */
+/** the grille, the turret's name (yellow: a user's label), its RX pick and the badge */
 const stnExtra = (n: number) => {
   const name = names[`STN${n}`] ?? ''; // the turret's own name (not the line's, nor the M7880's)
   return `<div class="coms-grille" style="${box(9, 118, 93, 50)}" aria-hidden="true"></div>`
     // yellow = the user's label: click it to name the turret (user, 2026-12-09: "if its yellow you can change the name"),
-    // the same name as its line's (M494 / M7880)
-    + screen2(100, 127, 160, 118, name || `TURRET ${n}`, `M7886 ${n} on LINE ${n}${name ? `: ${name}` : ''} (click: name it)`, 8)
+    // its own name (STN n), not its line's
+    + screen2(100, 127, 160, 118, name || `TURRET ${n}`, `M7886 turret ${n}${name ? `: ${name}` : ''} (click: name it)`, 8)
       .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="STN${n}" data-coms-max="16" role="button" tabindex="0"`)
+    + rxHit('STN', n, 138, 117.5, 152, 105)
     + `<div class="coms-badge" style="${box(131, 17, 157, 9)}" aria-label="Ward-Beck Systems"><svg viewBox="0 0 74 22" aria-hidden="true"><path d="${WBS_LOGO_PATH}" fill="currentColor" fill-rule="evenodd"/></svg></div>`; // the logo, not lettering (user, 2026-12-09: "these need logos")
 };
 
-/** What a line's CUE sends (user, 2026-12-06: "the CUE is the input for this user's panel"): its own input, else PROGRAM. */
-const cueName = (n: number) => {
-  const c = coms.s.rx[`cue${n}` as RxSlot];
+/** each kind's receiver and CUE input (LINE n: line<n>, cue<n>; PNL n: pnl<n>, pnlcue<n>; STN n: stn<n>, no CUE) */
+const rxSlot = (k: Kind, n: number) => `${k.toLowerCase()}${n}` as RxSlot;
+const cueSlot = (k: Kind, n: number) => (k === 'PNL' ? `pnlcue${n}` : `cue${n}`) as RxSlot;
+/** what each kind is called on a list's title */
+const KIND_WORD: Record<Kind, string> = { LINE: 'LINE', PNL: 'PANEL', STN: 'TURRET' };
+/** What a line's or panel's CUE sends (user, 2026-12-06: "the CUE is the input for this user's panel"): its own input, else PROGRAM. */
+const cueName = (k: Kind, n: number) => {
+  const c = coms.s.rx[cueSlot(k, n)];
   return c?.flow ? (c.label || c.flow) : 'PROGRAM';
 };
 /** The CUE screen: what CUE sends; a click, the list of inputs (a drop-down at the CUE in place of the RECEIVERS drawer). */
-const cueScreen = (n: number, x0: number, y0: number, x1: number, y1: number, width = 8) =>
-  screen(x0, y0, x1, y1, [cueName(n).slice(0, width)], `CUE sends ${cueName(n)} (click: choose its input)`, width)
-    .replace('class="coms-screen"', `class="coms-screen coms-pick" data-coms-pick="cue${n}" role="button" tabindex="0"`);
-/** Over the RX lamp and its name: a click, the list of what this line receives (user, 2026-12-06: "this needs an input …
- *  it could be the sound card … or anything as a tx input"). */
-const rxHit = (n: number, x0: number, y0: number, x1: number, y1: number) => {
-  const rx = coms.s.rx[`line${n}` as RxSlot];
-  return `<div class="coms-pick coms-rx-hit" data-coms-pick="line${n}" role="button" tabindex="0" style="${box(x0, y0, x1, y1)}" title="${esc(`RX: LINE ${n} receives ${rx?.flow ? (rx.label || rx.flow) : 'nothing'} (click: choose its input)`)}"></div>`;
+const cueScreen = (k: Kind, n: number, x0: number, y0: number, x1: number, y1: number, width = 8) =>
+  screen(x0, y0, x1, y1, [cueName(k, n).slice(0, width)], `CUE sends ${cueName(k, n)} (click: choose its input)`, width)
+    .replace('class="coms-screen"', `class="coms-screen coms-pick" data-coms-pick="${cueSlot(k, n)}" role="button" tabindex="0"`);
+/** Over the RX lamp and its name: a click, the list of what this panel receives (user, 2026-12-06: "this needs an input …
+ *  it could be the sound card … or anything as a tx input"); each panel its own (LINE n, PNL n, STN n). */
+const rxHit = (k: Kind, n: number, x0: number, y0: number, x1: number, y1: number) => {
+  const rx = coms.s.rx[rxSlot(k, n)];
+  return `<div class="coms-pick coms-rx-hit" data-coms-pick="${rxSlot(k, n)}" role="button" tabindex="0" style="${box(x0, y0, x1, y1)}" title="${esc(`RX: ${KIND_WORD[k]} ${n} receives ${rx?.flow ? (rx.label || rx.flow) : 'nothing'} (click: choose its input)`)}"></div>`;
 };
-/** every line but this one, as crosspoint names */
-const others = (n: number) => LINES.filter((m) => m !== n).map((m) => `LINE${m}`);
-/** A line's name on a key: what it receives, short; else its number. */
-const shortName = (m: number) => {
-  const l = names[`LINE${m}`] ?? coms.s.rx[`line${m}` as RxSlot]?.label ?? '';
+/** every panel of its kind but this one, as crosspoint names */
+const others = (k: Kind, n: number) => LINES.filter((m) => m !== n).map((m) => `${k}${m}`);
+/** A panel's name on a key: its name, else what it receives, short; else its number. */
+const shortName = (k: Kind, m: number) => {
+  const l = names[`${k}${m}`] ?? coms.s.rx[rxSlot(k, m)]?.label ?? '';
   const t = dmText(l).replace(/\s+/g, '');
-  return t ? t.slice(0, 4) : `L${m}`;
+  return t ? t.slice(0, 4) : `${k[0]}${m}`;
 };
 const m494Extra = (n: number) => {
   const rx = coms.s.rx[`line${n}` as RxSlot];
@@ -298,11 +330,11 @@ const m494Extra = (n: number) => {
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
     + BANKS.map((b, k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3);
-      return screen(BC - BANK_HW, b.names + 2.2 * BS, BC + BANK_HW, b.names - 1.8 * BS, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName(m))), '', 4)
+      return screen(BC - BANK_HW, b.names + 2.2 * BS, BC + BANK_HW, b.names - 1.8 * BS, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName('LINE', m))), '', 4)
         + numbers(BC - BANK_HW, b.nums + 1.4 * BS, BC + BANK_HW, b.nums - 1.6 * BS, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`);
     }).join('')
-    + cueScreen(n, 14, CUE_Y + 2.6, 37.6, CUE_Y - 2.6)
-    + rxHit(n, 13.4, 120, 21.4, 109);
+    + cueScreen('LINE', n, 14, CUE_Y + 2.6, 37.6, CUE_Y - 2.6)
+    + rxHit('LINE', n, 13.4, 120, 21.4, 109);
 };
 
 /** The headphone interrupt (user, 2026-12-04: "this needs 5 inputs for interrupt order … this is a gate that opens …
@@ -350,7 +382,7 @@ const orderChoices = (): DotChoice[] => {
   const all = coms.s.ifb_inputs?.length ? coms.s.ifb_inputs : [...BUSES, ...SOURCES];
   return [{ value: '', label: '- none -' }, ...all.map((v): DotChoice => ({
     value: v, label: inputName(v),
-    group: BUSES.includes(v) ? 'BUSES' : v.startsWith('LINE') ? 'INTERCOM LINES' : v.startsWith('MXL67') ? 'ROUTER' : 'M451',
+    group: BUSES.includes(v) ? 'BUSES' : v.startsWith('LINE') ? 'INTERCOM LINES' : v.startsWith('PNL') ? 'PANELS' : v.startsWith('STN') ? 'TURRETS' : v.startsWith('MXL67') ? 'ROUTER' : 'M451',
   }))];
 };
 
@@ -378,16 +410,17 @@ const testDbfs = (v: string): number => {
 const testName = (v: string): string => {
   const [k, n] = [v.slice(0, 3), v.slice(4)];
   if (k === 'ifb') return `IFB ${n}`;
-  if (n.startsWith('LINE')) return `${nice(n).slice(0, 6)} ${k === 'src' ? 'RX' : 'TX'}`;
+  if (kindOf(n)) return `${nice(n).slice(0, 6)} ${k === 'src' ? 'RX' : 'TX'}`;
   return ROUTER_NAME[n] ?? nice(n);
 };
 const testChoices = (): DotChoice[] => [
   ...BUSES.map((b): DotChoice => ({ value: `dst:${b}`, label: testName(`dst:${b}`), group: 'BUSES' })),
-  ...LINES.flatMap((n): DotChoice[] => [{ value: `src:LINE${n}`, label: testName(`src:LINE${n}`), group: 'INTERCOM LINES' }, { value: `dst:LINE${n}`, label: testName(`dst:LINE${n}`), group: 'INTERCOM LINES' }]),
+  ...KINDS.flatMap((k) => LINES.flatMap((n): DotChoice[] => [{ value: `src:${k}${n}`, label: testName(`src:${k}${n}`), group: KIND_GROUP[k] }, { value: `dst:${k}${n}`, label: testName(`dst:${k}${n}`), group: KIND_GROUP[k] }])),
   { value: 'src:TALK', label: 'TALK', group: 'M451' }, { value: 'src:PROGRAM', label: 'PROGRAM', group: 'M451' },
   ...IFBS.map((n): DotChoice => ({ value: `ifb:${n}`, label: `IFB ${n}`, group: 'IFB' })),
   ...SOURCES.filter((x) => x in ROUTER_NAME).map((x): DotChoice => ({ value: `src:${x}`, label: ROUTER_NAME[x]!, group: 'ROUTER' })),
 ];
+const KIND_GROUP: Record<Kind, string> = { LINE: 'INTERCOM LINES', PNL: 'PANELS', STN: 'TURRETS' };
 const TEST_X = [11, 29.6];
 /** each VU the M467's size on screen (user, 2026-12-05: "these vertical meters should always be the same size as the
  *  M467"): its 22 × 80 mm on a 55.49 mm panel, scaled to this 40.64 mm one; under the screen that names it */
@@ -408,9 +441,9 @@ function knobOf(mod: string, key: string): { k: PanelKnob; get: () => number; se
   const s = coms.s;
   if (mod === 'M451' && key === 'threshold_db') return { k: THRESHOLD, get: () => s.threshold_db, set: (v) => coms.set({ threshold_db: v }) };
   if (mod === 'M451' && key === 'level_db') return { k: LEVEL, get: () => s.level_db, set: (v) => coms.set({ level_db: v }) };
-  const line = /^M494\.(\d)$/.exec(mod);
+  const line = /^(M494|M7880)\.(\d)$/.exec(mod);
   if (line) {
-    const dst = `LINE${line[1]}`, src = key === 'talk_db' ? 'TALK' : 'PROGRAM';
+    const dst = `${line[1] === 'M7880' ? 'PNL' : 'LINE'}${line[2]}`, src = key === 'talk_db' ? 'TALK' : 'PROGRAM';
     return { k: lineKnob(key, key === 'talk_db' ? 'TALK LEVEL' : 'CUE LEVEL', 0), get: () => coms.xp(src, dst).db, set: (v) => coms.set({ xp: { src, dst, db: v } }) };
   }
   const stn = /^M7886\.(\d)$/.exec(mod);
@@ -513,7 +546,7 @@ export class ComsView {
     e.stopPropagation();
     if (dotMenuOpenFrom(sc)) { closeDotMenu(); return true; }
     if (!coms.online) return true;
-    const slot = sc.dataset.comsPick as RxSlot, cue = slot.startsWith('cue');
+    const slot = sc.dataset.comsPick as RxSlot, cue = /cue\d$/.test(slot);
     const cur = coms.s.rx[slot]?.flow ?? '';
     const choices: DotChoice[] = [
       { value: '', label: cue ? 'PROGRAM' : '- none -' },
@@ -523,7 +556,10 @@ export class ComsView {
       ...racks.flows.filter((x) => !x.id.startsWith('wbs-coms-')).map((x): DotChoice => ({ value: x.id, label: `${x.label} (${x.channels})`, title: `${x.channels} ch · ${x.rate / 1000} kHz` })),
     ];
     if (cur && !choices.some((c) => c.value === cur)) choices.push({ value: cur, label: coms.s.rx[slot]?.label || cur });
-    openDotMenu(sc, choices, cur, (v) => coms.set({ rx: { [slot]: v } }), undefined, cue ? `LINE ${slot.slice(3)} CUE` : `LINE ${slot.slice(4)} RX`);
+    // its title: whose input it is (LINE 3 RX, PANEL 3 CUE, TURRET 3 MIC)
+    const [, w = '', n = ''] = /^([a-z]+?)(?:cue)?(\d)$/.exec(slot.startsWith('cue') ? `line${slot.slice(3)}` : slot) ?? [];
+    const who = { line: 'LINE', pnl: 'PANEL', stn: 'TURRET' }[w] ?? w.toUpperCase();
+    openDotMenu(sc, choices, cur, (v) => coms.set({ rx: { [slot]: v } }), undefined, `${who} ${n} ${cue ? 'CUE' : w === 'stn' ? 'MIC' : 'RX'}`);
     return true;
   }
 
@@ -601,19 +637,21 @@ export class ComsView {
         ...Object.fromEntries(BUSES.map((b) => [`to_${b}`, coms.xp('TALK', b).on])),
         to_ALL: BUSES.every((b) => coms.xp('TALK', b).on),
       })), M451_EXTRA));
-    // a line's face: the M494 in the rack, or the M7880 (five wide, everything twice the size) alone or in PANELS
+    // a line's face: the M494 in the rack (LINE n), or the M7880 (five wide, everything twice the size; PNL n, its own
+    // endpoint) alone or in PANELS. Both keep the module id M494.<n> (its address, …/M494.<n>, its POP OUT, its tab);
+    // the M7880's keys are M7880.<n> (they work PNL n's crosspoints)
     const lineFace = (n: number, wide: boolean) => {
-      const d = `LINE${n}`;
+      const k: Kind = wide ? 'PNL' : 'LINE', d = `${k}${n}`;
       faceW = wide ? WW : W;
       // the M7880 has no RECEIVERS drawer: the inputs are picked at the CUE screen and the RX lamp
       const out = this.slot(wide ? '' : this.pick(`line${n}` as RxSlot, `LINE ${n} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[d] ?? '')}">${esc(s.flows[d] ?? '')}</div>`,
-        `M494.${n}`, wide ? 'M7880' : 'M494', `Coms Line ${n}`,
-        onPanel(keyify(panelHtml({ id: `M494.${n}` }, (wide ? M494_WIDE : M494_PANELS)[n - 1]!, {
+        `M494.${n}`, wide ? 'M7880' : 'M494', wide ? `Panel ${n}` : `Coms Line ${n}`,
+        onPanel(keyify(panelHtml({ id: `${wide ? 'M7880' : 'M494'}.${n}` }, (wide ? M494_WIDE : M494_PANELS)[n - 1]!, {
           talk: coms.xp('TALK', d).on, cue: coms.xp('PROGRAM', d).on, party: coms.xp(d, 'PARTY').on,
           talk_db: coms.xp('TALK', d).db, cue_db: coms.xp('PROGRAM', d).db,
-          ...Object.fromEntries(LINES.filter((m) => m !== n).flatMap((m) => [[`to_LINE${m}`, coms.xp(d, `LINE${m}`).on], [`from_LINE${m}`, coms.xp(`LINE${m}`, d).on]])),
-          talk_all: others(n).every((m) => coms.xp(d, m).on), listen_all: others(n).every((m) => coms.xp(m, d).on),
-        }), (k) => k.startsWith('from_') || k === 'talk' || k === 'listen_all'), wide ? m494WideExtra(n) : m494Extra(n)), wide ? WIDE : 1);
+          ...Object.fromEntries(LINES.filter((m) => m !== n).flatMap((m) => [[`to_${k}${m}`, coms.xp(d, `${k}${m}`).on], [`from_${k}${m}`, coms.xp(`${k}${m}`, d).on]])),
+          talk_all: others(k, n).every((m) => coms.xp(d, m).on), listen_all: others(k, n).every((m) => coms.xp(m, d).on),
+        }), (key) => key.startsWith('from_') || key === 'talk' || key === 'listen_all'), wide ? m494WideExtra(n) : m494Extra(n)), wide ? WIDE : 1);
       faceW = W;
       return wide ? out.replace('class="wbs-mod ir-mod coms-mod"', 'class="wbs-mod ir-mod coms-mod coms-wide"') : out;
     };
@@ -621,7 +659,7 @@ export class ComsView {
     // PANELS (user, 2026-12-08: "each of these panels should be on the rack to start", "then a pop out button on the
     // panel"): every M7880 racked, on tabs of their own (the footer's PANELS lists them), each with its POP OUT key
     const panels = PANEL ? [] : LINES.map((n) => {
-      const out = lineFace(n, true).replace(/<\/section><\/div>$/, `<button type="button" class="coms-popout coms-popout-face" data-coms-popout="M494.${n}" title="${esc(`M7880 · LINE ${n} alone in its own window, at its own address (…/M494.${n})`)}">POP OUT</button></section></div>`);
+      const out = lineFace(n, true).replace(/<\/section><\/div>$/, `<button type="button" class="coms-popout coms-popout-face" data-coms-popout="M494.${n}" title="${esc(`M7880 · PANEL ${n} alone in its own window, at its own address (…/M494.${n})`)}">POP OUT</button></section></div>`);
       return n === 1 ? out.replace('data-rack-units="5"', 'data-rack-units="5" data-rack-break="page"') : out;
     });
     const ifbs = IFBS.map((n) => {
@@ -631,19 +669,29 @@ export class ComsView {
         onPanel(panelHtml({ id: `IFB${n}` }, IFB_PANEL, { depth_db: f?.depth_db ?? -24 }), ifbOrder(n)));
     });
     // the router's own crosspoints (WebRouter .wr-matrix-btn: the same button, lamp and colours in every theme;
-    // user, 2026-12-04: "a matrix that matches and includes the router"), the send level under a made one
-    const head = DESTS.map((d) => `<th scope="col" data-dst-head="${d}" title="${esc(nice(d) + whatIs(d))}"><span>${nice(d)}</span><i class="coms-bar" data-dst-bar="${d}"></i></th>`).join('');
-    const row = (src: string) => `<tr class="${src in ROUTER_NAME ? 'coms-router' : ''}"><th scope="row" data-src-head="${src}" title="${esc(src in ROUTER_NAME ? `the router's ${src} (${s.router?.[src] ?? ''})` : nice(src))}"><span>${src in ROUTER_NAME ? `<b>${src}</b> ${ROUTER_NAME[src]}` : nice(src)}</span><i class="coms-bar" data-src-bar="${src}"></i></th>${DESTS.map((dst) => {
-      if (src === dst) return '<td class="wr-td-crosspoint coms-xp-none"></td>';
+    // user, 2026-12-04: "a matrix that matches and includes the router"), the send level under a made one.
+    // Every panel its own row and column (user, 2026-12-09: "the intercom matrix should be much larger"): 32 × 41, two
+    // modules five wide (a whole rack), the rows split over them, each with every column, the columns grouped
+    const groups = DEST_GROUPS.map(([g, ds]) => `<th scope="colgroup" colspan="${ds.length}" class="coms-grp" title="${esc(g)}">${g}</th>`).join('');
+    const head = DESTS.map((d) => `<th scope="col" data-dst-head="${d}"${GROUP_START.has(d) ? ' class="coms-g0"' : ''} title="${esc(nice(d) + whatIs(d))}"><span>${esc(nice(d))}</span><i class="coms-bar" data-dst-bar="${d}"></i></th>`).join('');
+    const row = (src: string) => `<tr class="${src in ROUTER_NAME ? 'coms-router' : ''}"><th scope="row" data-src-head="${src}" title="${esc(src in ROUTER_NAME ? `the router's ${src} (${s.router?.[src] ?? ''})` : nice(src) + whatIs(src))}"><span>${src in ROUTER_NAME ? `<b>${src}</b> ${ROUTER_NAME[src]}` : esc(nice(src))}</span><i class="coms-bar" data-src-bar="${src}"></i></th>${DESTS.map((dst) => {
+      const g0 = GROUP_START.has(dst) ? ' coms-g0' : '';
+      if (src === dst) return `<td class="wr-td-crosspoint coms-xp-none${g0}"></td>`;
       const x = coms.xp(src, dst);
       const name = (v: string) => ROUTER_NAME[v] ?? nice(v);
-      return `<td class="wr-td-crosspoint"><button type="button" class="wr-matrix-btn coms-xp${x.on ? ' connected' : ''}" data-xp data-src="${src}" data-dst="${dst}" aria-pressed="${x.on}" aria-label="${esc(`${name(src)} to ${nice(dst)}`)}" title="${esc(`${name(src)} → ${nice(dst)}${whatIs(dst)} · ${dB(x.db)} dB`)}"><span class="wr-matrix-led"></span><span class="coms-db">${x.on && x.db ? dB(x.db) : ''}</span></button></td>`;
+      return `<td class="wr-td-crosspoint${g0}"><button type="button" class="wr-matrix-btn coms-xp${x.on ? ' connected' : ''}" data-xp data-src="${src}" data-dst="${dst}" aria-pressed="${x.on}" aria-label="${esc(`${name(src)} to ${nice(dst)}`)}" title="${esc(`${name(src)} → ${nice(dst)}${whatIs(dst)} · ${dB(x.db)} dB`)}"><span class="wr-matrix-led"></span><span class="coms-db">${x.on && x.db ? dB(x.db) : ''}</span></button></td>`;
     }).join('')}</tr>`;
-    const rows = SOURCES.filter((x) => !(x in ROUTER_NAME)).map(row).join('')
-      + `<tr class="coms-sect"><th colspan="${DESTS.length + 1}">ROUTER</th></tr>` + SOURCES.filter((x) => x in ROUTER_NAME).map(row).join('');
+    const sect = (t: string) => `<tr class="coms-sect"><th colspan="${DESTS.length + 1}">${t}</th></tr>`;
+    const rowsOf = (part: (typeof SRC_GROUPS)[number][]) => part.map(([t, ss]) => (t ? sect(t) : '') + ss.map(row).join('')).join('');
+    const table = (part: (typeof SRC_GROUPS)[number][], what: string) =>
+      `<table class="coms-matrix" aria-label="${esc(`INTERCOM crosspoints, ${what}: sources down, destinations across`)}"><thead><tr class="coms-grps"><th></th>${groups}</tr><tr><th></th>${head}</tr></thead><tbody>${rowsOf(part)}</tbody></table>`;
     const matrix = this.slot(this.pick('program', 'PROGRAM (CUE)') + `<div class="ir-tx${s.error ? ' ir-tx-err' : ''}" title="${esc(s.error)}">${esc(s.error)}</div>`,
-      'MATRIX', 'MATRIX', 'Talk Crosspoints',
-      `<table class="coms-matrix" aria-label="INTERCOM crosspoints: sources down, destinations across"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`, 4);
+      'MATRIX', 'MATRIX', 'Talk Crosspoints · Lines · Panels', table(SRC_GROUPS.slice(0, 3), 'the M451, the program, the lines and the panels'), 5);
+    // the second half: the turrets and the router; the way back to the panels on it (user, 2026-12-06: "panels button
+    // should be on this panel on the right")
+    const matrix2 = this.slot('', 'MATRIX2', 'MATRIX', 'Talk Crosspoints · Turrets · Router',
+      table(SRC_GROUPS.slice(3), 'the turrets and the router')
+      + '<button type="button" class="wbs-key coms-jump-key coms-jump-mini" data-coms-jump="1" title="Back to the Panels">← PANELS</button>', 5);
     // the IFBs: into the Monitoring rack's bay as they are (their element is display: contents)
     // the last panel of the lines jumps to the MATRIX on the next tab, and the MATRIX has one back (user, 2026-12-05:
     // "the last panel on the intercom should be a jump to the matrix and the matrix needs a jump back to the panels")
@@ -665,7 +713,7 @@ export class ComsView {
     const stations = LINES.map((n) => {
       const t = s.stn[n - 1]!;
       faceW = SW;
-      const out = this.slot(PANEL ? '' : this.pick(`line${n}` as RxSlot, `ANNOUNCER ${n} MIC`) + `<div class="ir-tx" title="hears ${esc(t.flow)}">${esc(t.flow)}</div>`,
+      const out = this.slot(PANEL ? '' : this.pick(`stn${n}` as RxSlot, `ANNOUNCER ${n} MIC`) + `<div class="ir-tx" title="hears ${esc(t.flow)}">${esc(t.flow)}</div>`,
         `M7886.${n}`, 'M7886', `Announcer ${n}`,
         onPanel(keyify(panelHtml({ id: `M7886.${n}` }, STN_PANEL, {
           mic_on: t.mic, mic_off: !t.mic, talkback: t.talkback, spk_db: t.spk_db, hs_l_db: t.hs_l_db, hs_r_db: t.hs_r_db,
@@ -681,9 +729,8 @@ export class ComsView {
       return;
     }
     this.mount(this.opts.part === 'ifb' ? ifbs : [m451, ...lines,
-      jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→'), matrix, ...tests, mc3,
-      // back to the panels at the right-hand end of the MATRIX tab (user, 2026-12-06: "panels button should be on this panel on the right")
-      jump(1, 'PANELS', 'Back to the Panels', '←<br>PANELS'), ...stations, ...panels]);
+      // the MATRIX a rack of its own (two halves, five wide each), its way back on its right half
+      jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→'), matrix, matrix2, ...tests, mc3, ...stations, ...panels]);
     const glass = this.el.querySelector<HTMLElement>('[data-mc3]');
     if (glass) mountMc3(glass);
   }
@@ -744,16 +791,17 @@ export class ComsView {
     } else if (mod.startsWith('M7886.')) {
       const n = +mod.slice(6);
       if (key === 'mic_on' || key === 'mic_off') coms.set({ stn: { n, mic: key === 'mic_on' } });
-    } else if (mod.startsWith('M494.')) {
-      const d = `LINE${mod.slice(5)}`;
+    } else if (/^(M494|M7880)\./.test(mod)) {
+      // the M494's keys on LINE n, the M7880's on PNL n
+      const k: Kind = mod.startsWith('M7880.') ? 'PNL' : 'LINE', d = `${k}${mod.split('.')[1]}`;
       if (key === 'talk') coms.set({ xp: { src: 'TALK', dst: d, on: !coms.xp('TALK', d).on } });
       else if (key === 'cue') coms.set({ xp: { src: 'PROGRAM', dst: d, on: !coms.xp('PROGRAM', d).on } });
       else if (key === 'party') coms.set({ xp: { src: d, dst: 'PARTY', on: !coms.xp(d, 'PARTY').on } });
       else if (key === 'talk_all' || key === 'listen_all') {
         // every other line, one crosspoint each: all on unless all are on already
-        const n = +d.slice(4), pair = (m: string): [string, string] => (key === 'talk_all' ? [d, m] : [m, d]);
-        const on = !others(n).every((m) => coms.xp(...pair(m)).on);
-        for (const m of others(n)) { const [src, dst] = pair(m); coms.set({ xp: { src, dst, on } }); }
+        const n = +d.slice(k.length), pair = (m: string): [string, string] => (key === 'talk_all' ? [d, m] : [m, d]);
+        const on = !others(k, n).every((m) => coms.xp(...pair(m)).on);
+        for (const m of others(k, n)) { const [src, dst] = pair(m); coms.set({ xp: { src, dst, on } }); }
       }
       else if (key.startsWith('to_')) { const m = key.slice(3); coms.set({ xp: { src: d, dst: m, on: !coms.xp(d, m).on } }); }
       else if (key.startsWith('from_')) { const m = key.slice(5); coms.set({ xp: { src: m, dst: d, on: !coms.xp(m, d).on } }); }
@@ -844,8 +892,11 @@ export class ComsView {
       ...Object.fromEntries(IFBS.map((n) => [`IFB${n}`, { keyed: !!s.ifb[n - 1]?.keyed, ret: hot(s.ifb[n - 1]?.ret_dbfs) }])),
     };
     for (const n of LINES) {
-      const d = `LINE${n}`;
-      lamps[`M494.${n}`] = { talk: coms.xp('TALK', d).on, cue: coms.xp('PROGRAM', d).on, party: coms.xp(d, 'PARTY').on, rx: hot(s.src_dbfs[d]), tx: hot(s.dst_dbfs[d]) };
+      for (const [mod, d] of [[`M494.${n}`, `LINE${n}`], [`M7880.${n}`, `PNL${n}`]]) {
+        lamps[mod!] = { talk: coms.xp('TALK', d!).on, cue: coms.xp('PROGRAM', d!).on, party: coms.xp(d!, 'PARTY').on, rx: hot(s.src_dbfs[d!]), tx: hot(s.dst_dbfs[d!]) };
+      }
+      // a turret's RX: its mic heard (open and talking)
+      lamps[`M7886.${n}`] = { rx: hot(s.src_dbfs[`STN${n}`]) };
     }
     for (const n of IFBS) for (let j = 0; j < IFB_ORDER; j++) lamps[`IFB${n}`][`open${j}`] = !!s.ifb[n - 1]?.open?.[j];
     const els = this.paintEls();
@@ -864,8 +915,11 @@ export class ComsView {
   private paintEls(): NonNullable<ComsView['els']> {
     if (this.els && this.els.lamps.every((l) => l.e.isConnected)) return this.els;
     const lamps: { e: HTMLElement; mod: string; key: string }[] = [];
-    this.el.querySelectorAll<HTMLElement>('[data-coms]').forEach((m) =>
-      m.querySelectorAll<HTMLElement>('[data-ir-lamp]').forEach((e) => lamps.push({ e, mod: m.dataset.coms!, key: e.dataset.irLamp! })));
+    // an M7880 (module id M494.<n>, wide) lights by PNL n: its lamps under M7880.<n>
+    this.el.querySelectorAll<HTMLElement>('[data-coms]').forEach((m) => {
+      const mod = m.classList.contains('coms-wide') ? m.dataset.coms!.replace(/^M494\./, 'M7880.') : m.dataset.coms!;
+      m.querySelectorAll<HTMLElement>('[data-ir-lamp]').forEach((e) => lamps.push({ e, mod, key: e.dataset.irLamp! }));
+    });
     const bars = (sel: string, k: 'srcBar' | 'dstBar') => Array.from(this.el.querySelectorAll<HTMLElement>(sel), (e) => ({ e, key: e.dataset[k]! }));
     return (this.els = { lamps, src: bars('[data-src-bar]', 'srcBar'), dst: bars('[data-dst-bar]', 'dstBar') });
   }
@@ -876,7 +930,7 @@ export class ComsView {
     const h = el as HTMLElement;
     const mod = h.closest<HTMLElement>('[data-coms]') ?? h.closest('.ir-slot')?.querySelector<HTMLElement>('[data-coms]');
     const module = mod?.getAttribute('aria-label') ?? 'INTERCOM';
-    const does = 'Ward-Beck INTERCOM: talk buses TB 1–4, intercom lines 1–8, the party bus and two IFBs, every one an MXL flow (wbs-coms-…)';
+    const does = 'Ward-Beck INTERCOM: talk buses TB 1–4, lines (M494) 1–8, panels (M7880) 1–8, turrets (M7886) 1–8, the party bus, eight IFBs and AUX 1–4, every one an MXL flow (wbs-coms-…)';
     const read = (f: string) => `/api/coms → ${f}`;
     const post = (control: string, value: string, range: string, body: Record<string, unknown>, r: string): ApiTarget =>
       ({ module, does, control, value, range, method: 'POST', path: '/api/coms', body, read: read(r) });
@@ -894,7 +948,7 @@ export class ComsView {
     const k = knobOf(m, key);
     if (k) {
       const body = m === 'M451' ? { [key]: k.get() } : m.startsWith('M7886.') ? { stn: { n: +m.slice(6), [key]: k.get() } } : m.startsWith('IFB') ? { ifb: { n: +m.slice(3), depth_db: k.get() } }
-        : { xp: { src: key === 'talk_db' ? 'TALK' : 'PROGRAM', dst: `LINE${m.slice(5)}`, db: k.get() } };
+        : { xp: { src: key === 'talk_db' ? 'TALK' : 'PROGRAM', dst: `${m.startsWith('M7880.') ? 'PNL' : 'LINE'}${m.split('.')[1]}`, db: k.get() } };
       return post(k.k.label, `${dB(k.get())} dB`, `${k.k.min} … ${k.k.max} dB`, body, m === 'M451' ? key : m.startsWith('M7886.') ? `stn[${+m.slice(6) - 1}].${key}` : m.startsWith('IFB') ? `ifb[${+m.slice(3) - 1}].depth_db` : 'xp');
     }
     if (m === 'M451') {
@@ -908,11 +962,11 @@ export class ComsView {
       if (key === 'talkback') return post('TALKBACK', String(t.talkback), 'true while held, then false', { stn: { n, talkback: true } }, `stn[${n - 1}].talkback`);
       return post(key === 'mic_on' ? 'MIC ON' : 'MIC OFF', t.mic ? 'mic on' : 'mic off', 'mic: true | false', { stn: { n, mic: key === 'mic_on' } }, `stn[${n - 1}].mic`);
     }
-    if (m.startsWith('M494.')) {
-      const d = `LINE${m.slice(5)}`;
+    if (/^(M494|M7880)\./.test(m)) {
+      const kd: Kind = m.startsWith('M7880.') ? 'PNL' : 'LINE', n = +m.split('.')[1]!, d = `${kd}${n}`;
       if (key === 'talk_all' || key === 'listen_all') {
-        const t = key === 'talk_all', all = others(+m.slice(5)).every((x) => (t ? coms.xp(d, x) : coms.xp(x, d)).on);
-        return post(t ? 'TALK to every line' : 'LISTEN to every line', String(all), 'true | false: one crosspoint per other line', { xp: t ? { src: d, dst: 'LINE…', on: !all } : { src: 'LINE…', dst: d, on: !all } }, t ? `xp["${d}>LINE…"]` : `xp["LINE…>${d}"]`);
+        const t = key === 'talk_all', all = others(kd, n).every((x) => (t ? coms.xp(d, x) : coms.xp(x, d)).on);
+        return post(t ? `TALK to every ${KIND_WORD[kd].toLowerCase()}` : `LISTEN to every ${KIND_WORD[kd].toLowerCase()}`, String(all), `true | false: one crosspoint per other ${KIND_WORD[kd].toLowerCase()}`, { xp: t ? { src: d, dst: `${kd}…`, on: !all } : { src: `${kd}…`, dst: d, on: !all } }, t ? `xp["${d}>${kd}…"]` : `xp["${kd}…>${d}"]`);
       }
       const [src, dst] = key === 'talk' ? ['TALK', d] : key === 'cue' ? ['PROGRAM', d] : key.startsWith('to_') ? [d, key.slice(3)] : key.startsWith('from_') ? [key.slice(5), d] : [d, 'PARTY'];
       return post(key.startsWith('to_') ? `TALK to ${nice(key.slice(3))}` : key.startsWith('from_') ? `LISTEN to ${nice(key.slice(5))}` : key.toUpperCase(), String(coms.xp(src, dst).on), 'true | false', { xp: { src, dst, on: !coms.xp(src, dst).on } }, `xp["${src}>${dst}"]`);
