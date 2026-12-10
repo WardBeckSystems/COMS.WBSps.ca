@@ -543,6 +543,15 @@ fn worker() {
     let (atk, rel) = (1.0 - (-1.0 / (0.001 * RATE as f64)).exp(), 1.0 - (-1.0 / (1.0 * RATE as f64)).exp());
     loop {
         std::thread::sleep(Duration::from_millis(5));
+        // asleep (#36: nothing wants the Tap): wait here, then start from now, every receiver at its head
+        if wbs_rackio::demand::wait_awake() {
+            clock = Instant::now();
+            for i in ins.values_mut().chain(rtr.iter_mut()) {
+                if let Some(r) = &i.r {
+                    i.cursor = r.head().unwrap_or(i.cursor);
+                }
+            }
+        }
         // (re)open the receivers as they are set, every second
         {
             let mut g = lock(state());
