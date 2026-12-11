@@ -315,7 +315,7 @@ const STN_PANEL: Panel = {
     { kind: 'text', at: [118, 88.5], s: 'ON', size: 3.4 },
     { kind: 'push', key: 'mic_off', label: 'MIC OFF', at: [118, 72], d: 15, colour: 'black' },
     { kind: 'text', at: [118, 60.5], s: 'OFF', size: 3.4 },
-    { kind: 'push', key: 'talkback', label: 'TALKBACK: the mic open while held', at: [145, 72], d: 15, colour: 'black' },
+    { kind: 'push', key: 'talkback', label: 'TALKBACK: tap to latch the mic open, tap again to let go; hold to talk only while held', at: [145, 72], d: 15, colour: 'black' },
     { kind: 'text', at: [145, 60.5], s: 'TALKBACK', size: 3.4 },
     STN_KNOB('spk_db', 'SPEAKER LEVEL', 20), { kind: 'text', at: [20, 20.5], s: 'SPEAKER LEVEL', size: 3 },
     STN_KNOB('hs_l_db', 'HEADSET L', 46), { kind: 'text', at: [46, 20.5], s: 'L', size: 3 },
@@ -336,6 +336,8 @@ const tallyExtra = (n: number) =>
   `<div class="coms-tally" data-ir-lamp="mic" style="${box(4.3, 118, 36.3, 54)}" title="${esc(`TALLY: announcer ${n}'s mic (green on, yellow talkback, white off)`)}"><i class="coms-tally-tb" data-ir-lamp="tb"></i></div>`;
 /** FLICK: the tally blinks while the key is held, three blinks at least */
 const FLICK_MIN_MS = 900;
+/** a TALKBACK press shorter than this latches it; longer, it is open only while held */
+const TALK_TAP_MS = 400;
 function flick(lamp: HTMLElement | null, held?: Promise<void>): void {
   if (!lamp) return;
   lamp.classList.add('coms-flick');
@@ -905,6 +907,8 @@ export class ComsView {
     } else if (mod.startsWith('M7886.')) {
       const n = +mod.slice(6);
       if (key === 'mic_on' || key === 'mic_off') coms.set({ stn: { n, mic: key === 'mic_on' } });
+      // TALKBACK from the keyboard: latch / let go (a pointer works it on pointerdown, drag())
+      else if (key === 'talkback' && (e as MouseEvent).detail === 0) coms.set({ stn: { n, talkback: !s.stn[n - 1]?.talkback } });
     } else if (mod.startsWith('M755.')) {
       // FLICK from the keyboard (a pointer flicks on pointerdown, drag())
       if (key === 'flick' && (e as MouseEvent).detail === 0) flick(t.closest('.coms-mod')?.querySelector<HTMLElement>('.coms-tally') ?? null);
@@ -961,14 +965,17 @@ export class ComsView {
       return;
     }
     if (!coms.online) return;
-    // a station's TALKBACK: open while it is held
+    // a station's TALKBACK latches (user, 2026-12-10: "talk back on the announcer turret is not latching"): a tap
+    // latches it on, a tap again lets it go; held longer than a tap it is open only while held
     const tb = (e.target as HTMLElement).closest<HTMLElement>('button[data-ir-key="talkback"][data-ir-mod^="M7886."]');
     if (tb) {
       const n = +tb.dataset.irMod!.slice(6);
+      tb.setPointerCapture(e.pointerId);
+      if (coms.s.stn[n - 1]?.talkback) { coms.set({ stn: { n, talkback: false } }); tb.classList.remove('active'); return; }
       coms.set({ stn: { n, talkback: true } });
       tb.classList.add('active');
-      tb.setPointerCapture(e.pointerId);
-      const up = () => { coms.set({ stn: { n, talkback: false } }); tb.classList.remove('active'); };
+      const t0 = performance.now();
+      const up = () => { if (performance.now() - t0 > TALK_TAP_MS) { coms.set({ stn: { n, talkback: false } }); tb.classList.remove('active'); } };
       tb.addEventListener('pointerup', up, { once: true });
       tb.addEventListener('pointercancel', up, { once: true });
       return;
@@ -1091,7 +1098,7 @@ export class ComsView {
     }
     if (m.startsWith('M7886.')) {
       const n = +m.slice(6), t = coms.s.stn[n - 1]!;
-      if (key === 'talkback') return post('TALKBACK', String(t.talkback), 'true while held, then false', { stn: { n, talkback: true } }, `stn[${n - 1}].talkback`);
+      if (key === 'talkback') return post('TALKBACK', String(t.talkback), 'a tap latches it, a tap again lets go; held: true while held', { stn: { n, talkback: true } }, `stn[${n - 1}].talkback`);
       return post(key === 'mic_on' ? 'MIC ON' : 'MIC OFF', t.mic ? 'mic on' : 'mic off', 'mic: true | false', { stn: { n, mic: key === 'mic_on' } }, `stn[${n - 1}].mic`);
     }
     if (/^(M494|M7880)\./.test(m)) {
