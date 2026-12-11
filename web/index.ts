@@ -182,8 +182,8 @@ const M451_EXTRA = rowScreen('OPERATOR', 120) + rowScreen('PRODUCER', 109) + row
   + screen(2.5, 40.5, 38.1, 33.5, ['TB1', 'TB2', 'TB3'], '', 4, 'red', 2) + screen(2.5, 23.5, 38.1, 16.5, ['TB4', 'PRTY', 'ALL'], '', 4, 'red', 2);
 
 /** A coms line (the M494), a key panel: its input on a little screen at the top; under it TALK and CUE LEVEL, CUE
- *  (PROGRAM down the line), the RX and TX lamps at the knobs' top right (user, 2026-12-04: "cue and levels and indicators above", then
- *  "the tx and rx lights should be to the top right of the knobs"); then three rows of three (user, 2026-12-04: "3 rows of 3"): one
+ *  (PROGRAM down the line), the RX and TX lamps over the knobs' left edges, names to their right (user, 2026-12-04: "cue and levels and indicators above";
+ *  2026-12-10: "the bul should be to the left edge of the pot"); then three rows of three (user, 2026-12-04: "3 rows of 3"): one
  *  cell per coms line, the ninth ALL (every other line at once), each a split pair: the upper key (its lamp in it) TALKs to that line (this line → it), the
  *  lower LISTENs (it → this line); its own column the white pair: PARTY (this line on the party bus) over TALK (the
  *  M451 down this line), at the bottom. */
@@ -202,7 +202,7 @@ const BANK_HW = 18.05 * BS;
 const BANKS = [71, 43, 15].map((c) => ({ names: c + 9.3 * BS, up: c + 1.7 * BS, lo: c - 5.9 * BS, nums: c - 9.9 * BS }));
 /** the cells, line order, three a row; the ninth: ALL */
 const CELLS = [...LINES, 'ALL'] as const;
-/** the levels and CUE above the rows; the lamps at the knobs' top right */
+/** the levels and CUE above the rows; the lamps over the knobs' left edges */
 const KNOB_Y = 106, CUE_Y = 89, LAMP_Y = 115.5;
 const m494Panel = (n: number): Panel => ({
   w: 40.64, top: 128, bottom: 4,
@@ -221,8 +221,10 @@ const m494Panel = (n: number): Panel => ({
     { ...lineKnob('talk_db', 'TALK LEVEL', KNOB_Y), at: [10.6, KNOB_Y], d: 8 }, { kind: 'text', at: [10.6, KNOB_Y - 9.5], s: 'TALK', size: 2.1 },
     { ...lineKnob('cue_db', 'CUE LEVEL', KNOB_Y), at: [30, KNOB_Y], d: 8 }, { kind: 'text', at: [30, KNOB_Y - 9.5], s: 'CUE', size: 2.1 },
     { kind: 'push', key: 'cue', label: 'CUE: PROGRAM down this line', at: [8, CUE_Y], d: 7.5, colour: 'black' },
-    { kind: 'led', label: 'receiving', at: [17.4, LAMP_Y], colour: 'green', meter: 'rx' }, { kind: 'text', at: [14.2, LAMP_Y - 0.6], s: 'RX', size: 1.8 },
-    { kind: 'led', label: 'transmitting', at: [36.8, LAMP_Y], colour: 'red', meter: 'tx' }, { kind: 'text', at: [33.6, LAMP_Y - 0.6], s: 'TX', size: 1.8 },
+    // each lamp at its pot's left edge, its name to the right (user, 2026-12-10: "the rx light should be on the left and
+    // the tx and rx to the right of the bul", "the bul should be to the left edge of the pot")
+    { kind: 'led', label: 'receiving', at: [8.9, LAMP_Y], colour: 'green', meter: 'rx' }, { kind: 'text', at: [13.4, LAMP_Y - 0.6], s: 'RX', size: 1.8 },
+    { kind: 'led', label: 'transmitting', at: [28.3, LAMP_Y], colour: 'red', meter: 'tx' }, { kind: 'text', at: [32.8, LAMP_Y - 0.6], s: 'TX', size: 1.8 },
   ],
 });
 const M494_PANELS = LINES.map((n) => m494Panel(n));
@@ -353,7 +355,7 @@ const m494Extra = (n: number) => {
         + (BANKS[k + 1] ? `<i class="coms-silk" style="${box(BC - BANK_HW * 0.8, (b.nums - 1.6 * BS + BANKS[k + 1].names + 3.2 * BS) / 2 + 0.15, BC + BANK_HW * 0.8, (b.nums - 1.6 * BS + BANKS[k + 1].names + 3.2 * BS) / 2 - 0.15)}"></i>` : '');
     }).join('')
     + cueScreen('LINE', n, 14, CUE_Y + 2.6, 37.6, CUE_Y - 2.6)
-    + rxHit('LINE', n, 13.4, 120, 21.4, 109);
+    + rxHit('LINE', n, 6.4, 120, 15.4, 109);
 };
 
 /** The headphone interrupt (user, 2026-12-04: "this needs 5 inputs for interrupt order … this is a gate that opens …
