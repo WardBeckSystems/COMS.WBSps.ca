@@ -46,6 +46,7 @@
  * drawn in colour, nothing lit, and the receivers say 'no TAP'.
  */
 
+import { swapPiece } from '../../src/app/rack-ratio';
 import { InsertRack, installKnobDefs, panelHtml, toT, fromT, rxScrew, rxSlotOpen, rxScrewClick, moveVane, vuSize, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
 import { racks } from '../../src/audio/engine/racks';
 import { flowOptions } from '../../src/modules/flow-options';
@@ -874,8 +875,8 @@ export class ComsView {
       const t = document.createElement('template');
       t.innerHTML = h;
       const n = t.content.firstElementChild!;
-      if (kids[i].classList.contains('rack-spill')) n.classList.add('rack-spill');
-      kids[i].replaceWith(n);
+      // in the old one's place in the fitted rack, not a change of the rack (no fit follows)
+      swapPiece(kids[i], n);
       this.drawn = null; // its lamps painted again
     });
     this.parts = parts;
