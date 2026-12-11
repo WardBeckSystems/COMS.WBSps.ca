@@ -320,6 +320,8 @@ const stnExtra = (n: number) => {
     + screen2(100, 127, 160, 118, name || `TURRET ${n}`, `M7886 turret ${n}${name ? `: ${name}` : ''} (click: name it)`, 8)
       .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="STN${n}" data-coms-max="16" role="button" tabindex="0"`)
     + rxHit('STN', n, 138, 117.5, 152, 105)
+    // a piece of masking tape four rows tall over the badge (user, 2026-12-10: "the turret needs a 4 row piece of tape as well")
+    + numbers(92, 54, 157, 22, [''], `STN${n}.tape`).replace('class="coms-nums"', 'class="coms-nums coms-nums4"')
     + `<div class="coms-badge" style="${box(131, 17, 157, 9)}" aria-label="Ward-Beck Systems"><svg viewBox="0 0 74 22" aria-hidden="true"><path d="${WBS_LOGO_PATH}" fill="currentColor" fill-rule="evenodd"/></svg></div>`; // the logo, not lettering (user, 2026-12-09: "these need logos")
 };
 
@@ -632,7 +634,7 @@ export class ComsView {
     if (!t) return false;
     e.preventDefault();
     e.stopPropagation();
-    editTape(t, tapes, () => this.render(), 24);
+    editTape(t, tapes, () => this.render(), t.closest('.coms-nums4') ? 48 : 24);
     return true;
   }
 

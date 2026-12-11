@@ -88,6 +88,9 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
 .coms-mod .coms-nums .mtape { flex: 1 1 0; padding: 0 4%; font: inherit; }
 /* the M7880's tape: three lines of marker (user, 2026-12-09: "masking tape should be 3 lines") */
 .coms-mod .coms-nums3 .mtape-text { -webkit-line-clamp: 3; line-clamp: 3; }
+/* the M7886's tape: four rows (user, 2026-12-10: "the turret needs a 4 row piece of tape as well") */
+.coms-mod .coms-nums4 { font-size: calc(var(--u) * 4.4); }
+.coms-mod .coms-nums4 .mtape-text { -webkit-line-clamp: 4; line-clamp: 4; white-space: normal; text-align: center; overflow-wrap: anywhere; }
 /* an IFB's INTERRUPT ORDER: each screen assignable (click or right click), the one heard glowing */
 .coms-mod :is(.coms-order, .coms-name, .coms-test) { cursor: pointer; pointer-events: auto; }
 .coms-mod :is(.coms-order, .coms-name, .coms-test):is(:hover, :focus-visible) { outline: 1px solid rgba(255, 59, 47, 0.55); outline-offset: 1px; }
