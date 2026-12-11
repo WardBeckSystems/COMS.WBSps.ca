@@ -81,7 +81,7 @@ const zoneName = (d: string): string | undefined => {
   try { return (JSON.parse(localStorage.getItem('xtm.coms.zones') || '[]') as string[])[+m[1]! - 1]; } catch { return undefined; }
 };
 /** what a destination is, for its title: each kind of panel its module, an AUX the faders' bus */
-const KIND_MODEL: Record<string, string> = { LINE: 'M494 line', PNL: 'M7880 panel', STN: 'M7886 turret' };
+const KIND_MODEL: Record<string, string> = { LINE: 'M7887 line', PNL: 'M7880 panel', STN: 'M7886 turret' };
 const kindOf = (d: string): [Kind, number] | null => { const m = /^(LINE|PNL|STN)(\d)$/.exec(d); return m ? [m[1] as Kind, +m[2]!] : null; };
 const whatIs = (d: string) => (kindOf(d) ? ` · ${KIND_MODEL[kindOf(d)![0]]} ${kindOf(d)![1]}` : /^AUX\d$/.test(d) ? ' · the faders\' AUX bus (before its M479)' : /^IFB\d$/.test(d) ? ' · straight into the IFB (its program ducks)' : /^ZONE\d+$/.test(d) ? ' · talk to this loudspeaker zone (its M495: the programme dips)' : '');
 /** the router's transmitters on the matrix, by the names the router gives them (WebRouter SHORT_OUT) */
@@ -89,7 +89,7 @@ const ROUTER_NAME: Record<string, string> = { 'MXL67-1': 'Repeater', 'MXL67-2': 
 /** The MATRIX's rows in sections (the M451's two, then each kind of panel, the router), split over its two halves after
  *  the panels (user, 2026-12-09: "8 announce turrets, then 8 panels then 8 module panels") */
 const SRC_GROUPS: [string, string[]][] = [['', ['TALK', 'PROGRAM']],
-  ...KINDS.map((k): [string, string[]] => [{ LINE: 'LINES · M494', PNL: 'PANELS · M7880', STN: 'TURRETS · M7886' }[k], LINES.map((n) => `${k}${n}`)]),
+  ...KINDS.map((k): [string, string[]] => [{ LINE: 'LINES · M7887', PNL: 'PANELS · M7880', STN: 'TURRETS · M7886' }[k], LINES.map((n) => `${k}${n}`)]),
   ['ROUTER', SOURCES.filter((x) => x.startsWith('MXL67'))]];
 /** … and its columns, grouped under a header row */
 const DEST_GROUPS: [string, string[]][] = [['TB', DESTS.filter((d) => d.startsWith('TB'))],
@@ -601,7 +601,7 @@ export class ComsView {
     // the receivers hidden in the module's bottom screw, as on the insert racks (src/modules/insert-rack.ts)
     // no receivers (the TEST VUs): no drawer, no screw to open one
     return `<div class="ir-slot coms-slot${hat ? rxSlotOpen(`coms.${mod}`) : ''}" data-rack-units="${units}">${hat ? `
-      <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}${(model === 'M494' || model === 'M7886') && !PANEL ? `
+      <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}${(model === 'M7887' || model === 'M7886') && !PANEL ? `
         <button type="button" class="coms-popout" data-coms-popout="${mod}" title="${esc(`${mod} alone in its own window, at its own address (…/${mod})`)}">POP OUT</button>` : ''}</div>${rxScrew(`coms.${mod}`, coms.online ? `${model} receivers` : 'needs the Ward-Beck Audio Tap')}` : ''}
       <section class="wbs-mod ir-mod coms-mod" data-coms="${mod}" aria-label="${esc(`${model} ${does}`)}" title="${esc(does)}">
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${esc(model)}</span></div>
@@ -710,7 +710,8 @@ export class ComsView {
         ...Object.fromEntries(BUSES.map((b) => [`to_${b}`, coms.xp('TALK', b).on])),
         to_ALL: BUSES.every((b) => coms.xp('TALK', b).on),
       })), M451_EXTRA));
-    // a line's face: the M494 in the rack (LINE n), or the M7880 (five wide, everything twice the size; PNL n, its own
+    // a line's face: the M7887 in the rack (LINE n; its own model no., not the console's M494: user, 2026-12-10:
+    // "those rack mounted ones need a unique name"), or the M7880 (five wide, everything twice the size; PNL n, its own
     // endpoint) alone or in PANELS. Both keep the module id M494.<n> (its address, …/M494.<n>, its POP OUT, its tab);
     // the M7880's keys are M7880.<n> (they work PNL n's crosspoints)
     const lineFace = (n: number, wide: boolean) => {
@@ -718,7 +719,7 @@ export class ComsView {
       faceW = wide ? WW : W;
       // the M7880 has no RECEIVERS drawer: the inputs are picked at the CUE screen and the RX lamp
       const out = this.slot(wide ? '' : this.pick(`line${n}` as RxSlot, `LINE ${n} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[d] ?? '')}">${esc(s.flows[d] ?? '')}</div>`,
-        `M494.${n}`, wide ? 'M7880' : 'M494', wide ? `Panel ${n}` : `Coms Line ${n}`,
+        `M494.${n}`, wide ? 'M7880' : 'M7887', wide ? `Panel ${n}` : `Coms Line ${n}`,
         onPanel(keyify(panelHtml({ id: `${wide ? 'M7880' : 'M494'}.${n}` }, (wide ? M494_WIDE : M494_PANELS)[n - 1]!, {
           talk: coms.xp('TALK', d).on, cue: coms.xp('PROGRAM', d).on, party: coms.xp(d, 'PARTY').on,
           talk_db: coms.xp('TALK', d).db, cue_db: coms.xp('PROGRAM', d).db,
@@ -1016,7 +1017,7 @@ export class ComsView {
     const h = el as HTMLElement;
     const mod = h.closest<HTMLElement>('[data-coms]') ?? h.closest('.ir-slot')?.querySelector<HTMLElement>('[data-coms]');
     const module = mod?.getAttribute('aria-label') ?? 'INTERCOM';
-    const does = 'Ward-Beck INTERCOM: talk buses TB 1–4, lines (M494) 1–8, panels (M7880) 1–8, turrets (M7886) 1–8, the party bus, eight IFBs and AUX 1–4, every one an MXL flow (wbs-coms-…)';
+    const does = 'Ward-Beck INTERCOM: talk buses TB 1–4, lines (M7887) 1–8, panels (M7880) 1–8, turrets (M7886) 1–8, the party bus, eight IFBs and AUX 1–4, every one an MXL flow (wbs-coms-…)';
     const read = (f: string) => `/api/coms → ${f}`;
     const post = (control: string, value: string, range: string, body: Record<string, unknown>, r: string): ApiTarget =>
       ({ module, does, control, value, range, method: 'POST', path: '/api/coms', body, read: read(r) });

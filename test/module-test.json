@@ -1,6 +1,6 @@
 {
   "views": [
-    {"view": "coms", "minModules": 10, "models": ["M451", "M494", "MATRIX"]},
+    {"view": "coms", "minModules": 10, "models": ["M451", "M7887", "MATRIX"]},
     {"view": "ifb", "minModules": 8, "models": ["IFB 1", "IFB 8"]}
   ],
   "rust": {"crates": ["wbs-coms"]},
