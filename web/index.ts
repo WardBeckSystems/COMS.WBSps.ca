@@ -781,7 +781,7 @@ export class ComsView {
       if (src === dst) return `<td class="wr-td-crosspoint coms-xp-none${g0}"></td>`;
       const x = coms.xp(src, dst);
       const name = (v: string) => ROUTER_NAME[v] ?? nice(v);
-      return `<td class="wr-td-crosspoint${g0}"><button type="button" class="wr-matrix-btn coms-xp${x.on ? ' connected' : ''}" data-xp data-src="${src}" data-dst="${dst}" aria-pressed="${x.on}" aria-label="${esc(`${name(src)} to ${nice(dst)}`)}" title="${esc(`${name(src)} → ${nice(dst)}${whatIs(dst)} · ${dB(x.db)} dB`)}"><span class="wr-matrix-led"></span><span class="coms-db">${x.on && x.db ? dB(x.db) : ''}</span></button></td>`;
+      return `<td class="wr-td-crosspoint${g0}"><button type="button" class="wr-matrix-btn coms-xp${x.on ? ' connected' : ''}" data-xp data-src="${src}" data-dst="${dst}" aria-pressed="${x.on}" aria-label="${esc(`${name(src)} to ${nice(dst)}`)}" title="${esc(`${name(src)} → ${nice(dst)}${whatIs(dst)} · ${dB(x.db)} dB`)}" data-db="${x.on && x.db ? dB(x.db) : ''}"><span class="wr-matrix-led"></span></button></td>`;
     }).join('')}</tr>`;
     const sect = (t: string) => `<tr class="coms-sect"><th colspan="${DESTS.length + 1}">${t}</th></tr>`;
     const rowsOf = (part: (typeof SRC_GROUPS)[number][]) => part.map(([t, ss]) => (t ? sect(t) : '') + ss.map(row).join('')).join('');
@@ -937,8 +937,7 @@ export class ComsView {
     const cur = coms.xp(x.dataset.src!, x.dataset.dst!);
     const db = Math.max(-60, Math.min(10, Math.round((cur.db + d) * 2) / 2));
     coms.set({ xp: { src: x.dataset.src, dst: x.dataset.dst, db, on: true } });
-    const t = x.querySelector('.coms-db');
-    if (t) t.textContent = db ? dB(db) : '';
+    x.dataset.db = db ? dB(db) : '';
     x.classList.add('connected');
   }
 
