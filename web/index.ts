@@ -81,6 +81,8 @@ const setName = (d: string, v: string) => {
   try { localStorage.setItem(NAMES_KEY, JSON.stringify(names)); } catch { /* private window: this visit only */ }
 };
 const nice = (d: string) => names[d] ?? zoneName(d) ?? d.replace(/^(TB|LINE|PNL|STN|IFB|AUX|ZONE)(\d+)$/, '$1 $2');
+/** the place's zone names as loudspeakers.ts keeps them */
+const zonesNow = (): string | null => { try { return localStorage.getItem('xtm.coms.zones'); } catch { return null; } };
 /** a ZONE key named as its M495 (the place's zone: MAINS, PRESS …), kept by loudspeakers.ts in xtm.coms.zones */
 const zoneName = (d: string): string | undefined => {
   const m = /^ZONE(\d+)$/.exec(d);
@@ -574,7 +576,9 @@ export class ComsView {
     // drawn when on screen, else once when next shown (#66: a hidden INTERCOM redrew on every poll of the racks)
     let owed = false;
     const due = () => { if (isShown(seen)) this.render(); else owed = true; };
-    onShown(seen, (on) => { if (on && owed) { owed = false; this.render(); } });
+    // on show: what it owes, or anything it was not drawn with (a redraw skipped under a label being written or a knob
+    // in the hand owes nothing; the place's zone names may have come then)
+    onShown(seen, (on) => { if (on && (owed || this.zonesDrawn !== zonesNow())) { owed = false; this.render(); } });
     coms.onChange(due);
     onPanels(due); // a line moved out to its own window, or back
     coms.watch(seen);
@@ -745,10 +749,13 @@ export class ComsView {
     });
   }
 
+  /** the zone names it was last drawn with (zonesNow) */
+  private zonesDrawn: string | null = null;
   private render(): void {
     if (tapeBusy(this.el)) return;
     if (this.dragging) return; // the knob in the hand keeps its element
     if (this.el.querySelector('.mtape-in') === document.activeElement && document.activeElement) return; // a label being written
+    this.zonesDrawn = zonesNow();
     const s = coms.s;
     const m451 = this.slot(this.pick('op', 'OPERATOR MIC') + this.pick('prod', 'PRODUCER MIC'), 'M451', 'M451', 'Talkback',
       onPanel(keyify(panelHtml({ id: 'M451' }, M451_PANEL, {
