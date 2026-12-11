@@ -51,7 +51,7 @@ import { InsertRack, installKnobDefs, panelHtml, toT, fromT, rxScrew, rxSlotOpen
 import { racks } from '../../src/audio/engine/racks';
 import { flowOptions } from '../../src/modules/flow-options';
 import { WBS_LOGO_PATH } from '../../src/views/xtm/lib/wbs-logo';
-import { shownFrames, putVar } from '../../src/modules/visible-loop';
+import { shownFrames, putVar, isShown, onShown } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
 import { DM_YELLOW } from '../../src/views/xtm/lib/dot-name';
@@ -536,6 +536,19 @@ const chainFaces = (n: number): InsertFace[] => [
   { ...M467, id: `M467.${40 + n}` }, { ...M462B, id: `M462B.${40 + n}` }, { ...M466, id: `M466.${40 + n}` }, m466m(`M466.${40 + n}`),
 ];
 /** an event on a turret's chain: its own rack (InsertRack) handles it, not the INTERCOM */
+/** A part's top-level elements (a turret's part is the turret and its TALLY), as markup; known parts remembered. */
+const pieceMemo = new Map<string, string[]>();
+const pieces = (h: string): string[] => {
+  let p = pieceMemo.get(h);
+  if (!p) {
+    const t = document.createElement('template');
+    t.innerHTML = h;
+    p = Array.from(t.content.children, (c) => c.outerHTML);
+    if (pieceMemo.size > 400) pieceMemo.clear();
+    pieceMemo.set(h, p);
+  }
+  return p;
+};
 const onChain = (e: Event | Element): boolean => !!((e instanceof Element ? e : e.target) as Element | null)?.closest?.('.coms-chain');
 
 /** Which modules a view draws: the COMS rack (M451, lines, MATRIX), or the two IFBs (the Monitoring rack's). */
@@ -558,10 +571,15 @@ export class ComsView {
     installKnobDefs();
     // lazy: polled and drawn only while on screen (the IFBs' element is display: contents, it has no box: its rack's bay is watched)
     const seen = (this.opts.part === 'ifb' ? this.el.parentElement : null) ?? this.el;
-    coms.onChange(() => this.render());
-    onPanels(() => this.render()); // a line moved out to its own window, or back
+    // drawn when on screen, else once when next shown (#66: a hidden INTERCOM redrew on every poll of the racks)
+    let owed = false;
+    const due = () => { if (isShown(seen)) this.render(); else owed = true; };
+    onShown(seen, (on) => { if (on && owed) { owed = false; this.render(); } });
+    coms.onChange(due);
+    onPanels(due); // a line moved out to its own window, or back
     coms.watch(seen);
-    racks.onChange(() => this.render()); // the flows the receivers offer
+    racks.onChange(due); // the flows the receivers offer
+    addEventListener('xtm-coms-zones', due); // the place's loudspeaker zones named (the MATRIX's ZONE columns)
     racks.watch(seen);
     // the turrets' chains (not in the Monitoring rack's IFBs, nor a lone panel's window)
     if (this.opts.part !== 'ifb' && !PANEL) {
@@ -865,18 +883,24 @@ export class ComsView {
     const ifb = this.opts.part === 'ifb';
     const host = ifb ? this.el : this.el.firstElementChild;
     const kids = host ? Array.from(host.children).filter((c) => !c.classList.contains('rack-blank')) : [];
-    if (!host || (!ifb && !host.classList.contains('coms-bay')) || kids.length !== parts.length || this.parts.length !== parts.length) {
+    // a part can be more than one module (a turret and its TALLY): its elements counted, each part swapped whole
+    const els = parts.map(pieces);
+    if (!host || (!ifb && !host.classList.contains('coms-bay')) || this.parts.length !== parts.length
+      || kids.length !== els.reduce((a, e) => a + e.length, 0) || els.some((e, i) => pieces(this.parts[i]!).length !== e.length)) {
       this.el.innerHTML = ifb ? parts.join('') : `<div class="wbs-bay ir-bay coms-bay">${parts.join('')}</div>`;
       this.parts = parts;
       return;
     }
+    let at = 0;
     parts.forEach((h, i) => {
+      const n = els[i]!.length, from = at;
+      at += n;
       if (h === this.parts[i]) return;
+      const old = kids.slice(from, from + n);
       const t = document.createElement('template');
       t.innerHTML = h;
-      const n = t.content.firstElementChild!;
-      // in the old one's place in the fitted rack, not a change of the rack (no fit follows)
-      swapPiece(kids[i], n);
+      // each in the old one's place in the fitted rack, not a change of the rack (no fit follows)
+      Array.from(t.content.children).forEach((nu, k) => swapPiece(old[k]!, nu));
       this.drawn = null; // its lamps painted again
     });
     this.parts = parts;
