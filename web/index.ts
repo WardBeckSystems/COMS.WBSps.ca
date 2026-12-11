@@ -27,8 +27,8 @@
  *                  alone in a window at ward-beck.ca/M7886.<n>.
  *   CHAIN ×8       beside each turret its mic's processing (user, 2026-12-10: "Right beside each announcer turret I would like
  *                  an EQ and Compressor and GATE. So turret then channel of processing for the microphone", "each turret
- *                  needs this rack setup so now 8 racks"): M462B.<40+n> EQ → M466.<40+n> compressor (its M466M meter
- *                  beside it) → M467.<40+n> gate, the insert racks' own faces and DSP (src/modules/insert-rack.ts,
+ *                  needs this rack setup so now 8 racks"): M467.<40+n> gate → M462B.<40+n> EQ → M466.<40+n> compressor (its
+ *                  M466M meter beside it; the gate first: user, 2026-12-10), the insert racks' own faces and DSP (src/modules/insert-rack.ts,
  *                  hosted in this bay: InsertHost). The TAP wires them (COMS rust wire_chains) and hears STN n's mic
  *                  through them; each module's IN key is its bypass. Turret n starts a rack of its own: 4 + 4 modules.
  *   MATRIX ×2      the 32ME's kind of screen, five modules wide each, a whole rack together: every source × destination
@@ -329,7 +329,9 @@ const stnExtra = (n: number) => {
     + rxHit('STN', n, 138, 117.5, 152, 105)
     // a piece of masking tape four rows tall over the badge (user, 2026-12-10: "the turret needs a 4 row piece of tape as well")
     + numbers(92, 54, 157, 22, [''], `STN${n}.tape`).replace('class="coms-nums"', 'class="coms-nums coms-nums4"')
-    + `<div class="coms-badge" style="${box(131, 17, 157, 9)}" aria-label="Ward-Beck Systems"><svg viewBox="0 0 74 22" aria-hidden="true"><path d="${WBS_LOGO_PATH}" fill="currentColor" fill-rule="evenodd"/></svg></div>`; // the logo, not lettering (user, 2026-12-09: "these need logos")
+    + `<div class="coms-badge" style="${box(131, 17, 157, 9)}" aria-label="Ward-Beck Systems"><svg class="coms-badge-wbs" viewBox="0 0 74 22" aria-hidden="true"><path d="${WBS_LOGO_PATH}" fill="currentColor" fill-rule="evenodd"/></svg>`
+    // the MXL theme wears the MXL logo (user, 2026-12-10: "in the turrets all MXL logos")
+    + `<svg class="coms-badge-mxl" viewBox="0 0 74 22" aria-hidden="true"><rect x="1.5" y="1.5" width="71" height="19" rx="2" fill="none" stroke="currentColor" stroke-width="2.4"/><text x="37" y="16.6" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="900" letter-spacing="1" fill="currentColor">MXL</text></svg></div>`; // the logo, not lettering (user, 2026-12-09: "these need logos")
 };
 
 /** each kind's receiver and CUE input (LINE n: line<n>, cue<n>; PNL n: pnl<n>, pnlcue<n>; STN n: stn<n>, no CUE) */
@@ -500,9 +502,9 @@ function knobOf(mod: string, key: string): { k: PanelKnob; get: () => number; se
   return null;
 }
 
-/** Turret n's mic chain (the TAP's COMS chain_module): EQ, compressor and its meter, gate; ids M462B.<40+n> … */
+/** Turret n's mic chain (the TAP's COMS chain_module): gate, EQ, compressor and its meter; ids M467.<40+n> … */
 const chainFaces = (n: number): InsertFace[] => [
-  { ...M462B, id: `M462B.${40 + n}` }, { ...M466, id: `M466.${40 + n}` }, m466m(`M466.${40 + n}`), { ...M467, id: `M467.${40 + n}` },
+  { ...M467, id: `M467.${40 + n}` }, { ...M462B, id: `M462B.${40 + n}` }, { ...M466, id: `M466.${40 + n}` }, m466m(`M466.${40 + n}`),
 ];
 /** an event on a turret's chain: its own rack (InsertRack) handles it, not the INTERCOM */
 const onChain = (e: Event | Element): boolean => !!((e instanceof Element ? e : e.target) as Element | null)?.closest?.('.coms-chain');

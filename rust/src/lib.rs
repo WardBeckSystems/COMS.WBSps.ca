@@ -35,9 +35,9 @@
 //!           wbs-coms-mic<n>; it hears its own STN n mix on wbs-coms-stn<n>, 3 ch: speaker, headset L, headset R)
 //! Each turret's mic its own processing (user, 2026-12-10: "Right beside each announcer turret I would like an EQ and
 //! Compressor and GATE. So turret then channel of processing for the microphone"): STN n's raw receive goes out on
-//! wbs-coms-stnin<n> ("M7886 Announcer n Mic Send"), through the racks' M462B.<40+n> → M466.<40+n> → M467.<40+n>
+//! wbs-coms-stnin<n> ("M7886 Announcer n Mic Send"), through the racks' M467.<40+n> (gate) → M462B.<40+n> → M466.<40+n>
 //! (each module's source the one before's output, wired at start-up over /api/racks, never a user's own pick undone),
-//! and the M467's output (wbs-rack-m467-<40+n>) is the turret's mic from then on, gated by MIC ON / TALKBACK as before.
+//! and the M466's output (wbs-rack-m466-<40+n>) is the turret's mic from then on, gated by MIC ON / TALKBACK as before.
 //! While the chain is not running (no racks, a module stopped) the raw receive is heard: dry, never silent. The modules'
 //! own IN keys are the bypass. GET says it per turret: stn[i].chain (the three ids), stn[i].chain_live.
 //! The party line's mix-minus holds for every one of them on PARTY. An old coms.json (before "layout": 2, when the
@@ -121,9 +121,9 @@ fn cue_slot(d: &str) -> Option<String> {
     }
 }
 /// A turret's mic chain, in the order the signal meets them (user, 2026-12-10: "turret then channel of processing for
-/// the microphone"): EQ, compressor, gate.
-pub const CHAIN: [&str; 3] = ["M462B", "M466", "M467"];
-/// The rack module turret `n` (1-based) has at place `k` of its chain: M462B.41, M466.41, M467.41 for STN 1 … .48.
+/// the microphone"): gate, EQ, compressor (user, 2026-12-10: "in the turret the gate comes before the eq").
+pub const CHAIN: [&str; 3] = ["M467", "M462B", "M466"];
+/// The rack module turret `n` (1-based) has at place `k` of its chain: M467.41, M462B.41, M466.41 for STN 1 … .48.
 pub fn chain_module(n: usize, k: usize) -> String {
     format!("{}.{}", CHAIN[k], 40 + n)
 }
@@ -532,7 +532,7 @@ impl In {
     }
 }
 
-/// A turret's chain coming back: the M467's output, read while it moves.
+/// A turret's chain coming back: the M466's output (its last place), read while it moves.
 struct Ret {
     src: String,
     r: Option<Reader>,
@@ -1125,15 +1125,15 @@ mod tests {
 
     #[test]
     fn each_turret_has_its_chain() {
-        assert_eq!((chain_module(1, 0), chain_module(1, 1), chain_module(1, 2)), ("M462B.41".into(), "M466.41".into(), "M467.41".into()));
-        assert_eq!(chain_module(8, 2), "M467.48");
-        assert_eq!(chain_source(3, 0), "wbs-coms-stnin3", "the EQ takes the turret's mic send");
-        assert_eq!(chain_source(3, 1), "wbs-rack-m462b-43", "the compressor the EQ's output");
-        assert_eq!(chain_source(3, 2), "wbs-rack-m466-43", "the gate the compressor's");
+        assert_eq!((chain_module(1, 0), chain_module(1, 1), chain_module(1, 2)), ("M467.41".into(), "M462B.41".into(), "M466.41".into()));
+        assert_eq!(chain_module(8, 2), "M466.48");
+        assert_eq!(chain_source(3, 0), "wbs-coms-stnin3", "the gate takes the turret's mic send");
+        assert_eq!(chain_source(3, 1), "wbs-rack-m467-43", "the EQ the gate's output");
+        assert_eq!(chain_source(3, 2), "wbs-rack-m462b-43", "the compressor the EQ's");
         let v = status();
-        assert_eq!(v["stn"][2]["chain"], json!(["M462B.43", "M466.43", "M467.43"]));
+        assert_eq!(v["stn"][2]["chain"], json!(["M467.43", "M462B.43", "M466.43"]));
         let mut d = Map::new();
-        d.insert("rx".into(), json!({"stn3": "wbs-rack-m467-43"}));
+        d.insert("rx".into(), json!({"stn3": "wbs-rack-m466-43"}));
         assert!(post(&d).is_err(), "a turret's mic never its own chain's output");
         d.insert("rx".into(), json!({"stn3": "wbs-rack-m467-44"}));
         assert!(post(&d).is_ok(), "another turret's chain is any flow");

@@ -148,6 +148,9 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
 }
 .coms-stn .coms-badge { border: 0; }
 .coms-stn .coms-badge svg { width: 100%; height: 100%; }
+.coms-stn .coms-badge .coms-badge-mxl { display: none; }
+body.theme-mxl .coms-stn .coms-badge .coms-badge-wbs { display: none; }
+body.theme-mxl .coms-stn .coms-badge .coms-badge-mxl { display: block; }
 /* the silk line between a row's tape and the next row's screen (index.ts m494Extra) */
 .coms-mod .coms-silk { position: absolute; display: block; background: #f1f1ee; border-radius: 1px; min-height: 1px; pointer-events: none; }
 
