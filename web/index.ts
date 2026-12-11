@@ -31,6 +31,11 @@
  *                  M466M meter beside it; the gate first: user, 2026-12-10), the insert racks' own faces and DSP (src/modules/insert-rack.ts,
  *                  hosted in this bay: InsertHost). The TAP wires them (COMS rust wire_chains) and hears STN n's mic
  *                  through them; each module's IN key is its bypass. Turret n starts a rack of its own: 4 + 4 modules.
+ *   M755 ×8        TALLY beside each turret (user, 2026-12-10: "the module beside the turret should be the TALLY module …
+ *                  a BIG LIGHT that turns on when the mic turns on … a FLICK button square one that flicks the tally
+ *                  light"; "green when the mic is on, the light is white when off … and yellow when talking back"): the
+ *                  archive's M755 1-Lamp Driver Module (1971), one big lamp, and FLICK (blinks it while held, three
+ *                  blinks at least). Its lamps are IS-07 tallies like every other (NMOS-IS-07 tally.ts).
  *   MATRIX ×2      the 32ME's kind of screen, five modules wide each, a whole rack together: every source × destination
  *                  (32 × 41), the rows split over the two (TALK · PROGRAM · LINES · PANELS, then TURRETS · ROUTER), the
  *                  columns grouped (TALK BUSES · LINES · PANELS · TURRETS · PARTY · IFB · AUX); lit when on, its send
@@ -318,6 +323,26 @@ const STN_PANEL: Panel = {
     { kind: 'text', at: [59, 14], s: 'HEADSET', size: 3 },
   ],
 };
+/** The M755 TALLY beside turret n: one big lamp (white: mic off, green: mic on, yellow: TALKBACK held) and FLICK. */
+const TALLY_PANEL: Panel = {
+  w: W, top: 128, bottom: 4,
+  items: [
+    { kind: 'push', key: 'flick', label: 'FLICK: blink the tally light (while held)', at: [W / 2, 40], d: 15, colour: 'black' },
+    { kind: 'text', at: [W / 2, 28.5], s: 'FLICK', size: 3.4 },
+  ],
+};
+/** the big lamp: mic on lights it green, TALKBACK yellow over it; unlit it shows white */
+const tallyExtra = (n: number) =>
+  `<div class="coms-tally" data-ir-lamp="mic" style="${box(4.3, 118, 36.3, 54)}" title="${esc(`TALLY: announcer ${n}'s mic (green on, yellow talkback, white off)`)}"><i class="coms-tally-tb" data-ir-lamp="tb"></i></div>`;
+/** FLICK: the tally blinks while the key is held, three blinks at least */
+const FLICK_MIN_MS = 900;
+function flick(lamp: HTMLElement | null, held?: Promise<void>): void {
+  if (!lamp) return;
+  lamp.classList.add('coms-flick');
+  const t0 = performance.now();
+  void (held ?? Promise.resolve()).then(() => setTimeout(() => lamp.classList.remove('coms-flick'), Math.max(0, FLICK_MIN_MS - (performance.now() - t0))));
+}
+
 /** the grille, the turret's name (yellow: a user's label), its RX pick and the badge */
 const stnExtra = (n: number) => {
   const name = names[`STN${n}`] ?? ''; // the turret's own name (not the line's, nor the M7880's)
@@ -795,9 +820,11 @@ export class ComsView {
           mic_on: t.mic, mic_off: !t.mic, talkback: t.talkback, spk_db: t.spk_db, hs_l_db: t.hs_l_db, hs_r_db: t.hs_r_db,
         })), stnExtra(n)), 4);
       faceW = W;
-      // the stations start a tab of their own, each a rack of its own: the turret then its mic's chain
+      // the TALLY beside it (M755): its big lamp and FLICK
+      const tally = PANEL ? '' : this.slot('', `M755.${n}`, 'M755', `Tally ${n}`, onPanel(keyify(panelHtml({ id: `M755.${n}` }, TALLY_PANEL, { flick: false })), tallyExtra(n)));
+      // the stations start a tab of their own, each a rack of its own: the turret, its TALLY, then its mic's chain
       return (this.stnParts[n - 1] = out.replace('data-rack-units="4"', `data-rack-units="4" data-rack-break="${n === 1 ? 'page' : 'rack'}"`)
-        .replace('class="wbs-mod ir-mod coms-mod"', 'class="wbs-mod ir-mod coms-mod coms-stn"'));
+        .replace('class="wbs-mod ir-mod coms-mod"', 'class="wbs-mod ir-mod coms-mod coms-stn"') + tally);
     });
     // each turret then its chain (its own element, put in after the mount)
     const turrets = stations.flatMap((h, i) => (this.chains[i] ? [h, `<div class="coms-chain" data-coms-chain="${i + 1}"></div>`] : [h]));
@@ -819,7 +846,7 @@ export class ComsView {
   /** A turret whose chain shows a module's deep settings makes way for them (they stand in its rack's first place);
    *  the element stays, its tab (data-rack-page) with it, so TURRETS still names that tab. */
   private hideTurrets(): void {
-    LINES.forEach((n) => this.el.querySelector(`[data-coms="M7886.${n}"]`)?.closest('.ir-slot')?.classList.toggle('coms-deep-hide', this.deepChain.has(n)));
+    LINES.forEach((n) => [`M7886.${n}`, `M755.${n}`].forEach((m) => this.el.querySelector(`[data-coms="${m}"]`)?.closest('.ir-slot')?.classList.toggle('coms-deep-hide', this.deepChain.has(n))));
   }
 
   /** What each module last drew, in order. */
@@ -878,6 +905,10 @@ export class ComsView {
     } else if (mod.startsWith('M7886.')) {
       const n = +mod.slice(6);
       if (key === 'mic_on' || key === 'mic_off') coms.set({ stn: { n, mic: key === 'mic_on' } });
+    } else if (mod.startsWith('M755.')) {
+      // FLICK from the keyboard (a pointer flicks on pointerdown, drag())
+      if (key === 'flick' && (e as MouseEvent).detail === 0) flick(t.closest('.coms-mod')?.querySelector<HTMLElement>('.coms-tally') ?? null);
+      return;
     } else if (/^(M494|M7880)\./.test(mod)) {
       // the M494's keys on LINE n, the M7880's on PNL n
       const k: Kind = mod.startsWith('M7880.') ? 'PNL' : 'LINE', d = `${k}${mod.split('.')[1]}`;
@@ -917,6 +948,18 @@ export class ComsView {
   }
 
   private drag(e: PointerEvent): void {
+    // a TALLY's FLICK: the lamp blinks while held (it needs no TAP)
+    const fk = (e.target as HTMLElement).closest<HTMLElement>('button[data-ir-key="flick"][data-ir-mod^="M755."]');
+    if (fk) {
+      fk.classList.add('active');
+      fk.setPointerCapture(e.pointerId);
+      flick(fk.closest('.coms-mod')?.querySelector<HTMLElement>('.coms-tally') ?? null, new Promise((done) => {
+        const up = () => { fk.classList.remove('active'); done(); };
+        fk.addEventListener('pointerup', up, { once: true });
+        fk.addEventListener('pointercancel', up, { once: true });
+      }));
+      return;
+    }
     if (!coms.online) return;
     // a station's TALKBACK: open while it is held
     const tb = (e.target as HTMLElement).closest<HTMLElement>('button[data-ir-key="talkback"][data-ir-mod^="M7886."]');
@@ -984,6 +1027,8 @@ export class ComsView {
       }
       // a turret's RX: its mic heard (open and talking)
       lamps[`M7886.${n}`] = { rx: hot(s.src_dbfs[`STN${n}`]) };
+      // its TALLY: green while the mic is on, yellow while TALKBACK is held
+      lamps[`M755.${n}`] = { mic: !!s.stn[n - 1]?.mic, tb: !!s.stn[n - 1]?.talkback };
     }
     for (const n of IFBS) for (let j = 0; j < IFB_ORDER; j++) lamps[`IFB${n}`][`open${j}`] = !!s.ifb[n - 1]?.open?.[j];
     const els = this.paintEls();
