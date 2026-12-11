@@ -48,6 +48,7 @@
 
 import { InsertRack, installKnobDefs, panelHtml, toT, fromT, rxScrew, rxSlotOpen, rxScrewClick, moveVane, vuSize, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
 import { racks } from '../../src/audio/engine/racks';
+import { flowOptions } from '../../src/modules/flow-options';
 import { WBS_LOGO_PATH } from '../../src/views/xtm/lib/wbs-logo';
 import { shownFrames, putVar } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
@@ -607,10 +608,9 @@ export class ComsView {
 
   private pick(slot: RxSlot, name: string): string {
     const cur = coms.s.rx[slot]?.flow ?? '', lbl = coms.s.rx[slot]?.label ?? '';
-    const opts = racks.flows.filter((x) => !x.id.startsWith('wbs-coms-'))
-      .map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''} title="${esc(`${x.domain} · ${x.channels} ch · ${x.rate / 1000} kHz`)}">${esc(x.label)} (${x.channels})</option>`).join('');
+    const { attr, opts } = flowOptions('coms', (x) => x.id.startsWith('wbs-coms-'), cur, { title: (x) => `${x.domain} · ${x.channels} ch · ${x.rate / 1000} kHz` });
     const lost = cur && !racks.flows.some((x) => x.id === cur) ? `<option value="${esc(cur)}" selected>${esc(lbl || cur)}</option>` : '';
-    return `<select class="ir-rx-pick" data-coms-rx="${slot}"${slot.startsWith('ifb') ? ' data-dm-rows="2"' : ''} aria-label="${esc(`${name} receives`)}"${coms.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it runs the INTERCOM"'}><option value="">${coms.online ? `${name} —` : 'no TAP'}</option>${lost}${opts}</select>`;
+    return `<select class="ir-rx-pick"${attr} data-coms-rx="${slot}"${slot.startsWith('ifb') ? ' data-dm-rows="2"' : ''} aria-label="${esc(`${name} receives`)}"${coms.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it runs the INTERCOM"'}><option value="">${coms.online ? `${name} —` : 'no TAP'}</option>${lost}${opts}</select>`;
   }
 
   private slot(hat: string, mod: string, model: string, does: string, face: string, units = 1): string {
