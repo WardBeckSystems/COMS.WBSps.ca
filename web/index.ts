@@ -464,7 +464,10 @@ const testPanel = (m: number): Panel => ({
 });
 const testExtra = (m: number) => TEST_X.map((x, j) => {
   const i = m * 2 + j;
-  return screen(x - 8.6, 124.5, x + 8.6, 118.5, [testName(testOn[i]!)], `VU ${i + 1}: ${testName(testOn[i]!)} (click: pick what it reads)`, 7)
+  // the two names = one window of two lines of 16 across the 1.6" face (user, 2026-12-10: "USE THE SPACE", "two lines
+  // of 16"): each VU's name in its half, two rows of 8
+  const [x0, x1] = j ? [20.32, 39.24] : [1.4, 20.32];
+  return screen(x0, 125.6, x1, 117.8, [testName(testOn[i]!)], `VU ${i + 1}: ${testName(testOn[i]!)} (click: pick what it reads)`, 8, 'red', 2)
     .replace('class="coms-screen"', `class="coms-screen coms-test" data-coms-test="${i}" role="button" tabindex="0" aria-haspopup="listbox"`);
 }).join('');
 
