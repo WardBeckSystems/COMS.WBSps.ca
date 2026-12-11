@@ -88,11 +88,15 @@ pub const ROUTER: [(&str, &str); 6] = [
 /// … then (user, 2026-12-09: "none of those show up on the matrix", "talk to the AUX busses from the matrix") the eight
 /// IFBs (talk straight into one: heard over its program, which ducks) and the faders' AUX 1 … 4 (wbs-coms-aux<n>,
 /// summed into the AUX before its M479 by Faders.WBSps.ca)
-pub const DESTS: [&str; 41] = ["TB1", "TB2", "TB3", "TB4",
+pub const DESTS: [&str; 57] = ["TB1", "TB2", "TB3", "TB4",
     "LINE1", "LINE2", "LINE3", "LINE4", "LINE5", "LINE6", "LINE7", "LINE8",
     "PNL1", "PNL2", "PNL3", "PNL4", "PNL5", "PNL6", "PNL7", "PNL8",
     "STN1", "STN2", "STN3", "STN4", "STN5", "STN6", "STN7", "STN8", "PARTY",
-    "IFB1", "IFB2", "IFB3", "IFB4", "IFB5", "IFB6", "IFB7", "IFB8", "AUX1", "AUX2", "AUX3", "AUX4"];
+    "IFB1", "IFB2", "IFB3", "IFB4", "IFB5", "IFB6", "IFB7", "IFB8", "AUX1", "AUX2", "AUX3", "AUX4",
+    // … and a key per loudspeaker zone (user, 2026-12-10: "each outspeaker M495 needs a key on the intercom"): ZONE<n>
+    // (wbs-coms-zone<n>) is zone n's talkback on the place's PA (PLACE.STAGE.WBSps.ca venues zones.rs)
+    "ZONE1", "ZONE2", "ZONE3", "ZONE4", "ZONE5", "ZONE6", "ZONE7", "ZONE8",
+    "ZONE9", "ZONE10", "ZONE11", "ZONE12", "ZONE13", "ZONE14", "ZONE15", "ZONE16"];
 /// a destination with a mono flow of its own (not the IFBs: theirs is the IFB's; not the turrets: theirs is the
 /// three-channel wbs-coms-stn<n>)
 fn own_flow(d: &str) -> bool { !d.starts_with("IFB") && !d.starts_with("STN") }
@@ -646,6 +650,7 @@ fn worker() {
                 "PARTY" => "COMS Party Bus".to_string(),
                 d if d.starts_with("TB") => format!("COMS Talk Bus {}", &d[2..]),
                 d if d.starts_with("AUX") => format!("COMS Talk to AUX {}", &d[3..]),
+                d if d.starts_with("ZONE") => format!("COMS Talk to ZONE {}", &d[4..]),
                 d if !own_flow(d) => return None,
                 d => match panel(d) {
                     Some(("PNL", n)) => format!("COMS Panel {n} Transmit"),
@@ -863,7 +868,7 @@ fn peak(v: &[f64]) -> f64 {
 /// the party less its own voice (mix-minus).
 fn mix_block(g: &Coms, src: &BTreeMap<&str, &Vec<f64>>, cues: &BTreeMap<&str, &Vec<f64>>, n: usize) -> BTreeMap<&'static str, Vec<f64>> {
     let mut mix: BTreeMap<&'static str, Vec<f64>> = DESTS.iter().map(|d| (*d, vec![0.0; n])).collect();
-    // only the made crosspoints (most of the 32 × 41 are off)
+    // only the made crosspoints (most of the 32 × 57 are off)
     for ((s, d), x) in g.xp.iter().filter(|(_, x)| x.on) {
         if s == d {
             continue;

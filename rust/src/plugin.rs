@@ -118,7 +118,7 @@ pub fn params() -> Vec<wbs_plugin::params::Param> {
                 continue;
             }
             let (p, l, r) = (format!("coms/xp/{}/{}", s.to_lowercase(), d.to_lowercase()), format!("MATRIX {s} → {d}"), format!("/xp/{s}>{d}"));
-            let air = d.starts_with("AUX") || d.starts_with("IFB");
+            let air = d.starts_with("AUX") || d.starts_with("IFB") || d.starts_with("ZONE");
             let on = Param::boolean(M, format!("{p}/on"), format!("{l} · ON")).read(A, format!("{r}/on")).write(A, format!(r#"{{"xp": {{"src": "{s}", "dst": "{d}", "on": $v}}}}"#));
             v.push(if air { on.on_air() } else { on });
             v.push(Param::number(M, format!("{p}/level"), format!("{l} · LEVEL"), -60.0, 10.0, "dB", 0.5).read(A, format!("{r}/db")).write(A, format!(r#"{{"xp": {{"src": "{s}", "dst": "{d}", "db": $v}}}}"#)));
