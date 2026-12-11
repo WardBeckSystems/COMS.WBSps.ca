@@ -33,6 +33,13 @@
 //!           Transmit")
 //!   STN n   the M7886 announcer turret (receiver stn<n>: its mic, gated by MIC ON / TALKBACK, also out alone on
 //!           wbs-coms-mic<n>; it hears its own STN n mix on wbs-coms-stn<n>, 3 ch: speaker, headset L, headset R)
+//! Each turret's mic its own processing (user, 2026-12-10: "Right beside each announcer turret I would like an EQ and
+//! Compressor and GATE. So turret then channel of processing for the microphone"): STN n's raw receive goes out on
+//! wbs-coms-stnin<n> ("M7886 Announcer n Mic Send"), through the racks' M462B.<40+n> → M466.<40+n> → M467.<40+n>
+//! (each module's source the one before's output, wired at start-up over /api/racks, never a user's own pick undone),
+//! and the M467's output (wbs-rack-m467-<40+n>) is the turret's mic from then on, gated by MIC ON / TALKBACK as before.
+//! While the chain is not running (no racks, a module stopped) the raw receive is heard: dry, never silent. The modules'
+//! own IN keys are the bypass. GET says it per turret: stn[i].chain (the three ids), stn[i].chain_live.
 //! The party line's mix-minus holds for every one of them on PARTY. An old coms.json (before "layout": 2, when the
 //! turret was LINE n's far end) loads with each turret's mic on its line's receiver and hearing what its line heard.
 //!
@@ -109,6 +116,21 @@ fn cue_slot(d: &str) -> Option<String> {
         _ => None,
     }
 }
+/// A turret's mic chain, in the order the signal meets them (user, 2026-12-10: "turret then channel of processing for
+/// the microphone"): EQ, compressor, gate.
+pub const CHAIN: [&str; 3] = ["M462B", "M466", "M467"];
+/// The rack module turret `n` (1-based) has at place `k` of its chain: M462B.41, M466.41, M467.41 for STN 1 … .48.
+pub fn chain_module(n: usize, k: usize) -> String {
+    format!("{}.{}", CHAIN[k], 40 + n)
+}
+/// A rack module's output flow (as apps/racks names it).
+pub fn rack_out(id: &str) -> String {
+    format!("wbs-rack-{}", id.to_ascii_lowercase().replace('.', "-"))
+}
+/// What place `k` of turret `n`'s chain receives: the turret's mic send, then the module before's output.
+pub fn chain_source(n: usize, k: usize) -> String {
+    if k == 0 { flow_id(&format!("stnin{n}")) } else { rack_out(&chain_module(n, k - 1)) }
+}
 /// coms.json's layout: 2 since every panel is its own endpoint (an older save is mapped on load)
 const LAYOUT: u64 = 2;
 /// the IFBs (user, 2026-12-08: "make 8 IFBs")
@@ -152,11 +174,13 @@ struct Stn {
     hs_l_db: f64,
     hs_r_db: f64,
     peak: f64,
+    /// its mic heard through its chain (EQ → COMP → GATE) the last block, not dry
+    chain_live: bool,
 }
 impl Default for Stn {
     fn default() -> Self {
         // the mic on: a line nobody has a station for talks as it always did
-        Stn { mic: true, talkback: false, spk_db: 0.0, hs_l_db: 0.0, hs_r_db: 0.0, peak: 0.0 }
+        Stn { mic: true, talkback: false, spk_db: 0.0, hs_l_db: 0.0, hs_r_db: 0.0, peak: 0.0, chain_live: false }
     }
 }
 impl Stn {
@@ -266,7 +290,8 @@ impl Coms {
                 "ret": self.rx.get(&format!("ret{}", i + 1)).cloned().unwrap_or_default(), "ret_dbfs": dbfs(self.ret_peak[i])})).collect::<Vec<_>>(),
             "stn": self.stn.iter().enumerate().map(|(i, t)| json!({"n": i + 1, "mic": t.mic, "talkback": t.talkback, "open": t.open(),
                 "spk_db": t.spk_db, "hs_l_db": t.hs_l_db, "hs_r_db": t.hs_r_db, "flow": flow_id(&format!("stn{}", i + 1)), "dbfs": dbfs(t.peak),
-                "rx": self.rx.get(&format!("stn{}", i + 1)).cloned().unwrap_or_default(), "mic_flow": flow_id(&format!("mic{}", i + 1))})).collect::<Vec<_>>(),
+                "rx": self.rx.get(&format!("stn{}", i + 1)).cloned().unwrap_or_default(), "mic_flow": flow_id(&format!("mic{}", i + 1)),
+                "chain": (0..CHAIN.len()).map(|k| chain_module(i + 1, k)).collect::<Vec<_>>(), "chain_live": t.chain_live})).collect::<Vec<_>>(),
             "kinds": KINDS,
             "src_dbfs": m(&self.src_peak, &SOURCES), "dst_dbfs": m(&self.dst_peak, &DESTS),
             "router": ROUTER.iter().map(|(k, f)| (k.to_string(), json!(f))).collect::<Map<String, Value>>(),
@@ -295,6 +320,12 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
             let v = v.as_str().unwrap_or_default().trim().to_string();
             if v.starts_with("wbs-coms-") {
                 return Err("a COMS receiver cannot take a COMS output (it would feed back)".into());
+            }
+            // a turret's mic never its own chain's output (the chain is fed from that mic: it would feed back)
+            if let Some(n) = k.strip_prefix("stn").and_then(|n| n.parse::<usize>().ok()) {
+                if (0..CHAIN.len()).any(|j| rack_out(&chain_module(n, j)) == v) {
+                    return Err(format!("TURRET {n}'s mic cannot take its own chain's output (it would feed back)"));
+                }
             }
             g.rx.insert(k.clone(), v);
             g.labels.remove(k);
@@ -497,6 +528,98 @@ impl In {
     }
 }
 
+/// A turret's chain coming back: the M467's output, read while it moves.
+struct Ret {
+    src: String,
+    r: Option<Reader>,
+    cursor: usize,
+    /// the head last seen, and when it last moved
+    head: Option<usize>,
+    moved: Instant,
+}
+
+impl Ret {
+    fn new(src: String) -> Ret {
+        Ret { src, r: None, cursor: 0, head: None, moved: Instant::now() }
+    }
+    /// The engine made this flow again (a rack module's output rebuilt): ours is the old one, let go of unread (reading
+    /// a closed flow re-creates its files at the old size under the new writer).
+    fn replaced(&self) -> bool {
+        match &self.r {
+            Some(Reader::Own(f)) => engine().flow(&self.src).is_none_or(|g| !Arc::ptr_eq(&g, f)),
+            _ => false,
+        }
+    }
+    /// Open and moving in the last 300 ms (a module that stopped is not waited for: the mic goes dry).
+    fn alive(&mut self) -> bool {
+        if self.replaced() {
+            self.r = None;
+        }
+        let Some(r) = &self.r else { return false };
+        let h = r.head();
+        if h != self.head {
+            self.head = h;
+            self.moved = Instant::now();
+        }
+        h.is_some() && self.moved.elapsed() < Duration::from_millis(300)
+    }
+    /// Up to `n` samples (mono: its first channel), the rest silence; None when it has none.
+    fn take(&mut self, n: usize) -> Option<Vec<f64>> {
+        if self.replaced() {
+            self.r = None;
+        }
+        let r = self.r.as_ref()?;
+        let Some(head) = r.head() else {
+            self.r = None;
+            return None;
+        };
+        let len = r.len().max(1);
+        let mut a = (head + len - self.cursor) % len;
+        if a > MAX_BLOCK {
+            self.cursor = (head + len - MAX_BLOCK) % len;
+            a = MAX_BLOCK;
+        }
+        let a = a.min(n);
+        if a == 0 {
+            return None;
+        }
+        let c = r.read(self.cursor, a);
+        self.cursor = (self.cursor + a) % len;
+        let mut out: Vec<f64> = c.first()?.iter().map(|v| *v as f64).collect();
+        out.resize(n, 0.0);
+        Some(out)
+    }
+}
+
+/// The turrets' chains wired (user, 2026-12-10: "each turret needs this rack setup"): each module of each chain pointed
+/// at its place's source over the racks' own API, unless it already receives something (a user's own pick stays).
+fn wire_chains() {
+    for n in 1..=LINES {
+        for k in 0..CHAIN.len() {
+            let id = chain_module(n, k);
+            if rack_source(&id).is_some_and(|s| !s.is_empty()) {
+                continue;
+            }
+            let body = json!({"id": id, "source": chain_source(n, k)}).to_string();
+            match wbs_plugin::route_post("/api/racks", &body) {
+                Some(Ok(_)) => wbs_log::info("coms", &format!("TURRET {n}: {id} receives {}", chain_source(n, k))),
+                Some(Err(e)) => wbs_log::warn("coms", &format!("TURRET {n}: {id}: {e}")),
+                None => {
+                    wbs_log::warn("coms", "no /api/racks in this TAP: the turrets' mics stay dry");
+                    return;
+                }
+            }
+        }
+    }
+}
+
+/// The source a rack module has now (None: no such module yet).
+fn rack_source(id: &str) -> Option<String> {
+    let Some(Ok(wbs_plugin::reply::Reply::Json(_, body))) = wbs_plugin::route_get("/api/racks", "") else { return None };
+    let v: Value = serde_json::from_slice(&body).ok()?;
+    v.pointer(&format!("/racks/{}/source", id.replace('~', "~0").replace('/', "~1"))).and_then(Value::as_str).map(str::to_string)
+}
+
 fn open(id: &str, label: &str, ch: usize) -> Arc<MxlFlow> {
     let e = engine();
     let f = Arc::new(MxlFlow::new(&e.shm_base_dir(), &e.domain_id(), &flow_id(id), label, RATE, ch, RATE as usize * RING_S, 256, "rack"));
@@ -508,6 +631,11 @@ fn open(id: &str, label: &str, ch: usize) -> Arc<MxlFlow> {
 pub fn start() {
     restore();
     std::thread::Builder::new().name("coms".into()).spawn(worker).ok();
+    // the turrets' chains wired once the racks are up and the mic sends are made
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(2));
+        wire_chains();
+    });
 }
 
 fn worker() {
@@ -533,6 +661,9 @@ fn worker() {
     // each announcer's voice on its own (user, 2026-12-06: "all the announcers should feed this by default", the P160's
     // POD16s, P160.WBSps.ca/rust start): its own receive (stn<n>) while MIC ON is latched or TALKBACK held, wbs-coms-mic1 … 8
     let mic_out: Vec<Arc<MxlFlow>> = (1..=LINES).map(|i| open(&format!("mic{i}"), &format!("M7886 Announcer {i} Mic"), 1)).collect();
+    // each turret's raw mic out to its chain (EQ → COMP → GATE), and the chain's end read back
+    let chain_send: Vec<Arc<MxlFlow>> = (1..=LINES).map(|i| open(&format!("stnin{i}"), &format!("M7886 Announcer {i} Mic Send"), 1)).collect();
+    let mut chain_ret: Vec<Ret> = (1..=LINES).map(|i| Ret::new(rack_out(&chain_module(i, CHAIN.len() - 1)))).collect();
     wbs_log::info("coms", "COMS: talk buses, lines, party bus and IFBs transmitting");
     let mut ins: BTreeMap<&str, In> = RX.iter().map(|k| (*k, In::default())).collect();
     // the router's transmitters: always listened to (a missing one is silence, not an error)
@@ -589,6 +720,12 @@ fn worker() {
                     }
                 }
                 g.errors = errs;
+                for i in chain_ret.iter_mut().filter(|i| i.r.is_none()) {
+                    if let Some(r) = Reader::open(&i.src) {
+                        i.cursor = r.head().unwrap_or(0);
+                        i.r = Some(r);
+                    }
+                }
                 for i in rtr.iter_mut().filter(|i| i.r.is_none()) {
                     if let Some(r) = Reader::open(&i.src) {
                         i.cursor = r.head().unwrap_or(0);
@@ -613,7 +750,22 @@ fn worker() {
         let cue_in: BTreeMap<&str, Vec<f64>> = DESTS.iter().filter_map(|d| cue_slot(d).map(|c| (*d, { let [m, _] = take(&c, false); m }))).collect();
         let routed: Vec<Vec<f64>> = rtr.iter_mut().map(|i| { let [m, _] = i.take(n, false); m }).collect();
 
+        // each turret's mic out to its chain raw, and back through it when the chain runs (else dry)
+        let mut live = [false; LINES];
+        for (i, l) in panels[2 * LINES..].iter_mut().enumerate() {
+            wbs_mxl::write_planar(&chain_send[i], std::slice::from_ref(l));
+            let x = &mut chain_ret[i];
+            if x.alive() {
+                if let Some(wet) = x.take(n) {
+                    *l = wet;
+                    live[i] = true;
+                }
+            }
+        }
         let mut g = lock(state());
+        for (t, on) in g.stn.iter_mut().zip(live) {
+            t.chain_live = on;
+        }
         // each turret's mic: its own receive heard only while MIC ON is latched or TALKBACK held
         for (l, t) in panels[2 * LINES..].iter_mut().zip(g.stn.iter()) {
             if !t.open() { l.fill(0.0); }
@@ -964,6 +1116,24 @@ mod tests {
         assert!(close(m["LINE2"][0], 0.5), "no CUE input: PROGRAM");
         assert!(close(m["STN3"][0], 0.3 * lin(-6.0)), "a panel into a turret at its level");
         assert!(close(m["LINE3"][0], 0.0), "LINE 3 is not PNL 3's or STN 3's");
+    }
+
+    #[test]
+    fn each_turret_has_its_chain() {
+        assert_eq!((chain_module(1, 0), chain_module(1, 1), chain_module(1, 2)), ("M462B.41".into(), "M466.41".into(), "M467.41".into()));
+        assert_eq!(chain_module(8, 2), "M467.48");
+        assert_eq!(chain_source(3, 0), "wbs-coms-stnin3", "the EQ takes the turret's mic send");
+        assert_eq!(chain_source(3, 1), "wbs-rack-m462b-43", "the compressor the EQ's output");
+        assert_eq!(chain_source(3, 2), "wbs-rack-m466-43", "the gate the compressor's");
+        let v = status();
+        assert_eq!(v["stn"][2]["chain"], json!(["M462B.43", "M466.43", "M467.43"]));
+        let mut d = Map::new();
+        d.insert("rx".into(), json!({"stn3": "wbs-rack-m467-43"}));
+        assert!(post(&d).is_err(), "a turret's mic never its own chain's output");
+        d.insert("rx".into(), json!({"stn3": "wbs-rack-m467-44"}));
+        assert!(post(&d).is_ok(), "another turret's chain is any flow");
+        d.insert("rx".into(), json!({"stn3": ""}));
+        post(&d).unwrap();
     }
 
     #[test]

@@ -25,6 +25,12 @@
  *                  stn<n>, latched), TALKBACK (held open while pressed), SPEAKER LEVEL and HEADSET L / R (what it
  *                  hears, its own STN n mix, on wbs-coms-stn<n>). Its own tab; POP OUT under its bottom screw puts it
  *                  alone in a window at ward-beck.ca/M7886.<n>.
+ *   CHAIN ×8       beside each turret its mic's processing (user, 2026-12-10: "Right beside each announcer turret I would like
+ *                  an EQ and Compressor and GATE. So turret then channel of processing for the microphone", "each turret
+ *                  needs this rack setup so now 8 racks"): M462B.<40+n> EQ → M466.<40+n> compressor (its M466M meter
+ *                  beside it) → M467.<40+n> gate, the insert racks' own faces and DSP (src/modules/insert-rack.ts,
+ *                  hosted in this bay: InsertHost). The TAP wires them (COMS rust wire_chains) and hears STN n's mic
+ *                  through them; each module's IN key is its bypass. Turret n starts a rack of its own: 4 + 4 modules.
  *   MATRIX ×2      the 32ME's kind of screen, five modules wide each, a whole rack together: every source × destination
  *                  (32 × 41), the rows split over the two (TALK · PROGRAM · LINES · PANELS, then TURRETS · ROUTER), the
  *                  columns grouped (TALK BUSES · LINES · PANELS · TURRETS · PARTY · IFB · AUX); lit when on, its send
@@ -35,7 +41,7 @@
  * drawn in colour, nothing lit, and the receivers say 'no TAP'.
  */
 
-import { installKnobDefs, panelHtml, toT, fromT, rxScrew, rxSlotOpen, rxScrewClick, moveVane, vuSize, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
+import { InsertRack, installKnobDefs, panelHtml, toT, fromT, rxScrew, rxSlotOpen, rxScrewClick, moveVane, vuSize, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
 import { racks } from '../../src/audio/engine/racks';
 import { WBS_LOGO_PATH } from '../../src/views/xtm/lib/wbs-logo';
 import { shownFrames, putVar } from '../../src/modules/visible-loop';
@@ -49,6 +55,11 @@ import { openDotKeyboard, type DotKeyboard } from '../../src/views/xtm/lib/dot-k
 import { editTape, maskingTape, tapeBusy, tapeStore } from '../../src/modules/masking-tape';
 import { mountMc3 } from './mc3';
 import { PANEL, popOutPanel, panelOut, onPanels, panelUrl } from '../../src/app/lower-unit-switcher';
+import { M462B } from '../../Filters.WBSps.ca/web/M462B';
+import { M466 } from '../../Compressor.WBSps.ca/web/M466';
+import { m466m } from '../../Compressor.WBSps.ca/web/M466M';
+import { M467 } from '../../Compressor.WBSps.ca/web/M467';
+import type { InsertFace } from '../../src/modules/insert-rack';
 
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -477,6 +488,13 @@ function knobOf(mod: string, key: string): { k: PanelKnob; get: () => number; se
   return null;
 }
 
+/** Turret n's mic chain (the TAP's COMS chain_module): EQ, compressor and its meter, gate; ids M462B.<40+n> … */
+const chainFaces = (n: number): InsertFace[] => [
+  { ...M462B, id: `M462B.${40 + n}` }, { ...M466, id: `M466.${40 + n}` }, m466m(`M466.${40 + n}`), { ...M467, id: `M467.${40 + n}` },
+];
+/** an event on a turret's chain: its own rack (InsertRack) handles it, not the INTERCOM */
+const onChain = (e: Event | Element): boolean => !!((e instanceof Element ? e : e.target) as Element | null)?.closest?.('.coms-chain');
+
 /** Which modules a view draws: the COMS rack (M451, lines, MATRIX), or the two IFBs (the Monitoring rack's). */
 export interface ComsViewOptions { part?: 'coms' | 'ifb' }
 
@@ -485,6 +503,12 @@ export class ComsView {
   /** what the lamps last drew from: the client's answer count, the rack's element */
   private stamp = -1;
   private drawn: Element | null = null;
+  /** each turret's mic chain: its own element (display: contents) kept across draws, its rack driving it */
+  private chains: HTMLElement[] = [];
+  /** the turrets whose chain shows a module's deep settings: the turret makes way for them (its rack's first place) */
+  private deepChain = new Set<number>();
+  /** each turret as last drawn (kept while its chain's deep settings stand in its place) */
+  private stnParts: string[] = [];
   constructor(private el: HTMLElement, private opts: ComsViewOptions = {}) {}
 
   build(): this {
@@ -496,24 +520,38 @@ export class ComsView {
     coms.watch(seen);
     racks.onChange(() => this.render()); // the flows the receivers offer
     racks.watch(seen);
+    // the turrets' chains (not in the Monitoring rack's IFBs, nor a lone panel's window)
+    if (this.opts.part !== 'ifb' && !PANEL) {
+      this.chains = LINES.map((n) => {
+        const c = document.createElement('div');
+        c.className = 'coms-chain';
+        c.dataset.comsChain = String(n);
+        new InsertRack(c, chainFaces(n), 'TR', { seen, rack: n, places: 4, deepBreak: n === 1 ? 'page' : 'rack',
+          onDeep: (id) => { if (id) this.deepChain.add(n); else this.deepChain.delete(n); this.hideTurrets(); } }).build();
+        return c;
+      });
+    }
     this.render();
     this.el.addEventListener('click', (e) => {
+      if (onChain(e)) return;
       // under the bottom screw (user, 2026-12-06: "click the screw to 'Get to the bottom of that'"): the line alone in its own window
       const po = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-popout]');
       if (po) { e.preventDefault(); popOutPanel(po.dataset.comsPopout!, coms.online); return; }
       if (!this.tape(e) && !this.order(e) && !this.test(e) && !this.rename(e) && !this.pickInput(e)) this.click(e); });
-    this.el.addEventListener('contextmenu', (e) => { if (!this.order(e)) this.test(e); });
-    this.el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !this.order(e) && !this.pickInput(e)) this.rename(e); });
+    this.el.addEventListener('contextmenu', (e) => { if (!onChain(e) && !this.order(e)) this.test(e); });
+    this.el.addEventListener('keydown', (e) => { if (!onChain(e) && (e.key === 'Enter' || e.key === ' ') && !this.order(e) && !this.pickInput(e)) this.rename(e); });
     this.el.addEventListener('change', (e) => {
+      if (onChain(e)) return;
       const t = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-coms-rx]');
       if (t) coms.set({ rx: { [t.dataset.comsRx!]: t.value } });
     });
     this.el.addEventListener('dblclick', (e) => {
+      if (onChain(e)) return;
       const x = (e.target as HTMLElement).closest<HTMLElement>('[data-xp]');
       if (x) coms.set({ xp: { src: x.dataset.src, dst: x.dataset.dst, db: 0 } });
     });
-    this.el.addEventListener('pointerdown', (e) => this.drag(e));
-    this.el.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
+    this.el.addEventListener('pointerdown', (e) => { if (!onChain(e)) this.drag(e); });
+    this.el.addEventListener('wheel', (e) => { if (!onChain(e)) this.wheel(e); }, { passive: false });
     registerApiHover((el) => this.apiOf(el));
     // lazy: a frame loop only while on screen, and it draws only when the TAP said something new (or the rack was drawn again)
     shownFrames(seen, () => {
@@ -732,6 +770,8 @@ export class ComsView {
         <div class="wbs-mod-grp ir-panel-grp mc3-face"><div class="mc3-crt"><div class="mc3-glass" data-mc3></div></div></div>
       </section></div>`;
     const stations = LINES.map((n) => {
+      // its chain's deep settings in its place: the turret as it was (hidden, hideTurrets), not swapped for a new one
+      if (this.deepChain.has(n) && this.stnParts[n - 1]) return this.stnParts[n - 1]!;
       const t = s.stn[n - 1]!;
       faceW = SW;
       const out = this.slot(PANEL ? '' : this.pick(`stn${n}` as RxSlot, `ANNOUNCER ${n} MIC`) + `<div class="ir-tx" title="hears ${esc(t.flow)}">${esc(t.flow)}</div>`,
@@ -740,10 +780,12 @@ export class ComsView {
           mic_on: t.mic, mic_off: !t.mic, talkback: t.talkback, spk_db: t.spk_db, hs_l_db: t.hs_l_db, hs_r_db: t.hs_r_db,
         })), stnExtra(n)), 4);
       faceW = W;
-      // the stations start a tab of their own
-      return (n === 1 ? out.replace('data-rack-units="4"', 'data-rack-units="4" data-rack-break="page"') : out)
-        .replace('class="wbs-mod ir-mod coms-mod"', 'class="wbs-mod ir-mod coms-mod coms-stn"');
+      // the stations start a tab of their own, each a rack of its own: the turret then its mic's chain
+      return (this.stnParts[n - 1] = out.replace('data-rack-units="4"', `data-rack-units="4" data-rack-break="${n === 1 ? 'page' : 'rack'}"`)
+        .replace('class="wbs-mod ir-mod coms-mod"', 'class="wbs-mod ir-mod coms-mod coms-stn"'));
     });
+    // each turret then its chain (its own element, put in after the mount)
+    const turrets = stations.flatMap((h, i) => (this.chains[i] ? [h, `<div class="coms-chain" data-coms-chain="${i + 1}"></div>`] : [h]));
     // a lone panel at its own address: only that module
     if (PANEL && this.opts.part !== 'ifb') {
       this.mount([...lines.filter((_, i) => `M494.${LINES[i]}` === PANEL), ...stations.filter((_, i) => `M7886.${LINES[i]}` === PANEL)]);
@@ -751,9 +793,18 @@ export class ComsView {
     }
     this.mount(this.opts.part === 'ifb' ? ifbs : [m451, ...lines,
       // the MATRIX a rack of its own (two halves, five wide each), its way back on its right half
-      jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→'), matrix, matrix2, ...tests, mc3, ...stations, ...panels]);
+      jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→'), matrix, matrix2, ...tests, mc3, ...turrets, ...panels]);
+    // the chains' own elements in their places (a new bay came with empty stand-ins)
+    this.el.querySelectorAll<HTMLElement>('.coms-chain').forEach((ph) => { const c = this.chains[+ph.dataset.comsChain! - 1]; if (c && ph !== c) ph.replaceWith(c); });
+    this.hideTurrets();
     const glass = this.el.querySelector<HTMLElement>('[data-mc3]');
     if (glass) mountMc3(glass);
+  }
+
+  /** A turret whose chain shows a module's deep settings makes way for them (they stand in its rack's first place);
+   *  the element stays, its tab (data-rack-page) with it, so TURRETS still names that tab. */
+  private hideTurrets(): void {
+    LINES.forEach((n) => this.el.querySelector(`[data-coms="M7886.${n}"]`)?.closest('.ir-slot')?.classList.toggle('coms-deep-hide', this.deepChain.has(n)));
   }
 
   /** What each module last drew, in order. */
@@ -947,7 +998,7 @@ export class ComsView {
 
   /** What a COMS control is on the Audio Tap, for the card a resting pointer opens (src/app/api-hover.ts). */
   private apiOf(el: Element): ApiTarget | null {
-    if (!this.el.contains(el)) return null;
+    if (!this.el.contains(el) || onChain(el)) return null;
     const h = el as HTMLElement;
     const mod = h.closest<HTMLElement>('[data-coms]') ?? h.closest('.ir-slot')?.querySelector<HTMLElement>('[data-coms]');
     const module = mod?.getAttribute('aria-label') ?? 'INTERCOM';
