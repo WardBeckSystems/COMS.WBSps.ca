@@ -27,7 +27,9 @@ export const IFBS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 /** … then the eight IFBs and the faders' AUX 1-4 (user, 2026-12-09: "none of those show up on the matrix", "talk to
  *  the AUX busses from the matrix"; the TAP's COMS.WBSps.ca/rust DESTS) */
 export const DESTS = ['TB1', 'TB2', 'TB3', 'TB4', ...each('LINE'), ...each('PNL'), ...each('STN'), 'PARTY',
-  'IFB1', 'IFB2', 'IFB3', 'IFB4', 'IFB5', 'IFB6', 'IFB7', 'IFB8', 'AUX1', 'AUX2', 'AUX3', 'AUX4'] as const;
+  'IFB1', 'IFB2', 'IFB3', 'IFB4', 'IFB5', 'IFB6', 'IFB7', 'IFB8', 'AUX1', 'AUX2', 'AUX3', 'AUX4',
+  // a key per loudspeaker zone (user, 2026-12-10: "each outspeaker M495 needs a key on the intercom"): zone n's talkback
+  'ZONE1', 'ZONE2', 'ZONE3', 'ZONE4', 'ZONE5', 'ZONE6', 'ZONE7', 'ZONE8', 'ZONE9', 'ZONE10', 'ZONE11', 'ZONE12', 'ZONE13', 'ZONE14', 'ZONE15', 'ZONE16'] as const;
 export type Src = typeof SOURCES[number];
 export type Dst = typeof DESTS[number];
 type N = typeof LINES[number];

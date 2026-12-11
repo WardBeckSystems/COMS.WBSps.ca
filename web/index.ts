@@ -73,11 +73,17 @@ const setName = (d: string, v: string) => {
   if (v) names[d] = v; else delete names[d];
   try { localStorage.setItem(NAMES_KEY, JSON.stringify(names)); } catch { /* private window: this visit only */ }
 };
-const nice = (d: string) => names[d] ?? d.replace(/^(TB|LINE|PNL|STN|IFB|AUX)(\d)$/, '$1 $2');
+const nice = (d: string) => names[d] ?? zoneName(d) ?? d.replace(/^(TB|LINE|PNL|STN|IFB|AUX|ZONE)(\d+)$/, '$1 $2');
+/** a ZONE key named as its M495 (the place's zone: MAINS, PRESS …), kept by loudspeakers.ts in xtm.coms.zones */
+const zoneName = (d: string): string | undefined => {
+  const m = /^ZONE(\d+)$/.exec(d);
+  if (!m) return undefined;
+  try { return (JSON.parse(localStorage.getItem('xtm.coms.zones') || '[]') as string[])[+m[1]! - 1]; } catch { return undefined; }
+};
 /** what a destination is, for its title: each kind of panel its module, an AUX the faders' bus */
 const KIND_MODEL: Record<string, string> = { LINE: 'M494 line', PNL: 'M7880 panel', STN: 'M7886 turret' };
 const kindOf = (d: string): [Kind, number] | null => { const m = /^(LINE|PNL|STN)(\d)$/.exec(d); return m ? [m[1] as Kind, +m[2]!] : null; };
-const whatIs = (d: string) => (kindOf(d) ? ` · ${KIND_MODEL[kindOf(d)![0]]} ${kindOf(d)![1]}` : /^AUX\d$/.test(d) ? ' · the faders\' AUX bus (before its M479)' : /^IFB\d$/.test(d) ? ' · straight into the IFB (its program ducks)' : '');
+const whatIs = (d: string) => (kindOf(d) ? ` · ${KIND_MODEL[kindOf(d)![0]]} ${kindOf(d)![1]}` : /^AUX\d$/.test(d) ? ' · the faders\' AUX bus (before its M479)' : /^IFB\d$/.test(d) ? ' · straight into the IFB (its program ducks)' : /^ZONE\d+$/.test(d) ? ' · talk to this loudspeaker zone (its M495: the programme dips)' : '');
 /** the router's transmitters on the matrix, by the names the router gives them (WebRouter SHORT_OUT) */
 const ROUTER_NAME: Record<string, string> = { 'MXL67-1': 'Repeater', 'MXL67-2': '1 kHz', 'MXL67-3': '400 Hz', 'MXL67-4': 'Bit Spitter', 'MXL67-5': 'Network', 'MXL67-6': 'MoIP' };
 /** The MATRIX's rows in sections (the M451's two, then each kind of panel, the router), split over its two halves after
@@ -88,7 +94,8 @@ const SRC_GROUPS: [string, string[]][] = [['', ['TALK', 'PROGRAM']],
 /** … and its columns, grouped under a header row */
 const DEST_GROUPS: [string, string[]][] = [['TB', DESTS.filter((d) => d.startsWith('TB'))],
   ...KINDS.map((k): [string, string[]] => [{ LINE: 'LINES', PNL: 'PANELS', STN: 'TURRETS' }[k], LINES.map((n) => `${k}${n}`)]),
-  ['PTY', ['PARTY']], ['IFB', DESTS.filter((d) => d.startsWith('IFB'))], ['AUX', DESTS.filter((d) => d.startsWith('AUX'))]];
+  ['PTY', ['PARTY']], ['IFB', DESTS.filter((d) => d.startsWith('IFB'))], ['AUX', DESTS.filter((d) => d.startsWith('AUX'))],
+  ['ZONE', DESTS.filter((d) => d.startsWith('ZONE'))]];
 /** the first column of each group: a rule down its left */
 const GROUP_START = new Set(DEST_GROUPS.map(([, ds]) => ds[0]!));
 const dB = (v: number) => (v <= -59.9 ? '−∞' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(Math.abs(v) < 10 && v % 1 ? 1 : 0)}`);
