@@ -22,7 +22,7 @@
  *   IFB ×2         (in the Monitoring rack) the headphone interrupt: a program receiver, the bus that interrupts it, how far it goes DOWN.
  *   M7886 ×8       ANNOUNCER TURRET (user, 2026-12-06: "These are Announcer Turrets", "new number"; "this should be a turret as well, I would like a rack of these in the intercoms",
  *                  "4 modules wide that can pop out") STN n: the speaker grille, MIC ON / OFF (its mic, receiver
- *                  stn<n>, latched), TALKBACK (held open while pressed), SPEAKER LEVEL and HEADSET L / R (what it
+ *                  stn<n>, latched), TALKBACK (momentary: open while held), SPEAKER LEVEL and HEADSET L / R (what it
  *                  hears, its own STN n mix, on wbs-coms-stn<n>). Its own tab; POP OUT under its bottom screw puts it
  *                  alone in a window at ward-beck.ca/M7886.<n>.
  *   CHAIN ×8       beside each turret its mic's processing (user, 2026-12-10: "Right beside each announcer turret I would like
@@ -33,7 +33,8 @@
  *                  through them; each module's IN key is its bypass. Turret n starts a rack of its own: 4 + 4 modules.
  *   M755 ×8        TALLY beside each turret (user, 2026-12-10: "the module beside the turret should be the TALLY module …
  *                  a BIG LIGHT that turns on when the mic turns on … a FLICK button square one that flicks the tally
- *                  light"; "green when the mic is on, the light is white when off … and yellow when talking back"): the
+ *                  light"; "green when the mic is on, the light is white when off … and yellow when talking back"; 2026-12-12: "MIC on
+ *                  is RED... mic off is green"): the
  *                  archive's M755 1-Lamp Driver Module (1971), one big lamp, and FLICK (blinks it while held, three
  *                  blinks at least). Its lamps are IS-07 tallies like every other (NMOS-IS-07 tally.ts).
  *   MATRIX ×2      the 32ME's kind of screen, five modules wide each, a whole rack together: every source × destination
@@ -319,7 +320,7 @@ const STN_PANEL: Panel = {
     { kind: 'text', at: [118, 88.5], s: 'ON', size: 3.4 },
     { kind: 'push', key: 'mic_off', label: 'MIC OFF', at: [118, 72], d: 15, colour: 'black' },
     { kind: 'text', at: [118, 60.5], s: 'OFF', size: 3.4 },
-    { kind: 'push', key: 'talkback', label: 'TALKBACK: tap to latch the mic open, tap again to let go; hold to talk only while held', at: [145, 72], d: 15, colour: 'black' },
+    { kind: 'push', key: 'talkback', label: 'TALKBACK: hold to talk (momentary)', at: [145, 72], d: 15, colour: 'black' },
     { kind: 'text', at: [145, 60.5], s: 'TALKBACK', size: 3.4 },
     STN_KNOB('spk_db', 'SPEAKER LEVEL', 20), { kind: 'text', at: [20, 20.5], s: 'SPEAKER LEVEL', size: 3 },
     STN_KNOB('hs_l_db', 'HEADSET L', 46), { kind: 'text', at: [46, 20.5], s: 'L', size: 3 },
@@ -327,7 +328,7 @@ const STN_PANEL: Panel = {
     { kind: 'text', at: [59, 14], s: 'HEADSET', size: 3 },
   ],
 };
-/** The M755 TALLY beside turret n: one big lamp (white: mic off, green: mic on, yellow: TALKBACK held) and FLICK. */
+/** The M755 TALLY beside turret n: one big lamp (green: mic off, RED: mic on, on air; yellow: TALKBACK held) and FLICK. */
 const TALLY_PANEL: Panel = {
   w: W, top: 128, bottom: 4,
   items: [
@@ -335,13 +336,11 @@ const TALLY_PANEL: Panel = {
     { kind: 'text', at: [W / 2, 28.5], s: 'FLICK', size: 3.4 },
   ],
 };
-/** the big lamp: mic on lights it green, TALKBACK yellow over it; unlit it shows white */
+/** the big lamp: mic on lights it red (user, 2026-12-12: "MIC on is RED... mic off is green"), TALKBACK yellow over it; unlit it shows green */
 const tallyExtra = (n: number) =>
-  `<div class="coms-tally" data-ir-lamp="mic" style="${box(4.3, 118, 36.3, 54)}" title="${esc(`TALLY: announcer ${n}'s mic (green on, yellow talkback, white off)`)}"><i class="coms-tally-tb" data-ir-lamp="tb"></i></div>`;
+  `<div class="coms-tally" data-ir-lamp="mic" style="${box(4.3, 118, 36.3, 54)}" title="${esc(`TALLY: announcer ${n}'s mic (red on, yellow talkback, green off)`)}"><i class="coms-tally-tb" data-ir-lamp="tb"></i></div>`;
 /** FLICK: the tally blinks while the key is held, three blinks at least */
 const FLICK_MIN_MS = 900;
-/** a TALKBACK press shorter than this latches it; longer, it is open only while held */
-const TALK_TAP_MS = 400;
 function flick(lamp: HTMLElement | null, held?: Promise<void>): void {
   if (!lamp) return;
   lamp.classList.add('coms-flick');
@@ -604,7 +603,16 @@ export class ComsView {
       if (po) { e.preventDefault(); popOutPanel(po.dataset.comsPopout!, coms.online); return; }
       if (!this.tape(e) && !this.order(e) && !this.test(e) && !this.rename(e) && !this.pickInput(e)) this.click(e); });
     this.el.addEventListener('contextmenu', (e) => { if (!onChain(e) && !this.order(e)) this.test(e); });
-    this.el.addEventListener('keydown', (e) => { if (!onChain(e) && (e.key === 'Enter' || e.key === ' ') && !this.order(e) && !this.pickInput(e)) this.rename(e); });
+    // TALKBACK from the keyboard: open while Space / Enter is held
+    const tbKey = (e: KeyboardEvent, on: boolean) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-ir-key="talkback"][data-ir-mod^="M7886."]');
+      if (!b || (e.key !== ' ' && e.key !== 'Enter')) return false;
+      e.preventDefault();
+      if (!e.repeat && coms.online) { coms.set({ stn: { n: +b.dataset.irMod!.slice(6), talkback: on } }); b.classList.toggle('active', on); }
+      return true;
+    };
+    this.el.addEventListener('keyup', (e) => { tbKey(e, false); });
+    this.el.addEventListener('keydown', (e) => { if (tbKey(e, true)) return; if (!onChain(e) && (e.key === 'Enter' || e.key === ' ') && !this.order(e) && !this.pickInput(e)) this.rename(e); });
     this.el.addEventListener('change', (e) => {
       if (onChain(e)) return;
       const t = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-coms-rx]');
@@ -939,8 +947,7 @@ export class ComsView {
     } else if (mod.startsWith('M7886.')) {
       const n = +mod.slice(6);
       if (key === 'mic_on' || key === 'mic_off') coms.set({ stn: { n, mic: key === 'mic_on' } });
-      // TALKBACK from the keyboard: latch / let go (a pointer works it on pointerdown, drag())
-      else if (key === 'talkback' && (e as MouseEvent).detail === 0) coms.set({ stn: { n, talkback: !s.stn[n - 1]?.talkback } });
+      // TALKBACK is momentary: a pointer holds it (drag()), the keyboard while Space / Enter is down (the keydown below)
     } else if (mod.startsWith('M755.')) {
       // FLICK from the keyboard (a pointer flicks on pointerdown, drag())
       if (key === 'flick' && (e as MouseEvent).detail === 0) flick(t.closest('.coms-mod')?.querySelector<HTMLElement>('.coms-tally') ?? null);
@@ -996,17 +1003,15 @@ export class ComsView {
       return;
     }
     if (!coms.online) return;
-    // a station's TALKBACK latches (user, 2026-12-10: "talk back on the announcer turret is not latching"): a tap
-    // latches it on, a tap again lets it go; held longer than a tap it is open only while held
+    // a station's TALKBACK is momentary (user, 2026-12-12: "talkback is not latching, momentary"; it latched from
+    // 2026-12-10): open while held, shut when let go
     const tb = (e.target as HTMLElement).closest<HTMLElement>('button[data-ir-key="talkback"][data-ir-mod^="M7886."]');
     if (tb) {
       const n = +tb.dataset.irMod!.slice(6);
       tb.setPointerCapture(e.pointerId);
-      if (coms.s.stn[n - 1]?.talkback) { coms.set({ stn: { n, talkback: false } }); tb.classList.remove('active'); return; }
       coms.set({ stn: { n, talkback: true } });
       tb.classList.add('active');
-      const t0 = performance.now();
-      const up = () => { if (performance.now() - t0 > TALK_TAP_MS) { coms.set({ stn: { n, talkback: false } }); tb.classList.remove('active'); } };
+      const up = () => { coms.set({ stn: { n, talkback: false } }); tb.classList.remove('active'); };
       tb.addEventListener('pointerup', up, { once: true });
       tb.addEventListener('pointercancel', up, { once: true });
       return;
@@ -1129,7 +1134,7 @@ export class ComsView {
     }
     if (m.startsWith('M7886.')) {
       const n = +m.slice(6), t = coms.s.stn[n - 1]!;
-      if (key === 'talkback') return post('TALKBACK', String(t.talkback), 'a tap latches it, a tap again lets go; held: true while held', { stn: { n, talkback: true } }, `stn[${n - 1}].talkback`);
+      if (key === 'talkback') return post('TALKBACK', String(t.talkback), 'momentary: true while held', { stn: { n, talkback: true } }, `stn[${n - 1}].talkback`);
       return post(key === 'mic_on' ? 'MIC ON' : 'MIC OFF', t.mic ? 'mic on' : 'mic off', 'mic: true | false', { stn: { n, mic: key === 'mic_on' } }, `stn[${n - 1}].mic`);
     }
     if (/^(M494|M7880)\./.test(m)) {
