@@ -7,8 +7,13 @@ use wbs_plugin::{json_reply, Plugin, RouteResult};
 struct ComsPlugin;
 
 impl Plugin for ComsPlugin {
+    wbs_plugin::endpoints!();
     fn name(&self) -> &'static str {
         "coms"
+    }
+
+    fn devices(&self) -> Vec<wbs_plugin::Device> {
+        crate::devices()
     }
 
     fn get(&self, path: &str, _query: &str) -> Option<RouteResult> {

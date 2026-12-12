@@ -310,6 +310,87 @@ pub fn status() -> Value {
     lock(state()).json()
 }
 
+/// The devices the COMS engine made (GET /api/plugins): the M451 master, the eight M494 lines, the eight M7880 panels,
+/// the eight M7886 turrets, the eight IFBs and the matrix. Cheap: the state under its lock (no sound-card scan).
+pub fn devices() -> Vec<wbs_plugin::Device> {
+    devices_of(&lock(state()))
+}
+
+fn devices_of(g: &Coms) -> Vec<wbs_plugin::Device> {
+    use wbs_plugin::Device;
+    let rx = |k: &str| g.rx.get(k).cloned().unwrap_or_default();
+    let reads = |ks: &[String]| ks.iter().map(|k| rx(k)).filter(|f| !f.is_empty()).collect::<Vec<_>>();
+    let ep = |id: &str| vec![format!("/api/coms#{id}")];
+    let mut v = vec![Device {
+        id: "m451".into(),
+        label: "M451 MASTER".into(),
+        kind: "intercom-master".into(),
+        on: g.op_talk || g.prod_talk,
+        writes: ["TB1", "TB2", "TB3", "TB4", "PARTY"].iter().map(|d| flow_id(d)).collect(),
+        reads: reads(&["op".into(), "prod".into(), "program".into()]),
+        endpoints: ep("m451"),
+        extra: json!({"op_talk": g.op_talk, "prod_talk": g.prod_talk, "slate": g.slate, "threshold_db": g.threshold_db, "level_db": g.level_db}),
+    }];
+    for (kind, model, label) in [("LINE", "intercom-line", "M494 LINE"), ("PNL", "intercom-panel", "M7880 PANEL")] {
+        for n in 1..=LINES {
+            let id = format!("{}{n}", kind.to_ascii_lowercase());
+            let ks = [id.clone(), cue_slot(&format!("{kind}{n}")).unwrap_or_default()];
+            v.push(Device {
+                label: format!("{label} {n}"),
+                kind: model.into(),
+                on: !rx(&id).is_empty(),
+                writes: vec![flow_id(&id)],
+                reads: reads(&ks),
+                endpoints: ep(&id),
+                extra: json!({"rx": rx(&id), "cue": rx(&ks[1])}),
+                id,
+            });
+        }
+    }
+    for (i, t) in g.stn.iter().enumerate() {
+        let n = i + 1;
+        let id = format!("stn{n}");
+        let mut r = reads(std::slice::from_ref(&id));
+        r.push(rack_out(&chain_module(n, CHAIN.len() - 1)));
+        v.push(Device {
+            label: format!("M7886 ANNOUNCER {n}"),
+            kind: "announcer-turret".into(),
+            on: t.open(),
+            writes: vec![flow_id(&id), flow_id(&format!("mic{n}")), flow_id(&format!("stnin{n}"))],
+            reads: r,
+            endpoints: ep(&id),
+            extra: json!({"mic": t.mic, "talkback": t.talkback, "chain": (0..CHAIN.len()).map(|k| chain_module(n, k)).collect::<Vec<_>>(), "chain_live": t.chain_live}),
+            id,
+        });
+    }
+    for (i, f) in g.ifb.iter().enumerate() {
+        let n = i + 1;
+        let id = format!("ifb{n}");
+        v.push(Device {
+            label: format!("IFB {n}"),
+            kind: "ifb".into(),
+            on: !rx(&id).is_empty(),
+            writes: vec![flow_id(&id)],
+            reads: reads(&[id.clone(), format!("ret{n}")]),
+            endpoints: ep(&id),
+            extra: json!({"order": f.order, "depth_db": f.depth_db, "keyed": f.live.is_some()}),
+            id,
+        });
+    }
+    let on = g.xp.values().filter(|x| x.on).count();
+    v.push(Device {
+        id: "matrix".into(),
+        label: "MATRIX".into(),
+        kind: "matrix".into(),
+        on: on > 0,
+        writes: DESTS.iter().filter(|d| d.starts_with("AUX") || d.starts_with("ZONE")).map(|d| flow_id(d)).collect(),
+        reads: ROUTER.iter().map(|(_, f)| f.to_string()).collect(),
+        endpoints: ep("matrix"),
+        extra: json!({"sources": SOURCES.len(), "dests": DESTS.len(), "crosspoints_on": on}),
+    });
+    v
+}
+
 fn f(d: &Value, lo: f64, hi: f64, what: &str) -> Result<f64, String> {
     d.as_f64().map(|v| v.clamp(lo, hi)).ok_or(format!("{what} must be a number"))
 }
@@ -1027,6 +1108,21 @@ mod tests {
         d.insert("ifb".into(), json!({"n": 1, "slot": 1, "input": "nowhere"}));
         assert!(post(&d).is_err(), "only buses and sources");
         assert_eq!(ifb_default("TB2"), ["TB2", "TB1", "TB3", "TB4", "PARTY"].map(String::from));
+    }
+
+    #[test]
+    fn devices_master_lines_panels_turrets_ifbs_matrix() {
+        let d = devices_of(&Coms::new());
+        let ids: Vec<&str> = d.iter().map(|x| x.id.as_str()).collect();
+        let mut want = vec!["m451".to_string()];
+        for k in ["line", "pnl", "stn", "ifb"] {
+            want.extend((1..=8).map(|n| format!("{k}{n}")));
+        }
+        want.push("matrix".into());
+        assert_eq!(ids, want);
+        let kind = |id: &str| d.iter().find(|x| x.id == id).unwrap().kind.clone();
+        assert_eq!([kind("m451"), kind("line3"), kind("ifb8"), kind("matrix")], ["intercom-master", "intercom-line", "ifb", "matrix"]);
+        assert_eq!(d[1].writes, ["wbs-coms-line1"]);
     }
 
     #[test]
