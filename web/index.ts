@@ -61,7 +61,7 @@ import { coms, SOURCES, DESTS, LINES, IFBS, KINDS, type Kind, type RxSlot } from
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
 import { openDotKeyboard, type DotKeyboard } from '../../src/views/xtm/lib/dot-keyboard';
 import { editTape, maskingTape, tapeBusy, tapeStore } from '../../src/modules/masking-tape';
-import { mountMc3 } from './mc3';
+import { mountMc3, setMcrVenue, venuePickerHtml } from './mc3';
 import { PANEL, popOutPanel, panelOut, onPanels, panelUrl } from '../../src/app/lower-unit-switcher';
 import { M462B } from '../../Filters.WBSps.ca/web/M462B';
 import { M466 } from '../../Compressor.WBSps.ca/web/M466';
@@ -844,6 +844,7 @@ export class ComsView {
       <section class="wbs-mod ir-mod coms-mod" data-coms="MC3" aria-label="MICROCOM III Assignment Software" title="MicroCOM III: the intercom matrix's assignment software (click the screen to type; Alt+1 … Alt+0 = F1 … F10)">
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>MICROCOM III</span></div>
         <div class="wbs-mod-does">Assignment Software</div>
+        <div class="wbs-mod-grp mc3-mcr" data-title="MASTER CONTROL">${venuePickerHtml()}</div>
         <div class="wbs-mod-grp ir-panel-grp mc3-face"><div class="mc3-crt"><div class="mc3-glass" data-mc3></div></div></div>
       </section></div>`;
     const stations = LINES.map((n) => {
@@ -878,6 +879,11 @@ export class ComsView {
     this.hideTurrets();
     const glass = this.el.querySelector<HTMLElement>('[data-mc3]');
     if (glass) mountMc3(glass);
+    const venue = this.el.querySelector<HTMLSelectElement>('[data-mc3-venue]');
+    if (venue && !venue.dataset.wired) {
+      venue.dataset.wired = '1';
+      venue.addEventListener('change', () => { void setMcrVenue(Number(venue.value)).then((said) => console.info(`[microcom] ${said}`)); });
+    }
   }
 
   /** A turret whose chain shows a module's deep settings makes way for them (they stand in its rack's first place);

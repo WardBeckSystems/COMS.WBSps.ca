@@ -5,7 +5,7 @@
  * behind the scenes"): the MicroCOM III Assignment Software of the Microcom-Simulator repo (submodule
  * Microcom-Simulator/, src/mc3), its 80 × 25 screen on a four-module face.
  *
- * Its matrix engine (32 productions × 64 ports) runs in the Ward-Beck Audio Tap (Microcom-Simulator rust/, /api/microcom): the
+ * Its matrix engine (150 productions × 64 ports, production n venue n: every place's panels always there) runs in the Ward-Beck Audio Tap (Microcom-Simulator rust/, /api/microcom): the
  * WebSocket the software expects carried over the Tap's HTTP (open / send / poll / close). Without the Tap the
  * simulator's own engine runs in this browser (a SharedWorker, saved in IndexedDB), so the screen always works. The
  * software's status panel says which ("Matrix Engine: Ward-Beck Audio Tap" / "this browser").
@@ -19,6 +19,7 @@ import type { WsLike } from '../Microcom-Simulator/src/mc3/core/engine';
 import { CanvasRenderer } from '../Microcom-Simulator/src/mc3/canvas';
 import { keyOf } from '../Microcom-Simulator/src/mc3/webkeys';
 import { openEngineSocket } from '../Microcom-Simulator/src/local/socket';
+import { VENUES, masterControl } from '../Microcom-Simulator/src/local/venues';
 
 const DAEMON = 'http://localhost:8467';
 const API = `${DAEMON}/api/microcom`;
@@ -217,58 +218,65 @@ export interface IntercomShow {
   keys: Record<string, string[]>;
 }
 
-const TL = 0xc0;
-const SLICE = 64;
+/** The production a place is (the venues' matrix: production n venue n, data/venues.json), or -1. */
+export function productionOf(rack: string, key: string): number {
+  return VENUES.findIndex((v) => v.rack === rack && v.key === key);
+}
 
 /**
- * Load a place's show into the MICROCOM production on screen (user, 2026-12-10: "the intercom simulator that is there to
- * connect to the microcom should have shows … each show should be one of these places. when a place is changed, the
- * show should be loaded up"; names and routes): the production's name, each port's mnemonic and role, and the panels'
- * talk-listen keys (the keys a panel's station has keep their places; the other key functions stay). Through the engine
- * the screen uses: the Tap's, else this browser's. Resolves to what was loaded, or why not.
+ * The place picked shows its own production on the screen (user, 2026-12-12: "all the panels for all the events and
+ * the turrets always defined in the space"): every place is a production of its own, so nothing is loaded or written,
+ * the screen goes there (the next time it starts, or at once while it runs). Resolves to what it did.
  */
-export async function loadIntercomShow(s: IntercomShow): Promise<string> {
+export function showVenue(rack: string, key: string): string {
+  const f = productionOf(rack, key);
+  if (f < 0) return `${rack}.${key}: not a production`;
+  try { localStorage.setItem('mc3.prod', String(f + 1)); } catch { /* private window */ }
+  return `${VENUES[f]!.name} is production ${f + 1}`;
+}
+
+/** The venue MASTER CONTROL controls (as last picked here; the engine keeps it in its facMeta `controls`). */
+export function mcrVenue(): number {
+  try { return Math.max(0, Number(localStorage.getItem('mc3.mcr') ?? '0') || 0); } catch { return 0; }
+}
+
+/** The VENUE picker on the module: every venue, by its rack (a <select>, the rack draws it as a dot-matrix screen). */
+export function venuePickerHtml(): string {
+  if (masterControl() === null) return '';
+  const cur = mcrVenue();
+  const racks: [string, string][] = [['sports', 'SPORTS'], ['places', 'PLACES'], ['venue', 'VENUES']];
+  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+  return `<select class="mc3-venue" data-mc3-venue aria-label="MASTER CONTROL controls" title="MASTER CONTROL: the venue its panel's keys reach">${
+    racks.map(([r, label]) => `<optgroup label="${label}">${VENUES.map((v, i) => (v.rack === r
+      ? `<option value="${i}"${i === cur ? ' selected' : ''}>${esc(v.name)}</option>` : '')).join('')}</optgroup>`).join('')}</select>`;
+}
+
+/**
+ * MASTER CONTROL picks the venue it controls (user, 2026-12-12: "the operator should be able to change venues for
+ * control"): its panel's extended keys go to that production's panels and talent, through the engine the screen
+ * uses. Resolves to what it did, or why not.
+ */
+export async function setMcrVenue(f: number): Promise<string> {
+  try { localStorage.setItem('mc3.mcr', String(f)); } catch { /* private window */ }
   const tap = await tapHasEngine();
   const ws: WsLike = tap ? new TapSocket() : (openEngineSocket('ws://microcom/ws') as unknown as WsLike);
-  const prod = (() => { try { return Math.max(0, Number(localStorage.getItem('mc3.prod') ?? '1') - 1) || 0; } catch { return 0; } })();
-  const bus = new Map(Object.entries(s.ports).map(([b, [mn]]) => [mn, Number(b)]));
   return new Promise<string>((done) => {
     let over = false;
     const quit = (why: string) => {
-      if (over) return; // closing raises onerror too
+      if (over) return;
       over = true;
       clearTimeout(t);
       done(why);
       try { ws.close(); } catch { /* gone */ }
     };
     const t = setTimeout(() => quit('no answer from the MICROCOM engine'), 8000);
-    const send = (m: Record<string, unknown>) => ws.send(JSON.stringify(m));
     ws.onerror = () => quit('the MICROCOM engine went away');
     ws.onmessage = (ev) => {
-      let m: any;
+      let m: { t?: string; message?: string; facility?: number } | null = null;
       try { m = JSON.parse(String(ev.data)); } catch { return; }
-      if (m?.t === 'error') console.warn('[intercom show]', m);
-      if (m?.t !== 'cfg' || m.facility !== prod) return;
-      // the talk-listen keys in each panel's own key places, the show's order; the other functions left
-      const keys: Record<string, [number, number][]> = {};
-      for (const [b, [mn]] of Object.entries(s.ports)) {
-        const cur: [number, number][] | undefined = m.cfg?.keys?.[b];
-        if (!cur) continue;
-        const want = (s.keys[mn] ?? []).map((x) => bus.get(x)).filter((x): x is number => !!x);
-        let i = 0;
-        keys[b] = cur.map(([code, attr]) => (attr === TL && code > 0 && code <= SLICE ? (i < want.length ? [want[i++]!, TL] : [0, 0]) : [code, attr]));
-      }
-      send({ t: 'setcfg', facility: prod, changes: { keys } });
-      // the Tap's sends are each a POST of their own: time for the last to land before the link closes
-      setTimeout(() => quit(`${s.show} on PROD${String(prod + 1).padStart(2, '0')} (${tap ? 'Tap' : 'this browser'})`), 1500);
+      if (m?.t === 'error') quit(`MASTER CONTROL: ${m.message}`);
+      else if (m?.t === 'facmeta' && m.facility === masterControl()) quit(`MASTER CONTROL controls ${VENUES[f]?.name ?? f + 1}`);
     };
-    ws.onopen = () => {
-      send({ t: 'facmeta', facility: prod, meta: { name: s.show } });
-      const mnemonic: Record<string, string> = {}, desc: Record<string, string> = {};
-      for (const [b, [mn, role]] of Object.entries(s.ports)) { mnemonic[b] = mn.padEnd(4).slice(0, 4); desc[b] = role; }
-      send({ t: 'setcfg', facility: prod, changes: { mnemonic, desc } });
-      for (const [b, [, role]] of Object.entries(s.ports)) send({ t: 'meta', gid: prod * SLICE + Number(b), meta: { role } });
-      send({ t: 'getcfg', facility: prod });
-    };
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'mcrvenue', facility: f }));
   });
 }
