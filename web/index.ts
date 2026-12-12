@@ -506,8 +506,9 @@ const testPanel = (m: number): Panel => ({
 const testExtra = (m: number) => TEST_X.map((x, j) => {
   const i = m * 2 + j;
   // the two names stacked, each a full-width line of 16 across the 1.6" face (user, 2026-12-10: "USE THE SPACE";
-  // "stack these and make the dot matrix full width"): the left VU's on top, the right's under it
-  const [y0, y1] = j ? [121.6, 117.8] : [125.6, 121.8];
+  // "stack these and make the dot matrix full width"): the left VU's at the top, the right's at the bottom (user,
+  // 2026-12-12: "stack one at the top and one at the bottom")
+  const [y0, y1] = j ? [9.8, 6] : [125.6, 121.8];
   return screen(1.4, y0, 39.24, y1, [testName(testOn[i]!)], `VU ${i + 1}: ${testName(testOn[i]!)} (click: pick what it reads)`, 16, 'red', 1)
     .replace('class="coms-screen"', `class="coms-screen coms-test" data-coms-test="${i}" role="button" tabindex="0" aria-haspopup="listbox"`);
 }).join('');
