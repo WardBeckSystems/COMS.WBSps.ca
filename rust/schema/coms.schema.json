@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Coms",
-  "description": "The GET /api/coms reply.",
+  "description": "The GET /api/coms reply. Why: the faces poll it ten times a second.",
   "type": "object",
   "required": [
     "ab",
@@ -166,7 +166,7 @@
   },
   "definitions": {
     "HwInput": {
-      "description": "A sound card input of this machine, as a receiver value.",
+      "description": "A sound card input of this machine, as a receiver value. Why: the faces list them for each receiver.",
       "type": "object",
       "required": [
         "id",
@@ -184,7 +184,7 @@
       }
     },
     "Receiver": {
-      "description": "A receiver slot: the flow that it takes (\"\" for none) and the label of that flow.",
+      "description": "A receiver slot: the flow that it takes (\"\" for none) and the label of that flow. Why: the faces show each input.",
       "type": "object",
       "required": [
         "flow",
@@ -200,7 +200,7 @@
       }
     },
     "Xp": {
-      "description": "One crosspoint of the matrix.",
+      "description": "One crosspoint of the matrix. Why: the MATRIX face draws its keys from it.",
       "type": "object",
       "required": [
         "db",
@@ -218,7 +218,7 @@
       }
     },
     "Ifb": {
-      "description": "An IFB: its INTERRUPT ORDER (five inputs, each a gate; the first open one is heard) and how far the program goes down.",
+      "description": "An IFB: its INTERRUPT ORDER (five inputs, each a gate; the first open one is heard) and how far the program goes down. Why: the IFB face.",
       "type": "object",
       "required": [
         "bus",
@@ -296,7 +296,7 @@
       }
     },
     "Stn": {
-      "description": "An M7886 announcer turret, STN n: its mic latched (MIC ON / OFF) or held (TALKBACK), and its listening levels.",
+      "description": "An M7886 announcer turret, STN n: its mic latched (MIC ON / OFF) or held (TALKBACK), and its listening levels. Why: the turret face.",
       "type": "object",
       "required": [
         "chain",

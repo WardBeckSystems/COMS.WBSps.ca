@@ -15,14 +15,14 @@ use schemars::{JsonSchema, Map};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-/// A receiver slot: the flow that it takes ("" for none) and the label of that flow.
+/// A receiver slot: the flow that it takes ("" for none) and the label of that flow. Why: the faces show each input.
 #[derive(Serialize, JsonSchema)]
 pub struct Receiver {
     pub flow: String,
     pub label: String,
 }
 
-/// A sound card input of this machine, as a receiver value.
+/// A sound card input of this machine, as a receiver value. Why: the faces list them for each receiver.
 #[derive(Serialize, JsonSchema)]
 pub struct HwInput {
     /// The receiver value, hw:<source>.
@@ -31,7 +31,7 @@ pub struct HwInput {
     pub label: String,
 }
 
-/// One crosspoint of the matrix.
+/// One crosspoint of the matrix. Why: the MATRIX face draws its keys from it.
 #[derive(Serialize, JsonSchema)]
 pub struct Xp {
     pub on: bool,
@@ -40,7 +40,7 @@ pub struct Xp {
 }
 
 /// An IFB: its INTERRUPT ORDER (five inputs, each a gate; the first open one is heard) and how far the program goes
-/// down.
+/// down. Why: the IFB face.
 #[derive(Serialize, JsonSchema)]
 pub struct Ifb {
     /// The IFB number, 1 … 8.
@@ -68,6 +68,7 @@ pub struct Ifb {
 }
 
 /// An M7886 announcer turret, STN n: its mic latched (MIC ON / OFF) or held (TALKBACK), and its listening levels.
+/// Why: the turret face.
 #[derive(Serialize, JsonSchema)]
 pub struct Stn {
     /// The turret number, 1 … 8.
@@ -102,7 +103,7 @@ pub struct Stn {
     pub chain_live: bool,
 }
 
-/// The GET /api/coms reply.
+/// The GET /api/coms reply. Why: the faces poll it ten times a second.
 #[derive(Serialize, JsonSchema)]
 pub struct Coms {
     /// The sources of the matrix (the rows).
