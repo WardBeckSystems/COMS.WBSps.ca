@@ -465,11 +465,46 @@ fn f(d: &Value, lo: f64, hi: f64, what: &str) -> Result<f64, String> {
     d.as_f64().map(|v| v.clamp(lo, hi)).ok_or(format!("{what} must be a number"))
 }
 
+/// Refuses flow `v` for receiver `k` when a COMS output, or (for a turret's mic stn<n>) that turret's own chain
+/// output, is the flow or is on its signal path (wbs_plugin::path::upstream). Ok when the flow is empty.
+///
+/// Why: these make feedback. A loop through another application (COMS.WBSps.ca#2: a turret output out on NDI TX
+/// and back on NDI RX) shows only on the path. The caller must not hold the COMS state lock: the walk reads the
+/// COMS status. Limit: a loop through another machine has no hop on this Tap, so the walk cannot see it.
+fn feeds_back(k: &str, v: &str) -> Result<(), String> {
+    if v.is_empty() {
+        return Ok(());
+    }
+    let turret = k.strip_prefix("stn").and_then(|n| n.parse::<usize>().ok());
+    for f in wbs_plugin::path::upstream(v) {
+        let via = if f == v { String::new() } else { format!(" through {f}") };
+        if f.starts_with("wbs-coms-") {
+            return Err(format!("a COMS receiver cannot take a COMS output: {v} would feed back{via}"));
+        }
+        // A turret's mic cannot take its own chain's output. The chain takes that mic, so this makes feedback.
+        if let Some(n) = turret {
+            if (0..CHAIN.len()).any(|j| rack_out(&chain_module(n, j)) == f) {
+                return Err(format!("TURRET {n}'s mic cannot take its own chain's output: {v} would feed back{via}"));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Applies a POST /api/coms body to the state, saves it and gives the new GET reply.
 ///
 /// Why: the face, IS-07, IS-12 and LOGIC change the rack through it. It refuses a COMS output as a receiver and a
-/// turret's own chain output as its mic, because these make feedback.
+/// turret's own chain output as its mic, because these make feedback. It also refuses them further up the signal
+/// path of the flow (for example out on NDI TX and back on NDI RX), as far as the applications of this Tap tell it.
 pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
+    // The path walk asks each application, also COMS (its status), so it runs before the state lock.
+    if let Some(Value::Object(rx)) = d.get("rx") {
+        for (k, v) in rx {
+            if RX.contains(&k.as_str()) {
+                feeds_back(k, v.as_str().unwrap_or_default().trim())?;
+            }
+        }
+    }
     let mut g = lock(state());
     if let Some(Value::Object(rx)) = d.get("rx") {
         for (k, v) in rx {
@@ -477,15 +512,6 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
                 return Err(format!("no receiver '{k}' ({})", RX.join(", ")));
             }
             let v = v.as_str().unwrap_or_default().trim().to_string();
-            if v.starts_with("wbs-coms-") {
-                return Err("a COMS receiver cannot take a COMS output (it would feed back)".into());
-            }
-            // A turret's mic cannot take its own chain's output. The chain takes that mic, so this makes feedback.
-            if let Some(n) = k.strip_prefix("stn").and_then(|n| n.parse::<usize>().ok()) {
-                if (0..CHAIN.len()).any(|j| rack_out(&chain_module(n, j)) == v) {
-                    return Err(format!("TURRET {n}'s mic cannot take its own chain's output (it would feed back)"));
-                }
-            }
             g.rx.insert(k.clone(), v);
             g.labels.remove(k);
         }
@@ -598,6 +624,30 @@ mod tests {
         let mut d = Map::new();
         d.insert("rx".into(), json!({"op": "wbs-coms-tb1"}));
         assert!(post(&d).is_err(), "no feedback through a COMS output");
+    }
+
+    /// Checks the guard through another application (COMS.WBSps.ca#2): a fake NDI RX that a COMS output feeds, and
+    /// one that turret 1's chain output feeds, are refused; a clean one is taken.
+    #[test]
+    fn no_feedback_through_another_application() {
+        wbs_plugin::path::provide(|f| match f {
+            "coms-test-ndi-rx1" => Some(wbs_plugin::path::Hop::new().origin("NDI").flow("coms-test-ndi-tx1")),
+            "coms-test-ndi-tx1" => Some(wbs_plugin::path::Hop::new().flow("wbs-coms-stn1")),
+            "coms-test-ndi-rx2" => Some(wbs_plugin::path::Hop::new().flow("wbs-rack-m466-41")),
+            _ => None,
+        });
+        let rx = |k: &str, v: &str| {
+            let mut d = Map::new();
+            d.insert("rx".into(), json!({ k: v }));
+            post(&d)
+        };
+        let e = rx("line1", "coms-test-ndi-rx1").unwrap_err();
+        assert!(e.contains("through wbs-coms-stn1"), "{e}");
+        assert!(rx("stn1", "coms-test-ndi-rx2").unwrap_err().contains("TURRET 1"));
+        assert!(rx("stn2", "coms-test-ndi-rx2").is_ok(), "another turret's chain is not a loop");
+        assert!(rx("line1", "coms-test-clean").is_ok());
+        rx("stn2", "").unwrap();
+        rx("line1", "").unwrap();
     }
 
     #[test]

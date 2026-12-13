@@ -36,6 +36,12 @@ Clone with `--recursive` (or `git submodule update --init`) for `Microcom-Simula
 
 The Tap keeps the settings in `coms.json` beside its log. After a restart, every turret mic is OFF (its M755 lamp is green): MIC ON is saved but never restored, so a mic cannot go live with nobody at the turret. The levels, receivers and crosspoints come back as saved. A line that has no turret patched and no save keeps the default MIC ON.
 
+A receiver refuses a flow that would feed back (COMS#2): a COMS output (`wbs-coms-…`), or for a turret's mic its own
+chain's output, when it is the flow itself or anywhere up its signal path. The Tap walks the path through each of its
+applications (`wbs_plugin::path::upstream`), for example a turret out on NDI TX and back in on NDI RX of this Tap.
+Known limit: a loop through another machine (our NDI TX → a box elsewhere → our NDI RX) has no step on this Tap, so
+the guard cannot see it; NDI connection metadata (NDI.WBSps.ca#3) can close it later.
+
 ### Parameters
 
 Each setting of the rack is in the Tap's parameter registry (`rust/src/plugin.rs` `params()`,
