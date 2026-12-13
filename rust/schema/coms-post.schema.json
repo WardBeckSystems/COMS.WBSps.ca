@@ -45,6 +45,9 @@
     },
     "stn": {
       "$ref": "#/definitions/StnSet"
+    },
+    "ndi_line": {
+      "$ref": "#/definitions/NdiLineSet"
     }
   },
   "definitions": {
@@ -155,6 +158,30 @@
           "description": "The DIM of the speaker while the mic is open, dB (−60 … 0).",
           "type": "number",
           "format": "double"
+        }
+      }
+    },
+    "NdiLineSet": {
+      "description": "The NDI LINE preset of one coms line (ndi_line.rs, NDI.WBSps.ca#6). Why: the NDI key on the M494 sends it.",
+      "type": "object",
+      "required": [
+        "n",
+        "on"
+      ],
+      "properties": {
+        "n": {
+          "description": "The line number, 1 … 8 (NDI has 4 transmitters, so 1 … 4 work).",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "on": {
+          "description": "On: the line out on NDI TX n and its receiver NDI RX n. Off: what the preset set goes.",
+          "type": "boolean"
+        },
+        "source": {
+          "description": "The NDI source that NDI RX n takes (\"<MACHINE> (<NAME>)\"). Not sent: RX n keeps its source.",
+          "type": "string"
         }
       }
     }

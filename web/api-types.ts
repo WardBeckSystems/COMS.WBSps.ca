@@ -153,6 +153,7 @@ export interface ComsPost {
   all?: boolean;
   ifb?: IfbSet;
   stn?: StnSet;
+  ndi_line?: NdiLineSet;
 }
 
 /** A change to one crosspoint of the MATRIX. Why: each key of the M451, the turrets and the matrix sends one. */
@@ -198,4 +199,14 @@ export interface StnSet {
   hs_r_db?: number;
   /** The DIM of the speaker while the mic is open, dB (−60 … 0). */
   dim_db?: number;
+}
+
+/** The NDI LINE preset of one coms line (ndi_line.rs, NDI.WBSps.ca#6). Why: the NDI key on the M494 sends it. */
+export interface NdiLineSet {
+  /** The line number, 1 … 8 (NDI has 4 transmitters, so 1 … 4 work). */
+  n: number;
+  /** On: the line out on NDI TX n and its receiver NDI RX n. Off: what the preset set goes. */
+  on: boolean;
+  /** The NDI source that NDI RX n takes ("<MACHINE> (<NAME>)"). Not sent: RX n keeps its source. */
+  source?: string;
 }

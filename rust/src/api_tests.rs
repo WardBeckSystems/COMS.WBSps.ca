@@ -114,7 +114,9 @@ fn typed_body_parses_back() {
             all: Some(false),
             ifb: Some(IfbSet { n: 8, order: Some(vec!["TB1".into(), "PARTY".into(), String::new()]), slot: Some(5), input: Some("TB4".into()), bus: Some("TB2".into()), depth_db: Some(-12.0) }),
             stn: Some(StnSet { n: 8, mic: Some(true), talkback: Some(false), spk_db: Some(-3.0), hs_l_db: Some(-4.0), hs_r_db: Some(-5.0), dim_db: Some(-9.0) }),
+            ndi_line: Some(NdiLineSet { n: 2, on: true, source: Some("FAR (NDI 1)".into()) }),
         },
+        ComsPost { ndi_line: Some(NdiLineSet { n: 1, on: false, source: None }), ..Default::default() },
         ifb(IfbSet { n: 1, depth_db: Some(0.0), ..Default::default() }),
         ComsPost::default(),
     ];
@@ -141,6 +143,7 @@ fn parse_is_loose_and_post_is_whole() {
     assert_eq!(p(json!({"ifb": {"n": 9}})).unwrap_err(), format!("ifb.n must be 1 … {IFBS}"));
     assert_eq!(p(json!({"ifb": {"n": 1, "input": "TB1"}})).unwrap_err(), format!("ifb.slot must be 1 … {IFB_ORDER}"));
     assert_eq!(p(json!({"stn": {"n": 1, "spk_db": "loud"}})).unwrap_err(), "spk_db must be a number");
+    assert!(p(json!({"ndi_line": {"n": 2}, "rx": {"line2": "x"}})).unwrap_err().contains("send it alone"));
     // A bad stn in the same body: the crosspoint is not set.
     let mut d = Map::new();
     d.insert("xp".into(), json!({"src": "LINE7", "dst": "LINE6", "on": true}));

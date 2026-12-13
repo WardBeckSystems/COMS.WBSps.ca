@@ -248,6 +248,15 @@ const CELLS = [...LINES, 'ALL'] as const;
  */
 const KNOB_Y = 106, CUE_Y = 89, LAMP_Y = 115.5;
 /**
+ * The lines that have an NDI key: 1 … 4, one for each NDI transmitter / receiver pair (NDI.WBSps.ca has four).
+ *
+ * Why: the NDI LINE preset (NDI.WBSps.ca#6) patches LINE n to NDI RX n and out on NDI TX n. The face does not ask
+ * the NDI rack (no imports between module repos); the Tap refuses a line that NDI has no slot for.
+ */
+const NDI_LINES = 4;
+/** Tells if LINE n is on NDI now: its receiver takes NDI RX n. Why: the NDI key's lamp (if it glows it goes). */
+const onNdi = (n: number) => coms.s.rx[`line${n}` as RxSlot]?.flow === `wbs-ndi-rx${n}`;
+/**
  * Gives the two keys of cell i of a line or panel (kind k, number n): what the cell is assigned to (web/keys.ts),
  * else its default (its line; PARTY over TALK in its own cell; ALL in the ninth).
  *
@@ -329,6 +338,9 @@ const m494Panel = (n: number): Panel => ({
     // on the left and the tx and rx to the right of the bul", "the bul should be to the left edge of the pot").
     { kind: 'led', label: 'receiving', at: [8.9, LAMP_Y], colour: 'green', meter: 'rx' }, { kind: 'text', at: [13.4, LAMP_Y - 0.6], s: 'RX', size: 1.8 },
     { kind: 'led', label: 'transmitting', at: [28.3, LAMP_Y], colour: 'red', meter: 'tx' }, { kind: 'text', at: [32.8, LAMP_Y - 0.6], s: 'TX', size: 1.8 },
+    // NDI: this line out on NDI TX n and back on NDI RX n, one push (NDI.WBSps.ca#6); lines 1 … 4 only
+    ...(n <= NDI_LINES ? [{ kind: 'push', key: 'ndi', label: `NDI: this line out on NDI TX ${n} and back on NDI RX ${n}`, at: [20.32, KNOB_Y - 8.6], d: 4.8, colour: 'black' } as PanelItem,
+      { kind: 'text', at: [20.32, KNOB_Y - 4.6], s: 'NDI', size: 1.8 } as PanelItem] : []),
   ],
 });
 
@@ -1269,6 +1281,8 @@ export class ComsView {
       if (key === 'page_back' || key === 'page_next') setKeyPage(d, pageStep(keyPage(d), key === 'page_next' ? 1 : -1));
       else if (key === 'talk') coms.set({ xp: { src: 'TALK', dst: d, on: !coms.xp('TALK', d).on } });
       else if (key === 'cue') coms.set({ xp: { src: 'PROGRAM', dst: d, on: !coms.xp('PROGRAM', d).on } });
+      // NDI: the NDI LINE preset on or off; the Tap sets both sides (NDI TX n and the line's receiver NDI RX n)
+      else if (key === 'ndi') { const n = +mod.split('.')[1]!; coms.set({ ndi_line: { n, on: !onNdi(n) } }); }
       else if (key === 'party') coms.set({ xp: { src: d, dst: 'PARTY', on: !coms.xp(d, 'PARTY').on } });
       else if (key === 'talk_all' || key === 'listen_all') {
         // every other line, one crosspoint each: all on unless all are on already
@@ -1384,7 +1398,7 @@ export class ComsView {
     };
     for (const n of LINES) {
       for (const [mod, d] of [[`M494.${n}`, `LINE${n}`], [`M7880.${n}`, `PNL${n}`]]) {
-        lamps[mod!] = { talk: coms.xp('TALK', d!).on, cue: coms.xp('PROGRAM', d!).on, party: coms.xp(d!, 'PARTY').on, rx: hot(s.src_dbfs[d!]), tx: hot(s.dst_dbfs[d!]) };
+        lamps[mod!] = { talk: coms.xp('TALK', d!).on, cue: coms.xp('PROGRAM', d!).on, party: coms.xp(d!, 'PARTY').on, rx: hot(s.src_dbfs[d!]), tx: hot(s.dst_dbfs[d!]), ndi: onNdi(n) };
       }
       // a turret's RX: its mic heard (open and talking)
       lamps[`M7886.${n}`] = { rx: hot(s.src_dbfs[`STN${n}`]) };

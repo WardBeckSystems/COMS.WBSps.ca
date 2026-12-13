@@ -17,7 +17,7 @@ The command uses [test/module-test.json](test/module-test.json). It checks these
 | Check | What it checks |
 |---|---|
 | Links | Each link in the Markdown and HTML of this repository goes to a file that git tracks, and each `#anchor` to a heading |
-| `cargo test -p wbs-coms` | The crosspoints and the keys (no feedback through a COMS output). The IFB interrupt order. The devices list. Eight IFBs, each with a return. The M7880 and M7886 keys. Each panel its own endpoint. The mix-minus of each kind, and the own CUE inputs. The chain of each turret. The load of an old save. Each parameter reads a value and its body parses. |
+| `cargo test -p wbs-coms` | The crosspoints and the keys (no feedback through a COMS output). The IFB interrupt order. The devices list. Eight IFBs, each with a return. The M7880 and M7886 keys. Each panel its own endpoint. The mix-minus of each kind, and the own CUE inputs. The chain of each turret. The load of an old save. Each parameter reads a value and its body parses. The NDI LINE preset against a fake NDI rack: on sets NDI TX n, NDI RX n and the line's receiver; off clears only what it set; a loop through our own NDI TX n is refused and NDI goes back as it was. |
 | [test/check-pages.mjs](test/check-pages.mjs) | The pages of keys of the M7887 (six keys a module): BACK and NEXT loop round the three pages; BACK or NEXT glows when the page it goes to has a key that is in; the page of each line is kept across a reload |
 | The XTM, headless, on INTERCOM | At least 10 modules; M451, M7887 and MATRIX show; no part goes out of a module; no script error |
 | The XTM, headless, on MONITORING → IFB | At least 8 modules; IFB 1 and IFB 8 show; no part goes out of a module; no script error |
@@ -46,6 +46,12 @@ Start the Audio Tap (`http://localhost:8467`) and open the XTM.
 8. On a TURRETS tab, push MIC ON: make sure that the M755 lamp is red. Hold TALKBACK: the lamp is yellow.
 9. On the second tab, click MICROCOM III and type (Alt+1 … Alt+0 = F1 … F10). The status panel tells which Matrix
    Engine runs.
+10. NDI LINE (needs the NDI runtime and a second machine with an NDI receiver and sender): on the second machine send
+    an NDI source, then pick it on NDI RX 1 (MOIP → NDI). On COMS LINE 1 push NDI: it lights, NDI TX 1 sends
+    `wbs-coms-line1` with SEND on, and LINE 1's screen shows NDI RX 1. Push TALK on LINE 1 with a tone on the
+    OPERATOR mic: the second machine hears it on this machine's NDI TX 1; its source is heard back on LINE 1 (RX
+    lamp). Set NDI RX 1 to this machine's own NDI TX 1 and push NDI again: it is refused (would feed back) and
+    nothing changes. Push NDI on a lit line: it goes out, NDI TX 1 stops.
 
 Last test by hand: none recorded.
 

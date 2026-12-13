@@ -65,7 +65,8 @@
 //! {op_talk|prod_talk|slate: bool} · {threshold_db: -40…0} · {level_db: -20…10} · {xp: {src, dst, on?, db?: -60…10}}
 //! · {all: bool} · {ifb: {n: 1…8, order?: [5 inputs], slot?: 1…5, input?: TB1…TB4|PARTY|a source|"", depth_db?:
 //! -40…0}} (bus?: the first of the order, as before) · {stn: {n: 1…8, mic?: bool, talkback?: bool,
-//! spk_db?|hs_l_db?|hs_r_db?: -60…10, dim_db?: -60…0}}
+//! spk_db?|hs_l_db?|hs_r_db?: -60…10, dim_db?: -60…0}} · {ndi_line: {n: 1…4, on: bool, source?: NDI source}} (the
+//! NDI LINE preset, ndi_line.rs: LINE n out on NDI TX n and its receiver NDI RX n, NDI.WBSps.ca#6)
 //!
 //! Each line, panel and turret has a backup leg (XTM.WBSps.ca#91): the WebRTC flow wbs-webrtc-<slot> (line1 … 8,
 //! pnl1 … 8, stn1 … 8). The PCM receive is heard (A) until its write head is older than 20 ms; then the backup (B),
@@ -84,6 +85,7 @@ mod chain;
 mod engine;
 mod failover;
 mod inputs;
+mod ndi_line;
 mod plugin;
 mod store;
 mod turret;
@@ -522,8 +524,23 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
     for (k, v) in b.rx.iter().flatten() {
         feeds_back(k, v)?;
     }
+    // The NDI LINE preset sets NDI through the host, also before the lock (NDI's guard reads the COMS status). It
+    // gives the line's new receiver; nothing in COMS changes until the rest of the body is applied below.
+    let ndi_rx = match &b.ndi_line {
+        Some(l) => {
+            let k = format!("line{}", l.n);
+            let cur = lock(state()).rx.get(&k).cloned().unwrap_or_default();
+            Some((k.clone(), ndi_line::apply(l.n, l.on, l.source.as_deref(), &cur, |v| feeds_back(&k, v))?))
+        }
+        None => None,
+    };
     let mut lk = lock(state());
     let g = &mut *lk;
+    if let Some((k, v)) = ndi_rx {
+        g.labels.remove(&k);
+        g.rx.insert(k, v);
+        g.dirty = true;
+    }
     if let Some(rx) = b.rx {
         for (k, v) in rx {
             g.labels.remove(&k);

@@ -79,6 +79,18 @@ pub struct StnSet {
     pub dim_db: Option<f64>,
 }
 
+/// The NDI LINE preset of one coms line (ndi_line.rs, NDI.WBSps.ca#6). Why: the NDI key on the M494 sends it.
+#[derive(Serialize, JsonSchema, Debug, PartialEq, Clone, Default)]
+pub struct NdiLineSet {
+    /// The line number, 1 … 8 (NDI has 4 transmitters, so 1 … 4 work).
+    pub n: usize,
+    /// On: the line out on NDI TX n and its receiver NDI RX n. Off: what the preset set goes.
+    pub on: bool,
+    /// The NDI source that NDI RX n takes ("<MACHINE> (<NAME>)"). Not sent: RX n keeps its source.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
 /// The POST /api/coms body: each key that is there changes. Why: the faces send one change at a time, the parameters
 /// and scripts may send several.
 #[derive(Serialize, JsonSchema, Debug, PartialEq, Clone, Default)]
@@ -110,6 +122,8 @@ pub struct ComsPost {
     pub ifb: Option<IfbSet>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stn: Option<StnSet>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ndi_line: Option<NdiLineSet>,
 }
 
 /// Reads a number from a POST field and clamps it to lo … hi. Why: each level field of POST.
@@ -142,8 +156,8 @@ fn ifb_input(v: &Value) -> Result<String, String> {
     }
 }
 
-/// Reads a POST /api/coms body into its typed form, with the errors that `post` gives. `rx`, `xp`, `ifb` and `stn`
-/// count only when they are objects, as before.
+/// Reads a POST /api/coms body into its typed form, with the errors that `post` gives. `rx`, `xp`, `ifb`, `stn` and
+/// `ndi_line` count only when they are objects, as before.
 ///
 /// Why: `post` applies the typed form only, so each key that it reads is a key of the schema (see the module doc).
 pub fn parse(d: &Map<String, Value>) -> Result<ComsPost, String> {
@@ -198,6 +212,14 @@ pub fn parse(d: &Map<String, Value>) -> Result<ComsPost, String> {
             hs_r_db: level_at(t, "hs_r_db", -60.0, 10.0)?,
             dim_db: level_at(t, "dim_db", -60.0, 0.0)?,
         });
+    }
+    if let Some(Value::Object(l)) = d.get("ndi_line") {
+        let n = index(l, "n", LINES, format!("ndi_line.n must be 1 … {LINES}"))?;
+        if b.rx.as_ref().is_some_and(|r| r.contains_key(&format!("line{n}"))) {
+            return Err(format!("ndi_line sets the receiver of LINE {n}: send it alone, not also in rx"));
+        }
+        let source = l.get("source").map(|v| v.as_str().unwrap_or_default().trim().to_string());
+        b.ndi_line = Some(NdiLineSet { n, on: switch(l, "on").unwrap_or(true), source });
     }
     Ok(b)
 }

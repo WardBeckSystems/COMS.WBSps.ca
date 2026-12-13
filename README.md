@@ -9,7 +9,7 @@ the party bus. Each crosspoint and send level can be adjusted.
 | Module | |
 |---|---|
 | **M451 Talkback** (1977) | OPERATOR and PRODUCER mics (MXL receivers), each heard only while its key is in (the M451's muting switches); THRESHOLD of its 5:1 compressor (1 ms attack, 1 s release), LEVEL; SLATE, the 25 Hz slating oscillator 20 dB under nominal; the routing keys TB 1 … 4, PARTY, and ALL (every bus at once) |
-| **M7887 Coms Line** ×8 | a coms line's (its own model no., not the console's M494; still addressed …/M494.n) receiver (what comes back) and transmitter (`wbs-coms-line1` …). The red screen at the top shows its name, else what it receives; a click names it on the QWERTY dot keyboard (T9 offers the lines' names and what they receive; kept in this browser; the name goes on its strips, the IFB lists and the MATRIX). Under it TALK and CUE LEVEL (the RX and TX lamps at their top right) and CUE (PROGRAM down the line); below, six intercom keys: one page of three of the nine cells (a cell per coms line and the ninth ALL, every other line at once), stepped by BACK and NEXT or a tap on the red name screen (KEYS 1-3, 4-6, 7-ALL, round again; the page of each line is kept in this browser). The upper key TALKs to that line, the lower LISTENs to it, the line's own cell white (PARTY above, TALK: the M451 down the line, below). BACK or NEXT glows when the page it goes to has a key that is in. A hold or a right click on a third of the red screen assigns that key. The page has a red name screen above and a masking-tape number strip under that follows the page; a click on a yellow cell writes your own label there (Enter keeps it, Escape leaves it; kept in this browser) |
+| **M7887 Coms Line** ×8 | a coms line's (its own model no., not the console's M494; still addressed …/M494.n) receiver (what comes back) and transmitter (`wbs-coms-line1` …). The red screen at the top shows its name, else what it receives; a click names it on the QWERTY dot keyboard (T9 offers the lines' names and what they receive; kept in this browser; the name goes on its strips, the IFB lists and the MATRIX). Under it TALK and CUE LEVEL (the RX and TX lamps at their top right), NDI between them on LINE 1 … 4 (the NDI LINE preset, below; lit while the line's receiver is NDI RX n) and CUE (PROGRAM down the line); below, six intercom keys: one page of three of the nine cells (a cell per coms line and the ninth ALL, every other line at once), stepped by BACK and NEXT or a tap on the red name screen (KEYS 1-3, 4-6, 7-ALL, round again; the page of each line is kept in this browser). The upper key TALKs to that line, the lower LISTENs to it, the line's own cell white (PARTY above, TALK: the M451 down the line, below). BACK or NEXT glows when the page it goes to has a key that is in. A hold or a right click on a third of the red screen assigns that key. The page has a red name screen above and a masking-tape number strip under that follows the page; a click on a yellow cell writes your own label there (Enter keeps it, Escape leaves it; kept in this browser) |
 | **M7880 Panel** ×8 | PANELS tabs: the wide line panel, PNL n, five modules wide, each part twice the size; its own receiver (`pnl<n>`), CUE input (`pnlcue<n>`) and transmit (`wbs-coms-pnl<n>`), with the keys of the M7887 on its own PNL n |
 | **M755 Tally** ×8 | beside each turret: one big lamp (green: mic off; red: mic on; yellow: TALKBACK held) and FLICK (it blinks the lamp while held, three blinks at least). Its lamps are IS-07 tallies |
 | **IFB** ×8 | the headphone interrupt, drawn in the Monitoring rack after the M475As (`ComsView(el, { part: 'ifb' })`): a PROGRAM receiver; INTERRUPT ORDER, five inputs, each a red screen (click or right click assigns it: the buses, TALK, PROGRAM, the lines, the router's MXL67s) with a gate lamp lit while it is open, the first open one heard; how far the program goes DOWN while it talks (down in 10 ms, back in 0.5 s); the INTERRUPT lamp; a RETURN receiver (`ret<n>`, the talent's talkback) with its lamp. Out as `wbs-coms-ifb1` … `8`, two channels |
@@ -32,7 +32,7 @@ Clone with `--recursive` (or `git submodule update --init`) for `Microcom-Simula
 | Call | Fields |
 |---|---|
 | `GET /api/coms` | Everything: the receivers, the keys, the crosspoints, the levels, the meters, the flows |
-| `POST /api/coms` | `{rx: {op\|prod\|program\|line1…8\|pnl1…8\|stn1…8\|ifb1…8\|cue1…8\|pnlcue1…8\|ret1…8: flow}}` · `{op_talk\|prod_talk\|slate: bool}` · `{threshold_db: -40…0}` · `{level_db: -20…10}` · `{xp: {src, dst, on?, db?: -60…10}}` · `{all: bool}` · `{ifb: {n: 1…8, order?: [5 inputs], slot?: 1…5, input?, depth_db?: -40…0}}` · `{stn: {n: 1…8, mic?, talkback?, spk_db?\|hs_l_db?\|hs_r_db?: -60…10, dim_db?: -60…0}}` |
+| `POST /api/coms` | `{rx: {op\|prod\|program\|line1…8\|pnl1…8\|stn1…8\|ifb1…8\|cue1…8\|pnlcue1…8\|ret1…8: flow}}` · `{op_talk\|prod_talk\|slate: bool}` · `{threshold_db: -40…0}` · `{level_db: -20…10}` · `{xp: {src, dst, on?, db?: -60…10}}` · `{all: bool}` · `{ifb: {n: 1…8, order?: [5 inputs], slot?: 1…5, input?, depth_db?: -40…0}}` · `{stn: {n: 1…8, mic?, talkback?, spk_db?\|hs_l_db?\|hs_r_db?: -60…10, dim_db?: -60…0}}` · `{ndi_line: {n: 1…4, on: bool, source?: NDI source}}` |
 
 The Tap keeps the settings in `coms.json` beside its log. After a restart, every turret mic is OFF (its M755 lamp is green): MIC ON is saved but never restored, so a mic cannot go live with nobody at the turret. The levels, receivers and crosspoints come back as saved. A line that has no turret patched and no save keeps the default MIC ON.
 
@@ -41,6 +41,14 @@ chain's output, when it is the flow itself or anywhere up its signal path. The T
 applications (`wbs_plugin::path::upstream`), for example a turret out on NDI TX and back in on NDI RX of this Tap.
 Known limit: a loop through another machine (our NDI TX → a box elsewhere → our NDI RX) has no step on this Tap, so
 the guard cannot see it; NDI connection metadata (NDI.WBSps.ca#3) can close it later.
+
+**NDI LINE** (NDI.WBSps.ca#6, `rust/src/ndi_line.rs`): one push puts coms line n on NDI. ON: NDI TX n sends the line
+(`src` = `wbs-coms-line<n>`, SEND on), NDI RX n is on (and takes `source` when it is given), and the line's receiver
+takes NDI RX n (`wbs-ndi-rx<n>`). OFF: NDI TX n goes off if it still sends this line, and the line's receiver is
+cleared if it still takes NDI RX n; NDI RX n keeps its source. COMS sets NDI only through the host (`/api/ndi`), so
+NDI says how many slots it has (4: LINE 1 … 4). The loop guard checks the line's new receiver: when NDI RX n takes
+our own NDI TX n the line would hear itself, so the POST is refused and NDI goes back as it was. An install that may
+not transmit refuses it too (409 from NDI).
 
 ### Parameters
 
@@ -62,6 +70,7 @@ contract).
 | `rust/src/lib.rs` | The names of the matrix, the rack's state, `GET`/`POST /api/coms` and the devices list |
 | `rust/src/engine.rs` | The 48 kHz engine: the M451, the matrix, the turrets, the IFBs and the output flows |
 | `rust/src/inputs.rs` | The receivers: an MXL flow or a sound card input (parec) |
+| `rust/src/ndi_line.rs` | The NDI LINE preset: a line out on NDI TX n and back on NDI RX n, over `/api/ndi` |
 | `rust/src/chain.rs` | The turrets' processing chains: their modules, their wiring over `/api/racks`, their output |
 | `rust/src/store.rs` | The settings in `coms.json`, and the load of an old layout |
 | `rust/src/plugin.rs` | The plugin for the Tap host: the route, the signal path and the parameters |
