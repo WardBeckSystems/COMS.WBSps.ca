@@ -130,4 +130,6 @@ export interface Stn {
   chain: string[];
   /** The last block of its mic came through the chain (not dry). */
   chain_live: boolean;
+  /** Its voice (mic_flow) is on program: an NDI transmitter sends it and the far end's tally says PROGRAM (the Tap's tally program/<mic_flow>, NDI.WBSps.ca#4). The M755 beside the turret lights red. */
+  program: boolean;
 }

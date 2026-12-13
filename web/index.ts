@@ -34,7 +34,8 @@
  *   module … a BIG LIGHT that turns on when the mic turns on … a FLICK button square one that flicks the tally
  *   light"; 2026-12-12: "MIC on is RED... mic off is green"): the archive's M755 1-Lamp Driver Module (1971), one
  *   big lamp, and FLICK (it blinks the lamp while held, three blinks at least). Its lamps are IS-07 tallies
- *   (NMOS-IS-07 tally.ts).
+ *   (NMOS-IS-07 tally.ts). It lights red also while an NDI transmitter sends the turret's voice and the far end
+ *   puts it on program (stn.program, NDI.WBSps.ca#4).
  * - MATRIX ×2: the 32ME's kind of screen, five modules wide each, a whole rack together: each source × destination.
  *   The rows go over the two (TALK · PROGRAM · LINES · PANELS, then TURRETS · ROUTER); the columns are in groups
  *   (TALK BUSES · LINES · PANELS · TURRETS · PARTY · IFB · AUX · ZONE). A crosspoint is lit when on, with its send
@@ -447,7 +448,7 @@ const TALLY_PANEL: Panel = {
 const tallyExtra = (n: number) =>
   // its masking tape, fed by the turret (~ = inherited; user, 2026-12-12: "~Turret feeds this")
   numbers(3.2, 24, 37.4, 9.5, [fed(n, 1)], `M755.${n}`, fedCol(n, 1))
-  + `<div class="coms-tally" data-ir-lamp="mic" style="${box(4.3, 118, 36.3, 54)}" title="${esc(`TALLY: announcer ${n}'s mic (red on, yellow talkback, green off)`)}"><i class="coms-tally-tb" data-ir-lamp="tb"></i></div>`;
+  + `<div class="coms-tally" data-ir-lamp="mic" style="${box(4.3, 118, 36.3, 54)}" title="${esc(`TALLY: announcer ${n}'s mic (red on or on program over NDI, yellow talkback, green off)`)}"><i class="coms-tally-tb" data-ir-lamp="tb"></i></div>`;
 /** The shortest flick, in ms: three blinks. Why: a short press still shows. */
 const FLICK_MIN_MS = 900;
 /** Blinks the tally while the FLICK key is held, three blinks at least. Why: the FLICK key; it needs no Tap. */
@@ -1387,8 +1388,9 @@ export class ComsView {
       }
       // a turret's RX: its mic heard (open and talking)
       lamps[`M7886.${n}`] = { rx: hot(s.src_dbfs[`STN${n}`]) };
-      // its TALLY: green while the mic is on, yellow while TALKBACK is held
-      lamps[`M755.${n}`] = { mic: !!s.stn[n - 1]?.mic, tb: !!s.stn[n - 1]?.talkback };
+      // its TALLY: red while the mic is on or its voice is on program over NDI (stn.program, NDI.WBSps.ca#4), yellow
+      // while TALKBACK is held
+      lamps[`M755.${n}`] = { mic: !!s.stn[n - 1]?.mic || !!s.stn[n - 1]?.program, tb: !!s.stn[n - 1]?.talkback };
     }
     for (const n of IFBS) for (let j = 0; j < IFB_ORDER; j++) lamps[`IFB${n}`][`open${j}`] = !!s.ifb[n - 1]?.open?.[j];
     const els = this.paintEls();

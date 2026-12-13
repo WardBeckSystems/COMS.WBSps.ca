@@ -85,7 +85,7 @@ const blank = (): Coms => ({
   op_talk: false, prod_talk: false, slate: false, threshold_db: -20, level_db: 0, gr_db: 0,
   xp: {}, ifb: IFBS.map((n) => { const bus = `TB${(n - 1) % 4 + 1}`; return { n, bus, order: [bus, ...['TB1', 'TB2', 'TB3', 'TB4', 'PARTY'].filter((b) => b !== bus)], open: [false, false, false, false, false], live: null, depth_db: -24, keyed: false, flow: `wbs-coms-ifb${n}`, dbfs: -120, ret: '', ret_dbfs: -120 }; }),
   stn: LINES.map((n) => ({ n, mic: true, talkback: false, open: true, spk_db: 0, hs_l_db: 0, hs_r_db: 0, dim_db: -20, dimmed: false, flow: `wbs-coms-stn${n}`, dbfs: -120,
-    rx: '', mic_flow: `wbs-coms-mic${n}`, chain: [], chain_live: false })),
+    rx: '', mic_flow: `wbs-coms-mic${n}`, chain: [], chain_live: false, program: false })),
   src_dbfs: {}, dst_dbfs: {}, flows: {}, error: '',
 });
 
