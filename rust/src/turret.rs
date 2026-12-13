@@ -18,18 +18,30 @@ const DIM_RAMP_S: f64 = 0.01;
 ///
 /// Why: the speaker must go down while the turret's own mic is open, so that the speaker does not feed the mic. A
 /// turret with no mic patched has no mic to feed, so its speaker stays at its level (its MIC is ON by default).
+#[cfg(test)]
 pub(crate) fn turret_block(t: &mut Stn, line: &[f64], patched: bool) -> [Vec<f64>; 3] {
+    let mut out = [Vec::new(), Vec::new(), Vec::new()];
+    turret_into(t, line, patched, &mut out);
+    out
+}
+
+/// Makes the three channels like `turret_block`, into `out` (kept by the engine from block to block).
+///
+/// Why: the engine runs every 5 ms; a new buffer each block is allocator jitter on the audio thread
+/// (docs/ELASTIC-DSP.md R4, Ward-Beck-Audio-Tap#17).
+pub(crate) fn turret_into(t: &mut Stn, line: &[f64], patched: bool, out: &mut [Vec<f64>; 3]) {
     let target = if patched && t.open() { lin(t.dim_db) } else { 1.0 };
     let step = 1.0 / (DIM_RAMP_S * RATE as f64);
     let (ks, kl, kr) = (lin(t.spk_db), lin(t.hs_l_db), lin(t.hs_r_db));
-    let mut out = [Vec::with_capacity(line.len()), Vec::with_capacity(line.len()), Vec::with_capacity(line.len())];
+    for o in out.iter_mut() {
+        o.clear();
+    }
     for v in line {
         t.dim_gain = if t.dim_gain > target { (t.dim_gain - step).max(target) } else { (t.dim_gain + step).min(target) };
         out[0].push(v * ks * t.dim_gain);
         out[1].push(v * kl);
         out[2].push(v * kr);
     }
-    out
 }
 
 /// Tests the speaker dim. Why: the dim must reach its depth in 10 ms, leave the headset alone and come back.

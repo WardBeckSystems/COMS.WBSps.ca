@@ -20,6 +20,8 @@ pub(crate) struct In {
     pub(crate) cursor: usize,
     /// A sound card input (`hw:<source>`): what parec captured, mono, not yet taken.
     pub(crate) hw: Option<Hw>,
+    /// The read buffers, kept from block to block. Why: no allocation on the audio thread (Ward-Beck-Audio-Tap#17).
+    pub(crate) buf: Vec<Vec<f32>>,
 }
 
 /// A sound card input captured by parec: mono (the mean of two channels) at 48 kHz, into a short queue that the
@@ -95,9 +97,24 @@ pub fn hw_inputs() -> Vec<Value> {
 impl In {
     /// Gives `n` samples: the samples that it has, then silence. The two channels stay apart when `stereo`.
     ///
-    /// Why: the engine takes one block from each receiver. A reader that is more than one block behind jumps forward.
+    /// Why: the A/B select takes the backup leg's block with it (failover.rs). The engine uses `take_into`.
     pub(crate) fn take(&mut self, n: usize, stereo: bool) -> [Vec<f64>; 2] {
-        let mut out = [vec![0.0; n], vec![0.0; n]];
+        let mut out = [Vec::new(), Vec::new()];
+        self.take_into(n, stereo, &mut out);
+        out
+    }
+
+    /// Takes `n` samples into `out` (kept by the engine): the samples that it has, then silence. The two channels stay
+    /// apart when `stereo`; else `out[0]` is mono and `out[1]` silent. A reader more than one block behind jumps
+    /// forward, and the jump is counted as a dropout (wbs-rackio `dropouts`, thread "coms").
+    ///
+    /// Why: the engine takes one block from each receiver every 5 ms, with no allocation (docs/ELASTIC-DSP.md R4, R6;
+    /// Ward-Beck-Audio-Tap#17).
+    pub(crate) fn take_into(&mut self, n: usize, stereo: bool, out: &mut [Vec<f64>; 2]) {
+        for o in out.iter_mut() {
+            o.clear();
+            o.resize(n, 0.0);
+        }
         if let Some(h) = &self.hw {
             let mut q = lock(&h.q);
             let a = q.len().min(n);
@@ -105,25 +122,27 @@ impl In {
                 out[0][i] = v;
                 out[1][i] = v;
             }
-            return out;
+            return;
         }
-        let Some(r) = &self.r else { return out };
+        let Some(r) = &self.r else { return };
         let Some(head) = r.head() else {
             self.r = None;
-            return out;
+            return;
         };
         let len = r.len().max(1);
         let mut a = (head + len - self.cursor) % len;
         if a > MAX_BLOCK {
             self.cursor = (head + len - MAX_BLOCK) % len;
             a = MAX_BLOCK;
+            wbs_rackio::dropouts::counter("coms").jump(None);
         }
         let a = a.min(n);
         if a == 0 {
-            return out;
+            return;
         }
-        let c = r.read(self.cursor, a);
+        r.read_into(self.cursor, a, &mut self.buf);
         self.cursor = (self.cursor + a) % len;
+        let c = &self.buf;
         let ch = c.len();
         for i in 0..a {
             let l = c.first().and_then(|v| v.get(i)).copied().unwrap_or(0.0) as f64;
@@ -135,6 +154,5 @@ impl In {
                 out[0][i] = (l + rr) * 0.5;
             }
         }
-        out
     }
 }
