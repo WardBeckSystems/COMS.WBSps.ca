@@ -604,13 +604,31 @@ const m494Extra = (n: number) => {
 // of every COMS module's top screen (125.5 … 120.5; user: "the group should be sticky north").
 const SP_KW = 18.4, SP_KH = 7.5, SP_SH = 10, SP_UP = 14.75, SP_LO = 23.05, SP_T0 = 27.8, SP_T1 = 35.3;
 const SP_X = [10.6, 30.04], SP_ROW = [118.5, 81.5, 44.5], SP_RING = 123, SP_MODS = 8, SP_GROUPS = 2, SP_PER = 6;
-const SUPER_KEY = 'xtm.coms.super';
-/** Gives the line of the super panel's user (1-8), kept in this browser. */
-const superLine = (): number => { try { const n = +(localStorage.getItem(SUPER_KEY) ?? 1); return n >= 1 && n <= LINES.length ? n : 1; } catch { return 1; } };
-/** Keeps the line of the super panel's user. */
-const setSuperLine = (n: number) => { try { localStorage.setItem(SUPER_KEY, String(n)); } catch { /* only for this visit */ } };
-/** Gives the group that key module m shows (0 or 1). */
-const spGroup = (m: number) => Math.min(SP_GROUPS - 1, keyPage(`SPM${m + 1}`));
+/**
+ * The super panels: two of them, each its own user's line (user, 2026-12-13: "I would like a second super panel created
+ * so there could be two of them"). Panel 0 keeps the keys it had (xtm.coms.super, SPM…, SP.…); panel 1 its own
+ * (xtm.coms.super2, SP2M…, SP2.…). The two are never on the same line.
+ */
+const SP_PANELS = 2;
+const SUPER_KEYS = ['xtm.coms.super', 'xtm.coms.super2'];
+/** The prefix of super panel p's key pages and group names, and of its tapes. */
+const spPre = (p: number) => (p ? 'SP2M' : 'SPM');
+const spTape = (p: number) => (p ? 'SP2.' : 'SP.');
+/** Gives the line of super panel p's user (1-8), kept in this browser; panel 1 is never on panel 0's line. */
+const superLine = (p = 0): number => {
+  let n = p + 1;
+  try { const v = +(localStorage.getItem(SUPER_KEYS[p]!) ?? p + 1); if (v >= 1 && v <= LINES.length) n = v; } catch { /* the default */ }
+  if (p && n === superLine(0)) n = n % LINES.length + 1;
+  return n;
+};
+/** Keeps the line of super panel p's user. */
+const setSuperLine = (p: number, n: number) => { try { localStorage.setItem(SUPER_KEYS[p]!, String(n)); } catch { /* only for this visit */ } };
+/** Steps super panel p to the next line that the other panel is not on. */
+const stepSuperLine = (p: number) => { let n = superLine(p); do n = n % LINES.length + 1; while (n === superLine(1 - p)); setSuperLine(p, n); };
+/** Gives the super panel that is on line n (0 or 1). */
+const spOfLine = (n: number) => (n === superLine(1) ? 1 : 0);
+/** Gives the group that key module m of super panel p shows (0 or 1). */
+const spGroup = (m: number, p = 0) => Math.min(SP_GROUPS - 1, keyPage(`${spPre(p)}${m + 1}`));
 /** Gives the cell of key module m, group g, place j. */
 const spCell = (m: number, g: number, j: number) => (g * SP_MODS + m) * SP_PER + j;
 /**
@@ -628,8 +646,8 @@ const spKeys = (n: number, i: number, cx: number, y: number): PanelItem[] => {
 /** Gives what cell i of line n says on its red screen. */
 const spLabel = (n: number, i: number) => (i < CELLS.length || keyTarget(`LINE${n}`, i) ? cellLabel('LINE', n, i) : '-');
 /** Gives the panel of key module m of the super panel (line n). */
-const m7888Keys = (n: number, m: number): Panel => {
-  const g = spGroup(m);
+const m7888Keys = (n: number, m: number, p = 0): Panel => {
+  const g = spGroup(m, p);
   return {
     w: 40.64, top: 128, bottom: 4,
     items: [
@@ -640,14 +658,14 @@ const m7888Keys = (n: number, m: number): Panel => {
   };
 };
 /** Gives the lamps of a key module's BACK and NEXT: lit when its other group has a key that is in. */
-const spLamps = (n: number, m: number, vals: Record<string, number | boolean>) => {
-  const g = 1 - spGroup(m);
+const spLamps = (n: number, m: number, vals: Record<string, number | boolean>, p = 0) => {
+  const g = 1 - spGroup(m, p);
   const live = [0, 1, 2, 3, 4, 5].some((j) => spKeys(n, spCell(m, g, j), 0, 0).some((it) => it.kind === 'push' && vals[it.key] === true));
   return { page_back: live, page_next: live };
 };
 /** Gives the group screen, the cells' red screens and the tapes of key module m. */
-const m7888KeysExtra = (n: number, m: number) => {
-  const g = spGroup(m), gid = `SPM${m + 1}.${g}`, grp = names[gid] ?? `GROUP ${g * SP_MODS + m + 1}`;
+const m7888KeysExtra = (n: number, m: number, p = 0) => {
+  const g = spGroup(m, p), gid = `${spPre(p)}${m + 1}.${g}`, grp = names[gid] ?? `GROUP ${g * SP_MODS + m + 1}`;
   // green while a TALK key of the group is open; each key's own screen green while its TALK key is
   return screen(10, SP_RING + 2.5, 30.6, SP_RING - 2.5, [grp.slice(0, 8)], `${grp} (click: name this group)`, 8, talkInk('LINE', n, [0, 1, 2, 3, 4, 5].map((j) => spCell(m, g, j))))
     .replace('class="coms-screen"', `class="coms-screen coms-name" data-coms-name="${gid}" data-coms-max="8" role="button" tabindex="0"`)
@@ -656,15 +674,15 @@ const m7888KeysExtra = (n: number, m: number) => {
       return screen(cx - 9.2, yt, cx + 9.2, yt - SP_SH, [spLabel(n, i).slice(0, 8)], '', 4, talkInk('LINE', n, [i]), 2)
         .replace('class="coms-screen"', `class="coms-screen coms-pick coms-assign" data-coms-assign="LINE${n}:${i}" role="button" tabindex="0" aria-haspopup="listbox"`)
         .replace(/title="[^"]*"/, `title="${esc(`KEY ${i + 1}: ${spLabel(n, i)} (click: assign this key)`)}"`)
-        + numbers(cx - 9.2, yt - SP_T0, cx + 9.2, yt - SP_T1, [''], `SP.${i}`);
+        + numbers(cx - 9.2, yt - SP_T0, cx + 9.2, yt - SP_T1, [''], `${spTape(p)}${i}`);
     }).join('');
 };
 /** The super panel's global module: line n's TALK and CUE levels, CUE and its PROGRAM, NDI, RX and TX. */
 const m7888Global = (n: number): Panel => ({ w: 40.64, top: 128, bottom: 4, items: m494Panel(n).items.filter((it) => 'at' in it && it.at[1] >= 84) });
 /** Gives the screens of the global module: the line's name and CUE, the LINE step screen, the way to the MATRIX. */
-const m7888GlobalExtra = (n: number) => topExtra(n)
-  + screen(6, 72, 34.6, 64, [`LINE ${n}`], `The super panel is LINE ${n}'s (click: the next line)`, 8)
-    .replace('class="coms-screen"', 'class="coms-screen coms-pick" data-coms-super role="button" tabindex="0"')
+const m7888GlobalExtra = (n: number, p = 0) => topExtra(n)
+  + screen(6, 72, 34.6, 64, [`LINE ${n}`], `Super panel ${p + 1} is LINE ${n}'s (click: the next line)`, 8)
+    .replace('class="coms-screen"', `class="coms-screen coms-pick" data-coms-super="${p}" role="button" tabindex="0"`)
   + '<button type="button" class="wbs-key coms-jump-key coms-jump-mini" data-coms-jump="2" title="To the Talk Crosspoints">MATRIX →</button>';
 
 /** The number of inputs of an IFB's INTERRUPT ORDER. Why: the Tap's IFB_ORDER. */
@@ -1074,8 +1092,8 @@ export class ComsView {
     const [, kind = 'LINE'] = /^([A-Z]+)\d+$/.exec(sc.dataset.comsName!) ?? [];
     const what: Record<string, string> = { LINE: 'LINE', PNL: 'M7880 PANEL', STN: 'M7886 TURRET' };
     // an M7888's group name (SP<n>.<group>): its own title, no neighbour
-    const grp = /^SPM(\d+)\.(\d+)$/.exec(sc.dataset.comsName!);
-    const kb = (d: string): DotKeyboard => ({ title: grp ? `SUPER PANEL GROUP ${+grp[2]! * SP_MODS + +grp[1]!}` : `${what[kind] ?? kind} ${d.slice(kind.length)}`, value: names[d] ?? '', max,
+    const grp = /^SP(2?)M(\d+)\.(\d+)$/.exec(sc.dataset.comsName!);
+    const kb = (d: string): DotKeyboard => ({ title: grp ? `SUPER PANEL ${grp[1] ? 2 : 1} GROUP ${+grp[3]! * SP_MODS + +grp[2]!}` : `${what[kind] ?? kind} ${d.slice(kind.length)}`, value: names[d] ?? '', max,
       // T9 offers the names on the panels first: the lines' names and what they receive
       words: [...Object.values(names), ...Object.values(coms.s.rx).map((r) => r?.label ?? '')].filter(Boolean) as string[], done: (v) => { setName(d, v); this.render(); },
       neighbour: (dir) => { if (grp) return null; const n = +d.slice(kind.length) + dir; return n >= 1 && n <= LINES.length ? kb(`${kind}${n}`) : null; } });
@@ -1229,20 +1247,28 @@ export class ComsView {
     const lines = LINES.map((n) => lineFace(n, PANEL === `M494.${n}`));
     // the M7888 SUPER PANEL (user, 2026-12-13): eight key modules and the global one of the user's line; the
     // M7887s on a tab of their own, MODULAR PANEL
-    const sl = superLine(), sd = `LINE${sl}`;
-    const svals: Record<string, number | boolean> = {
-      talk: coms.xp('TALK', sd).on, cue: coms.xp('PROGRAM', sd).on, party: coms.xp(sd, 'PARTY').on, ndi: onNdi(sl),
-      talk_db: coms.xp('TALK', sd).db, cue_db: coms.xp('PROGRAM', sd).db,
-      ...Object.fromEntries(LINES.filter((m) => m !== sl).flatMap((m) => [[`to_LINE${m}`, coms.xp(sd, `LINE${m}`).on], [`from_LINE${m}`, coms.xp(`LINE${m}`, sd).on]])),
-      talk_all: others('LINE', sl).every((m) => coms.xp(sd, m).on), listen_all: others('LINE', sl).every((m) => coms.xp(m, sd).on),
-      ...Object.fromEntries(keyTargets(sd).filter((t) => t !== 'ALL').flatMap((t) => [[`to_${t}`, coms.xp(sd, t).on], [`from_${t}`, coms.xp(t, sd).on]])),
+    // each super panel (two, user 2026-12-13): eight key modules and the global one of its user's line
+    const superOf = (p: number) => {
+      const sl = superLine(p), sd = `LINE${sl}`;
+      const svals: Record<string, number | boolean> = {
+        talk: coms.xp('TALK', sd).on, cue: coms.xp('PROGRAM', sd).on, party: coms.xp(sd, 'PARTY').on, ndi: onNdi(sl),
+        talk_db: coms.xp('TALK', sd).db, cue_db: coms.xp('PROGRAM', sd).db,
+        ...Object.fromEntries(LINES.filter((m) => m !== sl).flatMap((m) => [[`to_LINE${m}`, coms.xp(sd, `LINE${m}`).on], [`from_LINE${m}`, coms.xp(`LINE${m}`, sd).on]])),
+        talk_all: others('LINE', sl).every((m) => coms.xp(sd, m).on), listen_all: others('LINE', sl).every((m) => coms.xp(m, sd).on),
+        ...Object.fromEntries(keyTargets(sd).filter((t) => t !== 'ALL').flatMap((t) => [[`to_${t}`, coms.xp(sd, t).on], [`from_${t}`, coms.xp(t, sd).on]])),
+      };
+      const keys = [...Array(SP_MODS).keys()].map((m) => this.slot('', `M7888.${sl}.${m + 1}`, 'M7888', `Super${p ? ' 2 ·' : ''} ${m + 1}`,
+        onPanel(keyify(panelHtml({ id: `M7888.${sl}.${m + 1}` }, m7888Keys(sl, m, p), { ...svals, ...spLamps(sl, m, svals, p) }),
+          (key) => key.startsWith('from_') || key === 'talk' || key === 'listen_all'), m7888KeysExtra(sl, m, p))));
+      const global = this.slot(this.pick(`line${sl}` as RxSlot, `LINE ${sl} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[sd] ?? '')}">${esc(s.flows[sd] ?? '')}</div>`,
+        `M7888.${sl}`, 'M7888', `Super Panel${p ? ' 2' : ''} Talk · Cue`,
+        onPanel(keyify(panelHtml({ id: `M7888.${sl}` }, m7888Global(sl), svals), (key) => key === 'talk'), m7888GlobalExtra(sl, p)));
+      return { keys, global };
     };
-    const supers = PANEL ? [] : [...Array(SP_MODS).keys()].map((m) => this.slot('', `M7888.${sl}.${m + 1}`, 'M7888', `Super ${m + 1}`,
-      onPanel(keyify(panelHtml({ id: `M7888.${sl}.${m + 1}` }, m7888Keys(sl, m), { ...svals, ...spLamps(sl, m, svals) }),
-        (key) => key.startsWith('from_') || key === 'talk' || key === 'listen_all'), m7888KeysExtra(sl, m))));
-    const superGlobal = PANEL ? '' : this.slot(this.pick(`line${sl}` as RxSlot, `LINE ${sl} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[sd] ?? '')}">${esc(s.flows[sd] ?? '')}</div>`,
-      `M7888.${sl}`, 'M7888', 'Super Panel Talk · Cue',
-      onPanel(keyify(panelHtml({ id: `M7888.${sl}` }, m7888Global(sl), svals), (key) => key === 'talk'), m7888GlobalExtra(sl)));
+    const sps = PANEL ? [] : [...Array(SP_PANELS).keys()].map(superOf);
+    const supers = sps[0]?.keys ?? [], superGlobal = sps[0]?.global ?? '';
+    // the second super panel: a rack page of its own after the first
+    const super2 = sps[1] ? [...sps[1].keys, sps[1].global].map((h, i) => (i ? h : h.replace('data-rack-units="1"', 'data-rack-units="1" data-rack-break="page"'))) : [];
     const modular = supers.length ? lines.map((h, i) => (i ? h : h.replace('data-rack-units="1"', 'data-rack-units="1" data-rack-break="page"'))) : lines;
     // PANELS (user, 2026-12-08: "each of these panels should be on the rack to start", "then a pop out button on the
     // panel"): every M7880 racked, on tabs of their own (the footer's PANELS lists them), each with its POP OUT key
@@ -1326,7 +1352,7 @@ export class ComsView {
     this.mount(this.opts.part === 'ifb' ? ifbs : [m451, ...supers,
       // the MATRIX a rack of its own (two halves, five wide each), its way back on its right half; the super panel's
       // global module in the place of the MATRIX jump (its MATRIX key on it)
-      ...(supers.length ? [superGlobal] : [jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→')]), matrix, matrix2, ...tests, mc3, ...turrets, ...panels, ...modular]);
+      ...(supers.length ? [superGlobal] : [jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→')]), ...super2, matrix, matrix2, ...tests, mc3, ...turrets, ...panels, ...modular]);
     // the chains' own elements in their places (a new bay came with empty stand-ins)
     // patchRack keeps a chain in its place: it is marked as drawn from the stand-in's HTML (rack-patch.ts markDrawn).
     this.el.querySelectorAll<HTMLElement>('.coms-chain').forEach((ph) => {
@@ -1378,7 +1404,8 @@ export class ComsView {
   private click(e: Event): void {
     if (rxScrewClick(e)) return;
     // the super panel's LINE screen: the next line is the user's
-    if ((e.target as HTMLElement).closest('[data-coms-super]')) { setSuperLine(superLine() % LINES.length + 1); this.render(); return; }
+    const sup = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-super]');
+    if (sup) { stepSuperLine(+(sup.dataset.comsSuper || 0)); this.render(); return; }
     const j = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-jump]');
     if (j) {
       // the INTERCOM's tab by the address (lower-unit-switcher.ts: #coms, #coms-2; the skin after the /)
@@ -1414,7 +1441,7 @@ export class ComsView {
       // the M494's (M7887) and M7888's keys on LINE n, the M7880's on PNL n
       const k: Kind = mod.startsWith('M7880.') ? 'PNL' : 'LINE', d = `${k}${mod.split('.')[1]}`;
       // BACK / NEXT: the page of keys (no TAP needed); the M7888's two groups
-      if ((key === 'page_back' || key === 'page_next') && /^M7888\.\d+\.\d+$/.test(mod)) { const m = +mod.split('.')[2]! - 1; setKeyPage(`SPM${m + 1}`, (spGroup(m) + 1) % SP_GROUPS); }
+      if ((key === 'page_back' || key === 'page_next') && /^M7888\.\d+\.\d+$/.test(mod)) { const [, l, mm] = mod.split('.'), m = +mm! - 1, p = spOfLine(+l!); setKeyPage(`${spPre(p)}${m + 1}`, (spGroup(m, p) + 1) % SP_GROUPS); }
       else if (key.startsWith('none_')) { /* an empty cell: its keys do nothing until assigned */ }
       else if (key === 'page_back' || key === 'page_next') setKeyPage(d, pageStep(keyPage(d), key === 'page_next' ? 1 : -1));
       else if (key === 'talk') coms.set({ xp: { src: 'TALK', dst: d, on: !coms.xp('TALK', d).on } });
