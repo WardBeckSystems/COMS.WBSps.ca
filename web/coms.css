@@ -188,4 +188,5 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
 .coms-mod .coms-tally-tb.lit { opacity: 1; }
 .coms-mod .coms-tally:has(.coms-tally-tb.lit) { box-shadow: 0 0 0 calc(var(--u, 1px) * 1.6) #0c0d0e, 0 0 0 calc(var(--u, 1px) * 2.6) #6b6f73, 0 0 calc(var(--u, 1px) * 12) rgba(255, 220, 40, 0.8); }
 .coms-mod .coms-tally.coms-flick { animation: coms-flick 0.3s steps(1, end) infinite; }
-@keyframes coms-flick { 50% { filter: brightness(0.22) saturate(0.4); box-shadow: 0 0 0 calc(var(--u, 1px) * 1.6) #0c0d0e, 0 0 0 calc(var(--u, 1px) * 2.6) #6b6f73; } }
+/* the dark half of FLICK dims the whole lamp, its glow with it: opacity only, the compositor runs it (XTM#74) */
+@keyframes coms-flick { 50% { opacity: 0.22; } }
