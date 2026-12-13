@@ -34,7 +34,7 @@ Clone with `--recursive` (or `git submodule update --init`) for `Microcom-Simula
 | `GET /api/coms` | Everything: the receivers, the keys, the crosspoints, the levels, the meters, the flows |
 | `POST /api/coms` | `{rx: {op\|prod\|program\|line1…8\|pnl1…8\|stn1…8\|ifb1…8\|cue1…8\|pnlcue1…8\|ret1…8: flow}}` · `{op_talk\|prod_talk\|slate: bool}` · `{threshold_db: -40…0}` · `{level_db: -20…10}` · `{xp: {src, dst, on?, db?: -60…10}}` · `{all: bool}` · `{ifb: {n: 1…8, order?: [5 inputs], slot?: 1…5, input?, depth_db?: -40…0}}` · `{stn: {n: 1…8, mic?, talkback?, spk_db?\|hs_l_db?\|hs_r_db?: -60…10}}` |
 
-The Tap keeps the settings in `coms.json` beside its log.
+The Tap keeps the settings in `coms.json` beside its log. After a restart, every turret mic is OFF (its M755 lamp is green): MIC ON is saved but never restored, so a mic cannot go live with nobody at the turret. The levels, receivers and crosspoints come back as saved. A line that has no turret patched and no save keeps the default MIC ON.
 
 ### Parameters
 

@@ -52,7 +52,11 @@ pub(crate) fn restore() {
 /// - The turret hears what its line heard (each X>LINE n crosspoint also makes X>STN n).
 /// - The panels (PNL n) start new.
 ///
-/// Why: a user's old rack must load without a loss.
+/// MIC ON is never restored (user decision, COMS#4): every turret that has a saved state or a patched receiver
+/// starts with MIC OFF, its M755 lamp green. The levels, receivers and crosspoints come back as saved. The save still
+/// writes `mic` for the .WBS file and for readers.
+///
+/// Why: a user's old rack must load without a loss, and a hot mic with nobody at the turret is the larger risk.
 pub(crate) fn load(g: &mut Coms, v: &Value) {
     if let Some(Value::Object(rx)) = v.get("rx") {
         for (k, f) in rx {
@@ -89,7 +93,8 @@ pub(crate) fn load(g: &mut Coms, v: &Value) {
     if let Some(Value::Array(st)) = v.get("stn") {
         for (i, t) in st.iter().take(LINES).enumerate() {
             let s = &mut g.stn[i];
-            if let Some(b) = t.get("mic").and_then(Value::as_bool) { s.mic = b; }
+            // The saved MIC ON is not read: after a restart every turret mic is OFF (COMS#4).
+            s.mic = false;
             for (k, x) in [("spk_db", &mut s.spk_db), ("hs_l_db", &mut s.hs_l_db), ("hs_r_db", &mut s.hs_r_db)] {
                 if let Some(d) = t.get(k).and_then(Value::as_f64) { *x = d.clamp(-60.0, 10.0); }
             }
@@ -105,6 +110,12 @@ pub(crate) fn load(g: &mut Coms, v: &Value) {
             for (s, x) in heard {
                 g.xp.entry((s, stn.clone())).or_insert(x);
             }
+        }
+    }
+    // A turret with a patched receiver also starts with MIC OFF, even when its save has no state for it.
+    for (i, s) in g.stn.iter_mut().enumerate() {
+        if g.rx.get(&format!("stn{}", i + 1)).is_some_and(|f| !f.is_empty()) {
+            s.mic = false;
         }
     }
 }

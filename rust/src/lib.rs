@@ -739,10 +739,23 @@ mod tests {
         assert!(g.xp("TALK", "STN2").on && g.xp("TALK", "STN2").db == -4.0, "it hears what its line heard");
         assert!(g.xp("LINE5", "STN2").on && !g.xp("PROGRAM", "STN2").on);
         assert!(g.xp("TALK", "LINE2").on, "the line keeps its own");
-        assert!(!g.stn[1].mic && g.stn[1].spk_db == -12.0, "the turret's keys and levels kept");
+        assert!(!g.stn[1].mic && g.stn[1].spk_db == -12.0, "the turret's levels kept, its mic OFF");
         // A save of this layout loads as it is.
         let mut g = Coms::new();
         load(&mut g, &json!({"layout": LAYOUT, "rx": {"line2": "x"}, "xp": {"TALK>LINE2": {"on": true, "db": 0}}}));
         assert!(!g.rx.contains_key("stn2") && !g.xp("TALK", "STN2").on);
+    }
+
+    #[test]
+    fn a_restart_leaves_every_turret_mic_off() {
+        // A saved MIC ON does not come back (COMS#4): the levels do, the mic is OFF.
+        let mut g = Coms::new();
+        assert!(g.stn[3].mic, "a line with no turret and no save talks as it always did");
+        load(&mut g, &json!({"layout": LAYOUT, "rx": {"stn4": "wbs-flow-x"},
+            "stn": [{"mic": true, "spk_db": -6}, {"mic": false}]}));
+        assert!(!g.stn[0].mic && g.stn[0].spk_db == -6.0, "a saved MIC ON loads as OFF, its level kept");
+        assert!(!g.stn[1].mic, "a saved MIC OFF stays OFF");
+        assert!(!g.stn[3].mic && !g.stn[3].open(), "a patched turret with no saved state starts OFF");
+        assert!(g.stn[5].mic, "an unpatched line with no saved state keeps its default");
     }
 }
