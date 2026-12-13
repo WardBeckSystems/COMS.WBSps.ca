@@ -300,13 +300,14 @@ const cellLabel = (k: Kind, n: number, i: number): string => {
  * talkback key open it should change the colour of the dots to green").
  */
 const cellTalking = (k: Kind, n: number, i: number): boolean => {
-  const d = `${k}${n}`, m = CELLS[i]!, a = keyTarget(d, i);
+  const d = `${k}${n}`, m = CELLS[i], a = keyTarget(d, i);
+  if (m === undefined && !a) return false; // a key of the super panel with nothing assigned
   if (a === 'ALL' || (!a && m === 'ALL')) return others(k, n).every((o) => coms.xp(d, o).on);
   if (!a && m === n) return coms.xp(d, 'PARTY').on;
   return coms.xp(d, a ?? `${k}${m}`).on;
 };
 /** Gives the ink of the names screen over cells `is`: green while one of their TALK keys is open, else red. */
-const talkInk = (k: Kind, n: number, is: number[]): 'red' | 'green' => (is.some((i) => i < CELLS.length && cellTalking(k, n, i)) ? 'green' : 'red');
+const talkInk = (k: Kind, n: number, is: number[]): 'red' | 'green' => (is.some((i) => cellTalking(k, n, i)) ? 'green' : 'red');
 /** Gives what cell i is, in words (its default when not assigned). Why: the titles and the list of the pick. */
 const cellWhat = (k: Kind, n: number, i: number): string => {
   const m = CELLS[i]!, a = keyTarget(`${k}${n}`, i);
@@ -639,11 +640,12 @@ const spLamps = (n: number, m: number, vals: Record<string, number | boolean>) =
 /** Gives the group screen, the cells' red screens and the tapes of key module m. */
 const m7888KeysExtra = (n: number, m: number) => {
   const g = spGroup(m), gid = `SPM${m + 1}.${g}`, grp = names[gid] ?? `GROUP ${g * SP_MODS + m + 1}`;
-  return screen(10, SP_RING + 3, 30.6, SP_RING - 3, [grp.slice(0, 8)], `${grp} (click: name this group)`, 8)
+  // green while a TALK key of the group is open; each key's own screen green while its TALK key is
+  return screen(10, SP_RING + 3, 30.6, SP_RING - 3, [grp.slice(0, 8)], `${grp} (click: name this group)`, 8, talkInk('LINE', n, [0, 1, 2, 3, 4, 5].map((j) => spCell(m, g, j))))
     .replace('class="coms-screen"', `class="coms-screen coms-name" data-coms-name="${gid}" data-coms-max="8" role="button" tabindex="0"`)
     + [0, 1, 2, 3, 4, 5].map((j) => {
       const i = spCell(m, g, j), cx = SP_X[j % 2]!, yt = SP_ROW[Math.floor(j / 2)]!;
-      return screen(cx - 9.2, yt, cx + 9.2, yt - 6.5, [spLabel(n, i).slice(0, 9)], '', 9)
+      return screen(cx - 9.2, yt, cx + 9.2, yt - 6.5, [spLabel(n, i).slice(0, 9)], '', 9, talkInk('LINE', n, [i]))
         .replace('class="coms-screen"', `class="coms-screen coms-pick coms-assign" data-coms-assign="LINE${n}:${i}" role="button" tabindex="0" aria-haspopup="listbox"`)
         .replace(/title="[^"]*"/, `title="${esc(`KEY ${i + 1}: ${spLabel(n, i)} (click: assign this key)`)}"`)
         + numbers(cx - 9.2, yt - 20.5, cx + 9.2, yt - 29, [''], `SP.${i}`);
