@@ -33,10 +33,14 @@ pub fn start() {
     restore();
     std::thread::Builder::new().name("coms".into()).spawn(worker).ok();
     // Wire the turrets' chains when the racks are up and the mic sends exist.
-    std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(2));
-        wire_chains();
-    });
+    // Named, so the COMPUTER SPREAD bills it to COMS (Ward-Beck-Audio-Tap#29).
+    std::thread::Builder::new()
+        .name("coms-wire".into())
+        .spawn(|| {
+            std::thread::sleep(Duration::from_secs(2));
+            wire_chains();
+        })
+        .ok();
 }
 
 /// Runs the engine until the Tap stops: each 5 ms it takes the new samples of each receiver, mixes one block and
