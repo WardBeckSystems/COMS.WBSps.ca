@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use wbs_mxl::engine;
-use wbs_rackio::{Reader, MAX_BLOCK};
+use wbs_rackio::Reader;
 
 /// The modules of a turret's mic chain, in the order of the signal: gate, EQ, compressor.
 ///
@@ -89,12 +89,9 @@ impl Ret {
             return None;
         };
         let len = r.len().max(1);
-        let mut a = (head + len - self.cursor) % len;
-        if a > MAX_BLOCK {
-            self.cursor = (head + len - MAX_BLOCK) % len;
-            a = MAX_BLOCK;
-        }
-        let a = a.min(n);
+        // The same landing rule as the receivers (inputs.rs `land`, Ward-Beck-Audio-Tap#35).
+        self.cursor = crate::inputs::land(self.cursor, (head + len - self.cursor) % len, n, len).0;
+        let a = ((head + len - self.cursor) % len).min(n);
         if a == 0 {
             return None;
         }

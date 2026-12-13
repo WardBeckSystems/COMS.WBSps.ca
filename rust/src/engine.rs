@@ -119,9 +119,7 @@ fn worker() {
             dropouts.rest();
             clock = Instant::now();
             for i in ins.iter_mut().chain(rtr.iter_mut()).chain(ep.iter_mut()) {
-                if let Some(r) = &i.r {
-                    i.cursor = r.head().unwrap_or(i.cursor);
-                }
+                i.restart();
             }
         }
         // Open the receivers again when they change, and each second.
@@ -153,12 +151,12 @@ fn worker() {
                     } else if !want.is_empty() && i.r.is_none() {
                         match Reader::open(&want) {
                             Some(r) => {
-                                i.cursor = r.head().unwrap_or(0);
                                 if r.rate() != RATE {
                                     errs.push(format!("{k}: {} Hz (COMS runs at {RATE})", r.rate()));
                                 }
                                 g.labels.insert(k.to_string(), r.label());
                                 i.r = Some(r);
+                                i.restart();
                             }
                             None => errs.push(format!("{k}: {want} not found")),
                         }
@@ -167,8 +165,8 @@ fn worker() {
                 g.errors = errs;
                 for i in rtr.iter_mut().chain(ep.iter_mut()).filter(|i| i.r.is_none()) {
                     if let Some(r) = Reader::open(&i.src) {
-                        i.cursor = r.head().unwrap_or(0);
                         i.r = Some(r);
+                        i.restart();
                     }
                 }
             }

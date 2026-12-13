@@ -17,7 +17,8 @@
 //!
 //! The state between the processes: an endpoint reads its receiver from GET /api/coms/endpoint?slot=<slot> each 1 s,
 //! and reports with POST /api/coms/endpoint (wbs_plugin::route_get / route_post: in a split Tap the host sends them to
-//! the COMS process). In one process it reads and writes the state itself.
+//! the COMS process), both from its link thread (coms-<slot>-link), never from the audio loop (Tap #35). In one
+//! process it reads and writes the state itself.
 //!
 //! Why a separate file: one endpoint is one job, apart from the matrix (engine.rs).
 
@@ -26,7 +27,7 @@ use crate::failover::Select;
 use crate::inputs::{hw_inputs, Hw, In};
 use crate::{lock, state, Coms, LINES, RATE};
 use serde_json::{json, Value};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use wbs_mxl::MxlFlow;
 use wbs_rackio::{Reader, MAX_BLOCK};
@@ -111,23 +112,77 @@ pub(crate) fn apply(g: &mut Coms, v: &Value) {
     }
 }
 
-/// Gives the receiver of `slot`: from the state (this process holds it) or from the COMS process (a worker process).
-/// Why: see the file comment.
-fn wanted(slot: &str) -> Option<String> {
-    if wbs_plugin::process::worker().is_none() {
-        return Some(lock(state()).rx.get(slot).cloned().unwrap_or_default());
+/// The talk of a worker process with the COMS process: the receiver it last heard, and the report to send.
+///
+/// Why: both go over HTTP through the supervisor (wbs_plugin::route_get / route_post), and under load one answer took
+/// seconds. On the audio thread that stopped the endpoint's ring; the matrix then read old audio and jumped, hundreds
+/// of times a minute (Ward-Beck-Audio-Tap#35). Its own thread does the HTTP; the audio thread only swaps values.
+#[derive(Default)]
+struct Link {
+    want: Mutex<Option<String>>,
+    say: Mutex<Option<Value>>,
+}
+
+impl Link {
+    /// Starts the link thread of `slot` (coms-<slot>-link): each 50 ms it sends the newest report, each 1 s it reads
+    /// the receiver. Why: see `Link`.
+    fn start(slot: &str) -> Arc<Link> {
+        let l = Arc::new(Link::default());
+        let (me, slot) = (l.clone(), slot.to_string());
+        std::thread::Builder::new()
+            .name(format!("coms-{slot}-link"))
+            .spawn(move || {
+                let mut asked = Instant::now() - Duration::from_secs(10);
+                loop {
+                    if asked.elapsed() >= Duration::from_secs(1) {
+                        asked = Instant::now();
+                        if let Some(w) = wanted_remote(&slot) {
+                            *lock(&me.want) = Some(w);
+                        }
+                    }
+                    let say = lock(&me.say).take();
+                    if let Some(v) = say {
+                        let _ = wbs_plugin::route_post("/api/coms/endpoint", &v.to_string());
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            })
+            .ok();
+        l
     }
+}
+
+/// Gives the receiver of `slot`: from the state (this process holds it) or the last one that the link heard (a
+/// worker process). Never waits on another thread for long. Why: see the file comment and `Link`.
+fn wanted(slot: &str, link: Option<&Link>) -> Option<String> {
+    match link {
+        None => Some(lock(state()).rx.get(slot).cloned().unwrap_or_default()),
+        Some(l) => l.want.try_lock().ok().and_then(|w| w.clone()),
+    }
+}
+
+/// Asks the COMS process for the receiver of `slot` (GET /api/coms/endpoint?slot=). Why: the link thread reads it.
+fn wanted_remote(slot: &str) -> Option<String> {
     let r = wbs_plugin::route_get("/api/coms/endpoint", &format!("slot={slot}"))?;
     let v = wbs_plugin::params::reply_value(&r)?;
     v["rx"].as_str().map(String::from)
 }
 
-/// Sends a report: into the state, or to the COMS process. Why: see `apply`.
-fn report(v: &Value) {
-    if wbs_plugin::process::worker().is_none() {
-        apply(&mut lock(state()), v);
-    } else {
-        let _ = wbs_plugin::route_post("/api/coms/endpoint", &v.to_string());
+/// Sends a report: into the state, or to the link, which sends it to the COMS process. Gives false when the link was
+/// busy (the caller sends it again next pass). Why: see `apply` and `Link`.
+fn report(v: &Value, link: Option<&Link>) -> bool {
+    match link {
+        None => {
+            apply(&mut lock(state()), v);
+            true
+        }
+        Some(l) => match l.say.try_lock() {
+            Ok(mut s) => {
+                *s = Some(v.clone());
+                true
+            }
+            Err(_) => false,
+        },
     }
 }
 
@@ -137,6 +192,9 @@ pub fn run(kind: &str, n: u32) {
     let _ = wbs_rackio::rt::promote(wbs_rackio::rt::PRIO);
     let slot = format!("{kind}{n}");
     let turret = kind == "stn";
+    // A worker process talks to the COMS process from its own thread (Link); a thread of the COMS process uses the
+    // state.
+    let link: Option<Arc<Link>> = wbs_plugin::process::worker().is_some().then(|| Link::start(&slot));
     let out: Arc<MxlFlow> = crate::engine::open(&format!("{slot}rx"), &rx_label(&slot), 1);
     // A turret's raw mic goes out to its chain, and the end of the chain comes back.
     let send: Option<Arc<MxlFlow>> = turret.then(|| crate::engine::open(&format!("stnin{n}"), &format!("M7886 Announcer {n} Mic Send"), 1));
@@ -159,15 +217,13 @@ pub fn run(kind: &str, n: u32) {
             dropouts.rest();
             clock = Instant::now();
             for i in [&mut rx, &mut sel.backup] {
-                if let Some(r) = &i.r {
-                    i.cursor = r.head().unwrap_or(i.cursor);
-                }
+                i.restart();
             }
         }
         // Open the receiver again when it changes, and each second.
         if tries.elapsed() >= Duration::from_secs(1) {
             tries = Instant::now();
-            if let Some(want) = wanted(&slot) {
+            if let Some(want) = wanted(&slot, link.as_deref()) {
                 if rx.src != want {
                     rx = In { src: want.clone(), ..In::default() };
                     label.clear();
@@ -187,10 +243,10 @@ pub fn run(kind: &str, n: u32) {
                 } else if !want.is_empty() && rx.r.is_none() {
                     match Reader::open(&want) {
                         Some(r) => {
-                            rx.cursor = r.head().unwrap_or(0);
                             error = if r.rate() != RATE { format!("{slot}: {} Hz (COMS runs at {RATE})", r.rate()) } else { String::new() };
                             label = r.label();
                             rx.r = Some(r);
+                            rx.restart();
                         }
                         None => error = format!("{slot}: {want} not found"),
                     }
@@ -206,8 +262,8 @@ pub fn run(kind: &str, n: u32) {
             }
             if sel.backup.r.is_none() {
                 if let Some(r) = Reader::open(&sel.backup.src) {
-                    sel.backup.cursor = r.head().unwrap_or(0);
                     sel.backup.r = Some(r);
+                    sel.backup.restart();
                 }
             }
         }
@@ -231,8 +287,7 @@ pub fn run(kind: &str, n: u32) {
         }
         wbs_mxl::write_planar(&out, std::slice::from_ref(&buf[0]));
         let now = json!({"slot": slot, "label": label, "error": error, "ab": leg.unwrap_or(""), "chain_live": turret.then_some(live)});
-        if now != said || said_at.elapsed() >= Duration::from_secs(10) {
-            report(&now);
+        if (now != said || said_at.elapsed() >= Duration::from_secs(10)) && report(&now, link.as_deref()) {
             said = now;
             said_at = Instant::now();
         }

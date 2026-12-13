@@ -22,7 +22,17 @@ pub(crate) struct In {
     pub(crate) hw: Option<Hw>,
     /// The read buffers, kept from block to block. Why: no allocation on the audio thread (Ward-Beck-Audio-Tap#17).
     pub(crate) buf: Vec<Vec<f32>>,
+    /// Until when a jump is a resync, not a dropout: one `SETTLE` after the reader starts from the head.
+    pub(crate) settle: Option<Instant>,
 }
+
+/// How long after a start from the head (an open, the Tap awake again) a jump is a resync, not a dropout: 1 s.
+///
+/// Why: while the Tap sleeps (#36) the writers stop too. Awake, this reader starts from the head, and the writer's
+/// first write starts again on the clock (wbs_mxl `clock_head`), as far ahead as the Tap slept. Every ring jumped
+/// once at each wake, and the jumps were counted as dropouts: about 30 at the start of a measured minute in a split
+/// Tap (Ward-Beck-Audio-Tap#35). A wait that the Tap chose is no dropout (wbs-rackio `dropouts::rest`).
+pub(crate) const SETTLE: Duration = Duration::from_secs(1);
 
 /// A sound card input captured by parec: mono (the mean of two channels) at 48 kHz, into a short queue that the
 /// engine takes from.
@@ -94,7 +104,49 @@ pub fn hw_inputs() -> Vec<Value> {
     c.1.clone()
 }
 
+/// How far behind the writer's head a reader lands after a jump: 20 ms (960 frames at 48 kHz).
+///
+/// Why: the reader runs on its own 5 ms clock and the writer (an endpoint: a thread, or another process) on its own.
+/// A reader that lands right at the head reads short blocks at each jitter of the writer; one that lands `MAX_BLOCK`
+/// behind (as before) sits on the jump line, and each write that comes a little early jumps again: 196 jumps in 10 s
+/// of one COMS process (Ward-Beck-Audio-Tap#35).
+pub(crate) const LAND: usize = 960;
+
+/// The most a reader keeps behind the head after its block: `MAX_BLOCK` (100 ms). More is old audio, and the reader
+/// skips to `LAND` (one counted jump).
+///
+/// Why: a writer that stalls more than 50 ms starts again on the clock (wbs_mxl `clock_head`), so its head moves
+/// forward by the stall, while this reader, paced by its own clock, never reads more than its block: each stall adds
+/// to the delay until it passes this (Ward-Beck-Audio-Tap#35). It must stay above the largest burst of a writer: the
+/// capture bridge writes the master flow in 40 ms bursts (parec --latency-msec=40), and a limit of 50 ms jumped on it
+/// every few hundred ms.
+pub(crate) const KEEP: usize = MAX_BLOCK;
+
+/// Gives the read position for a block of `n` from `cursor`, with `a` frames written ahead of it in a ring of `len`,
+/// and whether that is a jump (a gap: a dropout). Behind by more than `n + KEEP` (n is at most `MAX_BLOCK`), the reader
+/// goes to `n + LAND` behind the head.
+///
+/// Why: one rule for the COMS receivers and the endpoints, testable without a ring (see `LAND`, `KEEP`).
+pub(crate) fn land(cursor: usize, a: usize, n: usize, len: usize) -> (usize, bool) {
+    if a > n + KEEP {
+        let back = (n + LAND).min(a);
+        let head = (cursor + a) % len;
+        ((head + len - back) % len, true)
+    } else {
+        (cursor, false)
+    }
+}
+
 impl In {
+    /// Starts reading from the writer's head now, and marks the next `SETTLE` as a resync. Why: see `SETTLE`; the
+    /// engine and the endpoints call it when they open a reader and when the Tap is awake again.
+    pub(crate) fn restart(&mut self) {
+        if let Some(h) = self.r.as_ref().and_then(Reader::head) {
+            self.cursor = h;
+        }
+        self.settle = Some(Instant::now() + SETTLE);
+    }
+
     /// Gives `n` samples: the samples that it has, then silence. The two channels stay apart when `stereo`.
     ///
     /// Why: the A/B select takes the backup leg's block with it (failover.rs). The engine uses `take_into`.
@@ -105,8 +157,8 @@ impl In {
     }
 
     /// Takes `n` samples into `out` (kept by the engine): the samples that it has, then silence. The two channels stay
-    /// apart when `stereo`; else `out[0]` is mono and `out[1]` silent. A reader more than one block behind jumps
-    /// forward, and the jump is counted as a dropout (wbs-rackio `dropouts`, thread "coms").
+    /// apart when `stereo`; else `out[0]` is mono and `out[1]` silent. A reader too far behind jumps forward (`land`),
+    /// and the jump is counted as a dropout (wbs-rackio `dropouts`, thread "coms").
     ///
     /// Why: the engine takes one block from each receiver every 5 ms, with no allocation (docs/ELASTIC-DSP.md R4, R6;
     /// Ward-Beck-Audio-Tap#17).
@@ -130,13 +182,14 @@ impl In {
             return;
         };
         let len = r.len().max(1);
-        let mut a = (head + len - self.cursor) % len;
-        if a > MAX_BLOCK {
-            self.cursor = (head + len - MAX_BLOCK) % len;
-            a = MAX_BLOCK;
+        let a = (head + len - self.cursor) % len;
+        let (cursor, jumped) = land(self.cursor, a, n, len);
+        if jumped && self.settle.is_none_or(|t| Instant::now() >= t) {
+            self.settle = None;
             wbs_rackio::dropouts::counter("coms").jump(None);
         }
-        let a = a.min(n);
+        self.cursor = cursor;
+        let a = ((head + len - cursor) % len).min(n);
         if a == 0 {
             return;
         }
@@ -154,5 +207,46 @@ impl In {
                 out[0][i] = (l + rr) * 0.5;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A reader near the head keeps its place; one behind by more than a block + `KEEP` lands `LAND` behind the
+    /// block, once: the next block of a writer that comes a little early is no jump (Ward-Beck-Audio-Tap#35).
+    #[test]
+    fn a_late_reader_lands_once_with_room() {
+        let (len, n) = (480_000, 240);
+        assert_eq!(land(1000, n + 300, n, len), (1000, false));
+        assert_eq!(land(1000, n + KEEP, n, len), (1000, false));
+        let (c, j) = land(1000, 7 * 48_000, n, len);
+        assert!(j);
+        let head = 1000 + 7 * 48_000;
+        assert_eq!(head - c, n + LAND);
+        // Read the block, then the writer writes one block and 3 ms early: still no jump.
+        let a = head - (c + n) + n + 144;
+        assert!(!land(c + n, a, n, len).1);
+        // Wrap round the ring.
+        let (c, j) = land(len - 10, n + KEEP + 1, n, len);
+        assert!(j);
+        assert_eq!((c + n + LAND) % len, (len - 10 + n + KEEP + 1) % len);
+        // A reader that slept 100 ms takes its whole block: no jump.
+        assert_eq!(land(1000, MAX_BLOCK + LAND, MAX_BLOCK, len), (1000, false));
+        // A writer that writes 40 ms at once (the capture bridge), right after a landing: no jump.
+        assert!(!land(c, n + LAND + 1920, n, len).1);
+    }
+
+    /// A restart marks one `SETTLE` as a resync (the wake of the Tap is no dropout), and keeps the place of a reader
+    /// that has no ring yet.
+    #[test]
+    fn a_restart_settles_for_one_second() {
+        let mut i = In { cursor: 7, ..In::default() };
+        assert!(i.settle.is_none());
+        i.restart();
+        assert_eq!(i.cursor, 7);
+        let t = i.settle.expect("a settle time");
+        assert!(t > Instant::now() + SETTLE - Duration::from_millis(100) && t <= Instant::now() + SETTLE);
     }
 }

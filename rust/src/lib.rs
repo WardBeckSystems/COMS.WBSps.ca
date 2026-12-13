@@ -347,8 +347,9 @@ impl Coms {
     fn xp(&self, s: &str, d: &str) -> Xp {
         self.xp.get(&(s.to_string(), d.to_string())).copied().unwrap_or(Xp { on: false, db: 0.0 })
     }
-    /// Gives the state as the typed GET reply (types.rs). Why: the face draws the rack from it.
-    fn reply(&self) -> types::Coms {
+    /// Gives the state as the typed GET reply (types.rs), with `out` (what is read outside the state). Why: the face
+    /// draws the rack from it.
+    fn reply(&self, out: &Outside) -> types::Coms {
         let strs = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let xp = SOURCES
             .iter()
@@ -363,7 +364,7 @@ impl Coms {
         let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
         types::Coms {
             sources: strs(&SOURCES), dests: strs(&DESTS), rx_slots: strs(&RX),
-            hw_inputs: hw_inputs().iter().map(|v| types::HwInput { id: text(v, "id"), label: text(v, "label") }).collect(),
+            hw_inputs: out.hw.iter().map(|v| types::HwInput { id: text(v, "id"), label: text(v, "label") }).collect(),
             rx, op_talk: self.op_talk, prod_talk: self.prod_talk, slate: self.slate,
             threshold_db: self.threshold_db, level_db: self.level_db, gr_db: (self.gr_db * 10.0).round() / 10.0,
             xp,
@@ -377,7 +378,7 @@ impl Coms {
                 flow: flow_id(&format!("stn{}", i + 1)), dbfs: dbfs(t.peak),
                 rx: self.rx.get(&format!("stn{}", i + 1)).cloned().unwrap_or_default(), mic_flow: flow_id(&format!("mic{}", i + 1)),
                 chain: (0..CHAIN.len()).map(|k| chain_module(i + 1, k)).collect(), chain_live: t.chain_live,
-                program: on_program(&flow_id(&format!("mic{}", i + 1))) }).collect(),
+                program: out.program[i] }).collect(),
             kinds: strs(&KINDS),
             src_dbfs: m(&self.src_peak, &SOURCES), dst_dbfs: m(&self.dst_peak, &DESTS),
             router: ROUTER.iter().map(|(k, f)| (k.to_string(), f.to_string())).collect(),
@@ -389,8 +390,27 @@ impl Coms {
         }
     }
     /// Gives the state as the GET reply, JSON. Why: `status` and the POST replies serve it.
-    fn json(&self) -> Value {
-        serde_json::to_value(self.reply()).unwrap_or_default()
+    fn json(&self, out: &Outside) -> Value {
+        serde_json::to_value(self.reply(out)).unwrap_or_default()
+    }
+}
+
+/// What the GET reply shows from outside the COMS state: the sound card inputs, and whether each turret's mic is on
+/// program (the tally).
+///
+/// Why: both can wait: `hw_inputs` runs pactl (each 5 s), and in a split Tap the tally store is in another process
+/// (`is07`), one HTTP call each. Read under the state lock, they held the 1 ms COMS worker (real time) behind a page's
+/// GET for 165 ms, and each ring of the mix jumped (Ward-Beck-Audio-Tap#35). They are read first, then the lock is
+/// taken.
+pub(crate) struct Outside {
+    hw: Vec<Value>,
+    program: [bool; LINES],
+}
+
+impl Outside {
+    /// Reads them now, with no lock of the state held. Why: see `Outside`.
+    pub(crate) fn read() -> Outside {
+        Outside { hw: hw_inputs(), program: std::array::from_fn(|i| on_program(&flow_id(&format!("mic{}", i + 1)))) }
     }
 }
 
@@ -404,7 +424,8 @@ fn on_program(f: &str) -> bool {
 
 /// Gives the GET /api/coms reply. Why: plugin.rs serves it.
 pub fn status() -> Value {
-    lock(state()).json()
+    let out = Outside::read();
+    lock(state()).json(&out)
 }
 
 /// Gives the devices of the COMS engine (GET /api/plugins): the M451 master, the eight M494 lines, the eight M7880
@@ -540,6 +561,7 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
         }
         None => None,
     };
+    let out = Outside::read();
     let mut lk = lock(state());
     let g = &mut *lk;
     if let Some((k, v)) = ndi_rx {
@@ -615,7 +637,7 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
             }
         }
     }
-    let v = g.json();
+    let v = g.json(&out);
     drop(lk);
     save();
     Ok(v)
@@ -711,7 +733,7 @@ mod tests {
 
     #[test]
     fn eight_ifbs_each_with_a_return() {
-        let v = lock(state()).json();
+        let v = status();
         assert_eq!(v["ifb"].as_array().unwrap().len(), IFBS);
         assert_eq!(v["ifb"][7]["flow"], json!(flow_id("ifb8")));
         assert_eq!(v["ifb"][4]["order"][0], json!("TB1"), "IFB 5 starts on TB1 again");

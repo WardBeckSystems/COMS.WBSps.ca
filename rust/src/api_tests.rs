@@ -55,7 +55,7 @@ fn json_before(g: &Coms) -> Value {
 #[test]
 fn same_json_as_before() {
     let mut g = Coms::new();
-    let text = |g: &Coms| (serde_json::to_string(&g.reply()).unwrap(), serde_json::to_string(&json_before(g)).unwrap());
+    let text = |g: &Coms| (serde_json::to_string(&g.reply(&Outside::read())).unwrap(), serde_json::to_string(&json_before(g)).unwrap());
     let (now, before) = text(&g);
     assert_eq!(now, before);
     g.rx.insert("stn3".into(), "wbs-mic".into());
