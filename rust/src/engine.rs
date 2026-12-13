@@ -6,6 +6,7 @@
 //! (chain.rs) and the store (store.rs). plugin.rs calls `start` (re-exported from lib.rs).
 
 use crate::chain::{chain_module, rack_out, wire_chains, Ret, CHAIN};
+use crate::failover::Select;
 use crate::inputs::{hw_inputs, Hw, In};
 use crate::store::restore;
 use crate::{cue_slot, flow_id, lin, own_flow, panel, state, Coms, DESTS, IFBS, IFB_BUSES, IFB_HOLD_S, IFB_KEY_DBFS, IFB_ORDER, KINDS, LINES, RATE, ROUTER, RX, SLATE_DBFS, SLATE_HZ, SOURCES};
@@ -74,6 +75,10 @@ fn worker() {
     let mut ins: BTreeMap<&str, In> = RX.iter().map(|k| (*k, In::default())).collect();
     // The router's transmitters: always read (a missing one is silence, not an error).
     let mut rtr: Vec<In> = ROUTER.iter().map(|(_, f)| In { src: f.to_string(), ..In::default() }).collect();
+    // The receiver slot of each panel: line1 … 8, pnl1 … 8, stn1 … 8 (the order of SOURCES).
+    let slots: Vec<String> = KINDS.iter().flat_map(|k| (1..=LINES).map(move |i| format!("{}{i}", k.to_ascii_lowercase()))).collect();
+    // The A/B select of each panel (#91): its WebRTC backup leg wbs-webrtc-<slot>, opened when a peer writes it.
+    let mut sel: Vec<Select> = slots.iter().map(|k| Select::new(k)).collect();
     let mut clock = Instant::now();
     let mut tries = Instant::now() - Duration::from_secs(10);
     let (mut env, mut phase) = (0.0f64, 0.0f64);
@@ -83,7 +88,7 @@ fn worker() {
         // Asleep (#36: nothing needs the Tap): wait here, then start from now, with each receiver at its head.
         if wbs_rackio::demand::wait_awake() {
             clock = Instant::now();
-            for i in ins.values_mut().chain(rtr.iter_mut()) {
+            for i in ins.values_mut().chain(rtr.iter_mut()).chain(sel.iter_mut().map(|s| &mut s.backup)) {
                 if let Some(r) = &i.r {
                     i.cursor = r.head().unwrap_or(i.cursor);
                 }
@@ -132,7 +137,7 @@ fn worker() {
                         i.r = Some(r);
                     }
                 }
-                for i in rtr.iter_mut().filter(|i| i.r.is_none()) {
+                for i in rtr.iter_mut().chain(sel.iter_mut().map(|s| &mut s.backup)).filter(|i| i.r.is_none()) {
                     if let Some(r) = Reader::open(&i.src) {
                         i.cursor = r.head().unwrap_or(0);
                         i.r = Some(r);
@@ -148,13 +153,17 @@ fn worker() {
         let mut take = |k: &str, st: bool| ins.get_mut(k).unwrap().take(n, st);
         let (op, prod, pgm) = (take("op", false), take("prod", false), take("program", false));
         // The own receive of each panel: LINE1 … 8, PNL1 … 8, STN1 … 8 (the order of SOURCES).
-        let mut panels: Vec<Vec<f64>> = KINDS.iter().flat_map(|k| (1..=LINES).map(move |i| format!("{}{i}", k.to_ascii_lowercase())))
-            .map(|k| { let [m, _] = take(&k, false); m }).collect();
+        let mut panels: Vec<Vec<f64>> = slots.iter().map(|k| { let [m, _] = take(k, false); m }).collect();
         let ifb_pgm: Vec<[Vec<f64>; 2]> = (1..=IFBS).map(|i| take(&format!("ifb{i}"), true)).collect();
         let rets: Vec<[Vec<f64>; 2]> = (1..=IFBS).map(|i| take(&format!("ret{i}"), false)).collect();
         // The own CUE input of each line and panel, by its destination.
         let cue_in: BTreeMap<&str, Vec<f64>> = DESTS.iter().filter_map(|d| cue_slot(d).map(|c| (*d, { let [m, _] = take(&c, false); m }))).collect();
         let routed: Vec<Vec<f64>> = rtr.iter_mut().map(|i| { let [m, _] = i.take(n, false); m }).collect();
+        // A or B for each panel: the PCM receive, or its WebRTC backup when the PCM stops (#91, failover.rs).
+        let now = Instant::now();
+        let dt = n as f64 * 1000.0 / RATE as f64;
+        let ab: Vec<Option<&'static str>> = slots.iter().zip(sel.iter_mut()).zip(panels.iter_mut())
+            .map(|((k, s), l)| s.pick(&ins[k.as_str()], l, dt, now).map(|leg| leg.name())).collect();
 
         // Send the raw mic of each turret to its chain. Use the chain's output when the chain runs (else the dry mic).
         let mut live = [false; LINES];
@@ -169,6 +178,7 @@ fn worker() {
             }
         }
         let mut g = lock(state());
+        g.ab = slots.iter().zip(ab).filter_map(|(k, a)| Some((k.clone(), a?))).collect();
         for (t, on) in g.stn.iter_mut().zip(live) {
             t.chain_live = on;
         }

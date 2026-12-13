@@ -66,14 +66,20 @@
 //! -40…0}} (bus?: the first of the order, as before) · {stn: {n: 1…8, mic?: bool, talkback?: bool,
 //! spk_db?|hs_l_db?|hs_r_db?: -60…10}}
 //!
+//! Each line, panel and turret has a backup leg (XTM.WBSps.ca#91): the WebRTC flow wbs-webrtc-<slot> (line1 … 8,
+//! pnl1 … 8, stn1 … 8). The PCM receive is heard (A) until its write head is older than 20 ms; then the backup (B),
+//! with a 5 ms crossfade, and A again after 2 s healthy. GET `ab` gives slot → "A" | "B" | "DEAD" for each panel with
+//! a backup flow. With no backup flow nothing changes.
+//!
 //! The Tap keeps the settings in coms.json beside the log.
 //!
 //! Files: lib.rs (the names, the state, GET/POST, the devices), engine.rs (the 48 kHz engine and the mix), inputs.rs
-//! (the receivers and the sound card inputs), chain.rs (the turrets' processing chains), store.rs (coms.json),
-//! plugin.rs (the plugin for the Tap host).
+//! (the receivers and the sound card inputs), failover.rs (the A/B select of each panel), chain.rs (the turrets'
+//! processing chains), store.rs (coms.json), plugin.rs (the plugin for the Tap host).
 
 mod chain;
 mod engine;
+mod failover;
 mod inputs;
 mod plugin;
 mod store;
@@ -258,6 +264,8 @@ struct Coms {
     ret_peak: [f64; IFBS],
     gr_db: f64,
     errors: Vec<String>,
+    /// The A/B select of each panel that has a WebRTC backup leg (#91): slot → "A", "B" or "DEAD".
+    ab: BTreeMap<String, &'static str>,
     dirty: bool,
 }
 
@@ -290,6 +298,7 @@ impl Coms {
             ret_peak: [0.0; IFBS],
             gr_db: 0.0,
             errors: Vec::new(),
+            ab: BTreeMap::new(),
             dirty: true,
         }
     }
@@ -346,6 +355,8 @@ impl Coms {
             "router": ROUTER.iter().map(|(k, f)| (k.to_string(), json!(f))).collect::<Map<String, Value>>(),
             // The output of each destination: its own mono flow, or for a turret its three-channel wbs-coms-stn<n>.
             "flows": DESTS.iter().filter(|d| own_flow(d) || d.starts_with("STN")).map(|d| (d.to_string(), json!(flow_id(d)))).collect::<Map<String, Value>>(),
+            // Only the panels with a WebRTC backup leg (wbs-webrtc-<slot>): which leg is heard.
+            "ab": &self.ab,
             "error": self.errors.join("; "),
         })
     }
