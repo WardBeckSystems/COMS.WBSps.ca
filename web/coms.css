@@ -78,8 +78,7 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
 .coms-mod .coms-key.coms-key-lit .coms-led {
   background: radial-gradient(circle at 40% 35%, #ffb3a6 0%, #ff2d16 55%, #8d1204 100%); box-shadow: 0 0 4px 1px rgba(255, 45, 22, 0.8);
 }
-/* MXL lamps are blue (css/themes/mxl.css, like a key that is in) */
-body.theme-mxl .coms-mod .coms-key.coms-key-lit .coms-led { background: radial-gradient(circle at 40% 35%, #b3dcff 0%, #2b8fff 55%, #06336b 100%); box-shadow: 0 0 4px 1px rgba(43, 143, 255, 0.8); }
+/* MXL lamps are blue: css/themes/mxl.css (themes stay in their own files) */
 /* the page keys and the names screen by finger: no double-tap zoom, no callout on a hold (the hold assigns a key);
    a scroll still goes through, the browser's pointercancel drops the hold */
 .coms-mod :is([data-coms-page], button[data-ir-key^="page_"]) { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
