@@ -1,0 +1,392 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Coms",
+  "description": "The GET /api/coms reply.",
+  "type": "object",
+  "required": [
+    "ab",
+    "dests",
+    "dst_dbfs",
+    "error",
+    "flows",
+    "gr_db",
+    "hw_inputs",
+    "ifb",
+    "ifb_inputs",
+    "kinds",
+    "level_db",
+    "op_talk",
+    "prod_talk",
+    "router",
+    "rx",
+    "rx_slots",
+    "slate",
+    "sources",
+    "src_dbfs",
+    "stn",
+    "threshold_db",
+    "xp"
+  ],
+  "properties": {
+    "sources": {
+      "description": "The sources of the matrix (the rows).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dests": {
+      "description": "The destinations of the matrix (the columns).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "rx_slots": {
+      "description": "The receiver slots, in the Tap's order.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "hw_inputs": {
+      "description": "The sound card inputs.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/HwInput"
+      }
+    },
+    "rx": {
+      "description": "Each receiver slot.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/Receiver"
+      }
+    },
+    "op_talk": {
+      "description": "The OPERATOR talk key of the M451.",
+      "type": "boolean"
+    },
+    "prod_talk": {
+      "description": "The PRODUCER talk key of the M451.",
+      "type": "boolean"
+    },
+    "slate": {
+      "description": "SLATE of the M451.",
+      "type": "boolean"
+    },
+    "threshold_db": {
+      "type": "number",
+      "format": "double"
+    },
+    "level_db": {
+      "type": "number",
+      "format": "double"
+    },
+    "gr_db": {
+      "description": "The gain reduction now, dB.",
+      "type": "number",
+      "format": "double"
+    },
+    "xp": {
+      "description": "Each crosspoint, \"SOURCE>DEST\".",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/Xp"
+      }
+    },
+    "ifb_inputs": {
+      "description": "The inputs that an IFB's interrupt can take: the buses, then the matrix's sources.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "ifb": {
+      "description": "The eight IFBs.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Ifb"
+      }
+    },
+    "stn": {
+      "description": "The eight M7886 turrets.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Stn"
+      }
+    },
+    "kinds": {
+      "description": "The kinds of panel (LINE, PNL, STN).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "src_dbfs": {
+      "description": "The peak of each source, dBFS.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "format": "double"
+      }
+    },
+    "dst_dbfs": {
+      "description": "The peak of each destination, dBFS.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "format": "double"
+      }
+    },
+    "router": {
+      "description": "The router's transmitters on the matrix: MXL67-n → its flow.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "flows": {
+      "description": "The output flow of each destination.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "ab": {
+      "description": "The panels with a WebRTC backup leg: which leg is heard (\"A\", \"B\" or \"DEAD\").",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "error": {
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "HwInput": {
+      "description": "A sound card input of this machine, as a receiver value.",
+      "type": "object",
+      "required": [
+        "id",
+        "label"
+      ],
+      "properties": {
+        "id": {
+          "description": "The receiver value, hw:<source>.",
+          "type": "string"
+        },
+        "label": {
+          "description": "The description of the source.",
+          "type": "string"
+        }
+      }
+    },
+    "Receiver": {
+      "description": "A receiver slot: the flow that it takes (\"\" for none) and the label of that flow.",
+      "type": "object",
+      "required": [
+        "flow",
+        "label"
+      ],
+      "properties": {
+        "flow": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      }
+    },
+    "Xp": {
+      "description": "One crosspoint of the matrix.",
+      "type": "object",
+      "required": [
+        "db",
+        "on"
+      ],
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "db": {
+          "description": "The send level, dB.",
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "Ifb": {
+      "description": "An IFB: its INTERRUPT ORDER (five inputs, each a gate; the first open one is heard) and how far the program goes down.",
+      "type": "object",
+      "required": [
+        "bus",
+        "dbfs",
+        "depth_db",
+        "flow",
+        "keyed",
+        "n",
+        "open",
+        "order",
+        "ret",
+        "ret_dbfs"
+      ],
+      "properties": {
+        "n": {
+          "description": "The IFB number, 1 … 8.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "bus": {
+          "description": "The first input of the order.",
+          "type": "string"
+        },
+        "order": {
+          "description": "The interrupt order: five inputs (\"\" = an empty slot).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "depth_db": {
+          "description": "How far the program goes down while an input talks, dB.",
+          "type": "number",
+          "format": "double"
+        },
+        "open": {
+          "description": "The gate of each input of the order is open.",
+          "type": "array",
+          "items": {
+            "type": "boolean"
+          }
+        },
+        "live": {
+          "description": "The input that is heard now (1 … 5), null for none.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "keyed": {
+          "description": "An input is heard now.",
+          "type": "boolean"
+        },
+        "flow": {
+          "description": "The output flow of the IFB (wbs-coms-ifb<n>).",
+          "type": "string"
+        },
+        "dbfs": {
+          "description": "The peak of the output, dBFS.",
+          "type": "number",
+          "format": "double"
+        },
+        "ret": {
+          "description": "The RETURN: the talkback of the talent (receiver ret<n>).",
+          "type": "string"
+        },
+        "ret_dbfs": {
+          "description": "The peak of the RETURN, dBFS.",
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "Stn": {
+      "description": "An M7886 announcer turret, STN n: its mic latched (MIC ON / OFF) or held (TALKBACK), and its listening levels.",
+      "type": "object",
+      "required": [
+        "chain",
+        "chain_live",
+        "dbfs",
+        "dim_db",
+        "dimmed",
+        "flow",
+        "hs_l_db",
+        "hs_r_db",
+        "mic",
+        "mic_flow",
+        "n",
+        "open",
+        "rx",
+        "spk_db",
+        "talkback"
+      ],
+      "properties": {
+        "n": {
+          "description": "The turret number, 1 … 8.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "mic": {
+          "description": "MIC ON (latched).",
+          "type": "boolean"
+        },
+        "talkback": {
+          "description": "TALKBACK (held).",
+          "type": "boolean"
+        },
+        "open": {
+          "description": "The mic is open (MIC ON or TALKBACK).",
+          "type": "boolean"
+        },
+        "spk_db": {
+          "description": "The speaker level, dB.",
+          "type": "number",
+          "format": "double"
+        },
+        "hs_l_db": {
+          "description": "The headset left level, dB.",
+          "type": "number",
+          "format": "double"
+        },
+        "hs_r_db": {
+          "description": "The headset right level, dB.",
+          "type": "number",
+          "format": "double"
+        },
+        "dim_db": {
+          "description": "The depth of the speaker dim while the mic is open, dB.",
+          "type": "number",
+          "format": "double"
+        },
+        "dimmed": {
+          "description": "The speaker is dimmed now.",
+          "type": "boolean"
+        },
+        "flow": {
+          "description": "Its STN n mix (wbs-coms-stn<n>: 1 speaker, 2 headset L, 3 headset R).",
+          "type": "string"
+        },
+        "dbfs": {
+          "description": "The peak of the mix, dBFS.",
+          "type": "number",
+          "format": "double"
+        },
+        "rx": {
+          "description": "The receiver of its mic (stn<n>).",
+          "type": "string"
+        },
+        "mic_flow": {
+          "description": "Its voice alone (wbs-coms-mic<n>).",
+          "type": "string"
+        },
+        "chain": {
+          "description": "The three modules of its mic chain (GATE → EQ → COMPRESSOR).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "chain_live": {
+          "description": "The last block of its mic came through the chain (not dry).",
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

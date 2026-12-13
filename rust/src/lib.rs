@@ -75,7 +75,9 @@
 //!
 //! Files: lib.rs (the names, the state, GET/POST, the devices), engine.rs (the 48 kHz engine and the mix), inputs.rs
 //! (the receivers and the sound card inputs), failover.rs (the A/B select of each panel), chain.rs (the turrets'
-//! processing chains), store.rs (coms.json), turret.rs (a turret's output and its speaker dim), plugin.rs (the plugin for the Tap host).
+//! processing chains), store.rs (coms.json), turret.rs (a turret's output and its speaker dim), plugin.rs (the plugin for the Tap host),
+//! types.rs (the typed GET reply; its JSON Schema is schema/coms.schema.json, the XTM makes the faces' TypeScript types
+//! from it: XTM.WBSps.ca#22).
 
 mod chain;
 mod engine;
@@ -84,6 +86,9 @@ mod inputs;
 mod plugin;
 mod store;
 mod turret;
+pub mod types;
+#[cfg(test)]
+mod api_tests;
 pub use chain::{chain_module, chain_source, rack_out, CHAIN};
 pub use engine::start;
 pub use inputs::hw_inputs;
@@ -332,42 +337,49 @@ impl Coms {
     fn xp(&self, s: &str, d: &str) -> Xp {
         self.xp.get(&(s.to_string(), d.to_string())).copied().unwrap_or(Xp { on: false, db: 0.0 })
     }
-    /// Gives the state as the GET reply. Why: the face draws the rack from it.
-    fn json(&self) -> Value {
-        let xp: Map<String, Value> = SOURCES
+    /// Gives the state as the typed GET reply (types.rs). Why: the face draws the rack from it.
+    fn reply(&self) -> types::Coms {
+        let strs = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let xp = SOURCES
             .iter()
             .flat_map(|s| DESTS.iter().map(move |d| (*s, *d)))
-            .map(|(s, d)| { let x = self.xp(s, d); (format!("{s}>{d}"), json!({"on": x.on, "db": x.db})) })
+            .map(|(s, d)| { let x = self.xp(s, d); (format!("{s}>{d}"), types::Xp { on: x.on, db: x.db }) })
             .collect();
-        let rx: Map<String, Value> = RX
+        let rx = RX
             .iter()
-            .map(|k| (k.to_string(), json!({"flow": self.rx.get(*k).cloned().unwrap_or_default(), "label": self.labels.get(*k).cloned().unwrap_or_default()})))
+            .map(|k| (k.to_string(), types::Receiver { flow: self.rx.get(*k).cloned().unwrap_or_default(), label: self.labels.get(*k).cloned().unwrap_or_default() }))
             .collect();
-        let m = |p: &BTreeMap<String, f64>, keys: &[&str]| keys.iter().map(|k| (k.to_string(), json!(dbfs(*p.get(*k).unwrap_or(&0.0))))).collect::<Map<String, Value>>();
-        json!({
-            "sources": &SOURCES[..], "dests": &DESTS[..], "rx_slots": &RX[..], "hw_inputs": hw_inputs(),
-            "rx": rx, "op_talk": self.op_talk, "prod_talk": self.prod_talk, "slate": self.slate,
-            "threshold_db": self.threshold_db, "level_db": self.level_db, "gr_db": (self.gr_db * 10.0).round() / 10.0,
-            "xp": xp,
-            "ifb_inputs": IFB_BUSES.iter().chain(SOURCES.iter()).collect::<Vec<_>>(),
-            "ifb": self.ifb.iter().enumerate().map(|(i, f)| json!({"n": i + 1, "bus": f.order[0], "order": f.order, "depth_db": f.depth_db,
-                "open": f.hold.iter().map(|h| *h > 0.0).collect::<Vec<_>>(), "live": f.live.map(|j| j + 1), "keyed": f.live.is_some(),
-                "flow": flow_id(&format!("ifb{}", i + 1)), "dbfs": dbfs(self.ifb_peak[i]),
-                "ret": self.rx.get(&format!("ret{}", i + 1)).cloned().unwrap_or_default(), "ret_dbfs": dbfs(self.ret_peak[i])})).collect::<Vec<_>>(),
-            "stn": self.stn.iter().enumerate().map(|(i, t)| json!({"n": i + 1, "mic": t.mic, "talkback": t.talkback, "open": t.open(),
-                "spk_db": t.spk_db, "hs_l_db": t.hs_l_db, "hs_r_db": t.hs_r_db, "dim_db": t.dim_db, "dimmed": t.dim_gain < 0.999,
-                "flow": flow_id(&format!("stn{}", i + 1)), "dbfs": dbfs(t.peak),
-                "rx": self.rx.get(&format!("stn{}", i + 1)).cloned().unwrap_or_default(), "mic_flow": flow_id(&format!("mic{}", i + 1)),
-                "chain": (0..CHAIN.len()).map(|k| chain_module(i + 1, k)).collect::<Vec<_>>(), "chain_live": t.chain_live})).collect::<Vec<_>>(),
-            "kinds": KINDS,
-            "src_dbfs": m(&self.src_peak, &SOURCES), "dst_dbfs": m(&self.dst_peak, &DESTS),
-            "router": ROUTER.iter().map(|(k, f)| (k.to_string(), json!(f))).collect::<Map<String, Value>>(),
+        let m = |p: &BTreeMap<String, f64>, keys: &[&str]| keys.iter().map(|k| (k.to_string(), dbfs(*p.get(*k).unwrap_or(&0.0)))).collect();
+        let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+        types::Coms {
+            sources: strs(&SOURCES), dests: strs(&DESTS), rx_slots: strs(&RX),
+            hw_inputs: hw_inputs().iter().map(|v| types::HwInput { id: text(v, "id"), label: text(v, "label") }).collect(),
+            rx, op_talk: self.op_talk, prod_talk: self.prod_talk, slate: self.slate,
+            threshold_db: self.threshold_db, level_db: self.level_db, gr_db: (self.gr_db * 10.0).round() / 10.0,
+            xp,
+            ifb_inputs: IFB_BUSES.iter().chain(SOURCES.iter()).map(|s| s.to_string()).collect(),
+            ifb: self.ifb.iter().enumerate().map(|(i, f)| types::Ifb { n: i + 1, bus: f.order[0].clone(), order: f.order.to_vec(), depth_db: f.depth_db,
+                open: f.hold.iter().map(|h| *h > 0.0).collect(), live: f.live.map(|j| j + 1), keyed: f.live.is_some(),
+                flow: flow_id(&format!("ifb{}", i + 1)), dbfs: dbfs(self.ifb_peak[i]),
+                ret: self.rx.get(&format!("ret{}", i + 1)).cloned().unwrap_or_default(), ret_dbfs: dbfs(self.ret_peak[i]) }).collect(),
+            stn: self.stn.iter().enumerate().map(|(i, t)| types::Stn { n: i + 1, mic: t.mic, talkback: t.talkback, open: t.open(),
+                spk_db: t.spk_db, hs_l_db: t.hs_l_db, hs_r_db: t.hs_r_db, dim_db: t.dim_db, dimmed: t.dim_gain < 0.999,
+                flow: flow_id(&format!("stn{}", i + 1)), dbfs: dbfs(t.peak),
+                rx: self.rx.get(&format!("stn{}", i + 1)).cloned().unwrap_or_default(), mic_flow: flow_id(&format!("mic{}", i + 1)),
+                chain: (0..CHAIN.len()).map(|k| chain_module(i + 1, k)).collect(), chain_live: t.chain_live }).collect(),
+            kinds: strs(&KINDS),
+            src_dbfs: m(&self.src_peak, &SOURCES), dst_dbfs: m(&self.dst_peak, &DESTS),
+            router: ROUTER.iter().map(|(k, f)| (k.to_string(), f.to_string())).collect(),
             // The output of each destination: its own mono flow, or for a turret its three-channel wbs-coms-stn<n>.
-            "flows": DESTS.iter().filter(|d| own_flow(d) || d.starts_with("STN")).map(|d| (d.to_string(), json!(flow_id(d)))).collect::<Map<String, Value>>(),
+            flows: DESTS.iter().filter(|d| own_flow(d) || d.starts_with("STN")).map(|d| (d.to_string(), flow_id(d))).collect(),
             // Only the panels with a WebRTC backup leg (wbs-webrtc-<slot>): which leg is heard.
-            "ab": &self.ab,
-            "error": self.errors.join("; "),
-        })
+            ab: self.ab.iter().map(|(k, v)| (k.clone(), v.to_string())).collect(),
+            error: self.errors.join("; "),
+        }
+    }
+    /// Gives the state as the GET reply, JSON. Why: `status` and the POST replies serve it.
+    fn json(&self) -> Value {
+        serde_json::to_value(self.reply()).unwrap_or_default()
     }
 }
 
