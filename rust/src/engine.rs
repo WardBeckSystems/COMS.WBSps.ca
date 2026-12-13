@@ -51,6 +51,8 @@ pub fn start() {
 /// Why: the intercom must run all the time, also when no face shows. While the Tap sleeps (#36), it waits, then
 /// starts again from the head of each receiver.
 fn worker() {
+    // Real-time first: a 1 ms loop must not wait behind the load (Ward-Beck-Audio-Tap#34).
+    let _ = wbs_rackio::rt::promote(wbs_rackio::rt::PRIO);
     let outs: Vec<Option<Arc<MxlFlow>>> = DESTS
         .iter()
         .map(|d| {

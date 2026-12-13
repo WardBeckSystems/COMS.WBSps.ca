@@ -133,6 +133,8 @@ fn report(v: &Value) {
 
 /// Runs the endpoint `kind` number `n` until the Tap stops. Why: see the file comment.
 pub fn run(kind: &str, n: u32) {
+    // Real-time first: a 1 ms loop must not wait behind the load (Ward-Beck-Audio-Tap#34).
+    let _ = wbs_rackio::rt::promote(wbs_rackio::rt::PRIO);
     let slot = format!("{kind}{n}");
     let turret = kind == "stn";
     let out: Arc<MxlFlow> = crate::engine::open(&format!("{slot}rx"), &rx_label(&slot), 1);
