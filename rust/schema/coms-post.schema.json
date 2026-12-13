@@ -1,0 +1,243 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ComsPost",
+  "description": "The POST /api/coms body: each key that is there changes. Why: the faces send one change at a time, the parameters and scripts may send several.",
+  "type": "object",
+  "properties": {
+    "rx": {
+      "description": "Receiver slot → flow (\"\" for none). A slot is one of `rx_slots`. A COMS output cannot be taken (feedback).",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "op_talk": {
+      "description": "The OPERATOR TALK key of the M451.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "prod_talk": {
+      "description": "The PRODUCER TALK key of the M451.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "slate": {
+      "description": "The SLATE key (a tone on the talk).",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "threshold_db": {
+      "description": "The threshold of the talk gate, dB (−40 … 0).",
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "level_db": {
+      "description": "The talk level, dB (−20 … +10).",
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "xp": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/XpSet"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "all": {
+      "description": "The ALL key of the M451: TALK to TB1 … TB4 and PARTY at once.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "ifb": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/IfbSet"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "stn": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/StnSet"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "definitions": {
+    "XpSet": {
+      "description": "A change to one crosspoint of the MATRIX. Why: each key of the M451, the turrets and the matrix sends one.",
+      "type": "object",
+      "required": [
+        "dst",
+        "src"
+      ],
+      "properties": {
+        "src": {
+          "description": "The source (TALK, PROGRAM, LINE1 …), in capitals.",
+          "type": "string"
+        },
+        "dst": {
+          "description": "The destination (TB1 … TB4, PARTY, LINE1 …), in capitals. Not the source.",
+          "type": "string"
+        },
+        "on": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "db": {
+          "description": "The level, dB (−60 … +10).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      }
+    },
+    "IfbSet": {
+      "description": "A change to one IFB. Why: the IFB face sends its interrupt order and depth.",
+      "type": "object",
+      "required": [
+        "n"
+      ],
+      "properties": {
+        "n": {
+          "description": "The IFB number, 1 … 8.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "order": {
+          "description": "The whole interrupt order, first wins (up to 5; the rest are empty). Each is TB1 … TB4, PARTY, a source or \"\".",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "slot": {
+          "description": "The interrupt slot that `input` sets, 1 … 5.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "input": {
+          "description": "The input of interrupt `slot`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "bus": {
+          "description": "The first interrupt (the older form of `slot` 1).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "depth_db": {
+          "description": "The depth of the program under the interrupt, dB (−40 … 0).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      }
+    },
+    "StnSet": {
+      "description": "A change to one turret (M7886 station). Why: the turret keys and knobs send it.",
+      "type": "object",
+      "required": [
+        "n"
+      ],
+      "properties": {
+        "n": {
+          "description": "The turret number, 1 … 8.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "mic": {
+          "description": "The MIC key.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "talkback": {
+          "description": "The TALKBACK key (momentary).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "spk_db": {
+          "description": "The speaker level, dB (−60 … +10).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "hs_l_db": {
+          "description": "The headset left level, dB (−60 … +10).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "hs_r_db": {
+          "description": "The headset right level, dB (−60 … +10).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "dim_db": {
+          "description": "The DIM of the speaker while the mic is open, dB (−60 … 0).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      }
+    }
+  }
+}

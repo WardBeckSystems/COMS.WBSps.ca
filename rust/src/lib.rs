@@ -90,6 +90,7 @@ mod turret;
 pub mod types;
 #[cfg(test)]
 mod api_tests;
+pub mod body;
 pub use chain::{chain_module, chain_source, rack_out, CHAIN};
 pub use engine::start;
 pub use inputs::hw_inputs;
@@ -482,11 +483,6 @@ fn devices_of(g: &Coms) -> Vec<wbs_plugin::Device> {
     v
 }
 
-/// Reads a number from a POST field and clamps it to lo … hi. Why: each level field of POST.
-fn f(d: &Value, lo: f64, hi: f64, what: &str) -> Result<f64, String> {
-    d.as_f64().map(|v| v.clamp(lo, hi)).ok_or(format!("{what} must be a number"))
-}
-
 /// Refuses flow `v` for receiver `k` when a COMS output, or (for a turret's mic stn<n>) that turret's own chain
 /// output, is the flow or is on its signal path (wbs_plugin::path::upstream). Ok when the flow is empty.
 ///
@@ -519,101 +515,85 @@ fn feeds_back(k: &str, v: &str) -> Result<(), String> {
 /// turret's own chain output as its mic, because these make feedback. It also refuses them further up the signal
 /// path of the flow (for example out on NDI TX and back on NDI RX), as far as the applications of this Tap tell it.
 pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
+    // The body is read into its typed form first (body.rs): every key that is read is a key of the faces' schema, and
+    // a bad key changes nothing.
+    let b = body::parse(d)?;
     // The path walk asks each application, also COMS (its status), so it runs before the state lock.
-    if let Some(Value::Object(rx)) = d.get("rx") {
-        for (k, v) in rx {
-            if RX.contains(&k.as_str()) {
-                feeds_back(k, v.as_str().unwrap_or_default().trim())?;
-            }
-        }
+    for (k, v) in b.rx.iter().flatten() {
+        feeds_back(k, v)?;
     }
-    let mut g = lock(state());
-    if let Some(Value::Object(rx)) = d.get("rx") {
+    let mut lk = lock(state());
+    let g = &mut *lk;
+    if let Some(rx) = b.rx {
         for (k, v) in rx {
-            if !RX.contains(&k.as_str()) {
-                return Err(format!("no receiver '{k}' ({})", RX.join(", ")));
-            }
-            let v = v.as_str().unwrap_or_default().trim().to_string();
-            g.rx.insert(k.clone(), v);
-            g.labels.remove(k);
+            g.labels.remove(&k);
+            g.rx.insert(k, v);
         }
         g.dirty = true;
     }
-    for (k, slot) in [("op_talk", 0), ("prod_talk", 1), ("slate", 2)] {
-        if let Some(v) = d.get(k) {
-            let b = wbs_pyshim::truthy(v);
-            match slot { 0 => g.op_talk = b, 1 => g.prod_talk = b, _ => g.slate = b }
+    for (v, x) in [(b.op_talk, &mut g.op_talk), (b.prod_talk, &mut g.prod_talk), (b.slate, &mut g.slate)] {
+        if let Some(v) = v {
+            *x = v;
         }
     }
-    if let Some(v) = d.get("threshold_db") {
-        g.threshold_db = f(v, -40.0, 0.0, "threshold_db")?;
+    if let Some(v) = b.threshold_db {
+        g.threshold_db = v;
     }
-    if let Some(v) = d.get("level_db") {
-        g.level_db = f(v, -20.0, 10.0, "level_db")?;
+    if let Some(v) = b.level_db {
+        g.level_db = v;
     }
-    if let Some(Value::Object(x)) = d.get("xp") {
-        let s = x.get("src").and_then(Value::as_str).unwrap_or_default().to_ascii_uppercase();
-        let t = x.get("dst").and_then(Value::as_str).unwrap_or_default().to_ascii_uppercase();
-        if !SOURCES.contains(&s.as_str()) || !DESTS.contains(&t.as_str()) {
-            return Err(format!("xp needs src ({}) and dst ({})", SOURCES.join(", "), DESTS.join(", ")));
+    if let Some(x) = b.xp {
+        let mut cur = g.xp(&x.src, &x.dst);
+        if let Some(v) = x.on {
+            cur.on = v;
         }
-        if s == t {
-            return Err(format!("{s} cannot feed itself"));
+        if let Some(v) = x.db {
+            cur.db = v;
         }
-        let mut cur = g.xp(&s, &t);
-        if let Some(v) = x.get("on") {
-            cur.on = wbs_pyshim::truthy(v);
-        }
-        if let Some(v) = x.get("db") {
-            cur.db = f(v, -60.0, 10.0, "db")?;
-        }
-        g.xp.insert((s, t), cur);
+        g.xp.insert((x.src, x.dst), cur);
     }
-    if let Some(v) = d.get("all") {
+    if let Some(on) = b.all {
         // The ALL key of the M451: the talk to each talk bus and to the party bus at once.
-        let on = wbs_pyshim::truthy(v);
         for t in ["TB1", "TB2", "TB3", "TB4", "PARTY"] {
             let mut cur = g.xp("TALK", t);
             cur.on = on;
             g.xp.insert(("TALK".into(), t.into()), cur);
         }
     }
-    if let Some(Value::Object(i)) = d.get("ifb") {
-        let n = i.get("n").and_then(Value::as_u64).filter(|n| (1..=IFBS as u64).contains(n)).ok_or(format!("ifb.n must be 1 … {IFBS}"))? as usize - 1;
-        let input = |v: &Value| -> Result<String, String> {
-            let s = v.as_str().unwrap_or_default().trim().to_ascii_uppercase();
-            if ifb_input_ok(&s) { Ok(s) } else { Err(format!("an IFB input is TB1 … TB4, PARTY or a source ({}), or empty", SOURCES.join(", "))) }
-        };
-        if let Some(Value::Array(o)) = i.get("order") {
+    if let Some(i) = b.ifb {
+        let f = &mut g.ifb[i.n - 1];
+        if let Some(o) = i.order {
             let mut order: [String; IFB_ORDER] = Default::default();
-            for (j, v) in o.iter().take(IFB_ORDER).enumerate() {
-                order[j] = input(v)?;
+            for (j, v) in o.into_iter().enumerate() {
+                order[j] = v;
             }
-            g.ifb[n].order = order;
+            f.order = order;
         }
-        if let Some(v) = i.get("input") {
-            let j = i.get("slot").and_then(Value::as_u64).filter(|j| (1..=IFB_ORDER as u64).contains(j)).ok_or(format!("ifb.slot must be 1 … {IFB_ORDER}"))? as usize - 1;
-            g.ifb[n].order[j] = input(v)?;
+        if let (Some(j), Some(v)) = (i.slot, i.input) {
+            f.order[j - 1] = v;
         }
-        if let Some(v) = i.get("bus") {
-            g.ifb[n].order[0] = input(v)?;
+        if let Some(v) = i.bus {
+            f.order[0] = v;
         }
-        if let Some(v) = i.get("depth_db") {
-            g.ifb[n].depth_db = f(v, -40.0, 0.0, "depth_db")?;
+        if let Some(v) = i.depth_db {
+            f.depth_db = v;
         }
     }
-    if let Some(Value::Object(t)) = d.get("stn") {
-        let n = t.get("n").and_then(Value::as_u64).filter(|n| (1..=LINES as u64).contains(n)).ok_or(format!("stn.n must be 1 … {LINES}"))? as usize - 1;
-        let st = &mut g.stn[n];
-        if let Some(v) = t.get("mic") { st.mic = wbs_pyshim::truthy(v); }
-        if let Some(v) = t.get("talkback") { st.talkback = wbs_pyshim::truthy(v); }
-        if let Some(v) = t.get("spk_db") { st.spk_db = f(v, -60.0, 10.0, "spk_db")?; }
-        if let Some(v) = t.get("hs_l_db") { st.hs_l_db = f(v, -60.0, 10.0, "hs_l_db")?; }
-        if let Some(v) = t.get("hs_r_db") { st.hs_r_db = f(v, -60.0, 10.0, "hs_r_db")?; }
-        if let Some(v) = t.get("dim_db") { st.dim_db = f(v, -60.0, 0.0, "dim_db")?; }
+    if let Some(t) = b.stn {
+        let st = &mut g.stn[t.n - 1];
+        for (v, x) in [(t.mic, &mut st.mic), (t.talkback, &mut st.talkback)] {
+            if let Some(v) = v {
+                *x = v;
+            }
+        }
+        for (v, x) in [(t.spk_db, &mut st.spk_db), (t.hs_l_db, &mut st.hs_l_db), (t.hs_r_db, &mut st.hs_r_db), (t.dim_db, &mut st.dim_db)] {
+            if let Some(v) = v {
+                *x = v;
+            }
+        }
     }
     let v = g.json();
-    drop(g);
+    drop(lk);
     save();
     Ok(v)
 }
