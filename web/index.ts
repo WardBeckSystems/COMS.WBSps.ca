@@ -835,7 +835,7 @@ export class ComsView {
     this.el.addEventListener('dblclick', (e) => {
       if (onChain(e)) return;
       const x = (e.target as HTMLElement).closest<HTMLElement>('[data-xp]');
-      if (x) coms.set({ xp: { src: x.dataset.src, dst: x.dataset.dst, db: 0 } });
+      if (x) coms.set({ xp: { src: x.dataset.src!, dst: x.dataset.dst!, db: 0 } });
     });
     this.el.addEventListener('pointerdown', (e) => { if (!onChain(e)) { this.hold(e); this.drag(e); } });
     this.el.addEventListener('wheel', (e) => { if (!onChain(e)) this.wheel(e); }, { passive: false });
@@ -1245,7 +1245,7 @@ export class ComsView {
       return;
     }
     const x = (e.target as HTMLElement).closest<HTMLElement>('[data-xp]');
-    if (x) { coms.set({ xp: { src: x.dataset.src, dst: x.dataset.dst, on: !coms.xp(x.dataset.src!, x.dataset.dst!).on } }); this.render(); return; }
+    if (x) { coms.set({ xp: { src: x.dataset.src!, dst: x.dataset.dst!, on: !coms.xp(x.dataset.src!, x.dataset.dst!).on } }); this.render(); return; }
     const t = (e.target as HTMLElement).closest<HTMLElement>('button[data-ir-mod]');
     if (!t) return;
     const mod = t.dataset.irMod!, key = t.dataset.irKey!, s = coms.s;
@@ -1286,7 +1286,7 @@ export class ComsView {
   private nudge(x: HTMLElement, d: number): void {
     const cur = coms.xp(x.dataset.src!, x.dataset.dst!);
     const db = Math.max(-60, Math.min(10, Math.round((cur.db + d) * 2) / 2));
-    coms.set({ xp: { src: x.dataset.src, dst: x.dataset.dst, db, on: true } });
+    coms.set({ xp: { src: x.dataset.src!, dst: x.dataset.dst!, db, on: true } });
     x.dataset.db = db ? dB(db) : '';
     x.classList.add('connected');
   }

@@ -65,13 +65,14 @@ export const RX_SLOTS: RxSlot[] = ['op', 'prod', 'program', ...LINES.map((n) => 
   ...IFBS.map((n) => `ifb${n}` as RxSlot), ...LINES.map((n) => `cue${n}` as RxSlot), ...LINES.map((n) => `pnlcue${n}` as RxSlot), ...IFBS.map((n) => `ret${n}` as RxSlot)];
 
 /**
- * The types of GET /api/coms: Xp, Ifb, Stn, Receiver, HwInput, and the reply (Coms).
+ * The types of GET /api/coms: Xp, Ifb, Stn, Receiver, HwInput, and the reply (Coms); and of the POST body: ComsPost,
+ * XpSet, IfbSet, StnSet.
  *
- * Why: they come from the Rust structs of the Tap (rust/src/types.rs → rust/schema/coms.schema.json →
+ * Why: they come from the Rust structs of the Tap (rust/src/types.rs and body.rs → rust/schema/coms*.schema.json →
  * tools/gen-types.mjs of the XTM → api-types.ts). A field renamed in Rust then fails the type check here (#22).
  */
-export type { Xp, Ifb, Stn, Receiver, HwInput } from './api-types';
-import type { Coms as ComsReply, Receiver, Stn, Xp } from './api-types';
+export type { Xp, Ifb, Stn, Receiver, HwInput, ComsPost, XpSet, IfbSet, StnSet } from './api-types';
+import type { Coms as ComsReply, ComsPost, Receiver, Xp } from './api-types';
 /** The whole GET /api/coms reply, with a key for each receiver slot. Why: each face draws from it. */
 export interface Coms extends Omit<ComsReply, 'rx'> { rx: Record<RxSlot, Receiver> }
 
@@ -145,20 +146,20 @@ class ComsClient {
 
   /**
    * Sends a change (the body of POST /api/coms) and shows it at once. Gives null, or the reason when it cannot. Why:
-   * the keys must answer at once.
+   * the keys must answer at once. The body's type (ComsPost) comes from the Rust POST body (#22).
    */
-  set(body: Record<string, unknown>): string | null {
+  set(body: ComsPost): string | null {
     if (!this.online) return 'no TAP';
     if (body.xp) {
-      const x = body.xp as { src: string; dst: string; on?: boolean; db?: number };
+      const x = body.xp;
       const k = `${x.src}>${x.dst}`;
       this.s.xp[k] = { ...this.xp(x.src, x.dst), ...(x.on !== undefined ? { on: x.on } : {}), ...(x.db !== undefined ? { db: x.db } : {}) };
     }
     // Show an IFB's interrupt input on its screen at once.
-    const fi = body.ifb as { n: number; slot?: number; input?: string } | undefined;
+    const fi = body.ifb;
     if (fi?.slot && fi.input !== undefined) { const f = this.s.ifb[fi.n - 1]; if (f) { f.order = [...(f.order ?? [])]; f.order[fi.slot - 1] = fi.input; this.shape = ''; this.emit(); } }
     // Show a turret's key or level on its face at once.
-    const st = body.stn as (Partial<Stn> & { n: number }) | undefined;
+    const st = body.stn;
     if (st) { const t = this.s.stn[st.n - 1]; if (t) { Object.assign(t, st); t.open = t.mic || t.talkback; } }
     for (const k of ['op_talk', 'prod_talk', 'slate', 'threshold_db', 'level_db'] as const) if (k in body) (this.s as any)[k] = body[k];
     this.stamp++; // Show it at once.
