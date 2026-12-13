@@ -47,3 +47,50 @@ export const setKeyTarget = (panel: string, i: number, target: string): void => 
 
 /** Gives every target assigned on `panel`. Why: the faces light the lamps of the assigned keys. */
 export const keyTargets = (panel: string): string[] => Object.values(read()[panel] ?? {});
+
+/**
+ * The page of keys that a line shows: 0 = KEYS 1-3, 1 = KEYS 4-6, 2 = KEYS 7-9 (ALL).
+ *
+ * Why: the user asked for it (user, 2026-12-13: "this is too high density.... make it only 6 buttons per module").
+ * The M7887 shows one red screen of three places, each with its TALK and LISTEN key, and steps through the nine cells
+ * three at a time (the setting ring of src/views/xtm/lib/dot-step.ts: NEXT after the last page gives the first).
+ * The M7880 (five modules wide) keeps all nine in one row and has no page.
+ *
+ * Kept in localStorage `xtm.coms.pages` ({ "LINE3": 1 }): a reload and the .WBS of the whole console keep it. It
+ * is not in the STATEBASE: the page is what this screen looks at, so two operators on two machines each keep their
+ * own.
+ */
+const PAGES_KEY = 'xtm.coms.pages';
+/** The number of pages, and of cells on a page. Why: 9 cells, three at a time. */
+export const PAGES = 3, PER_PAGE = 3;
+
+/** Gives the pages map from the store ({} when there is none or it does not parse). */
+const pagesRead = (): Record<string, number> => {
+  try { return JSON.parse(localStorage.getItem(PAGES_KEY) || '{}') ?? {}; } catch { return {}; }
+};
+/** Gives the page that `panel` (LINE3) shows; 0 when none was kept or the kept one is not a page. */
+export const keyPage = (panel: string): number => {
+  const p = pagesRead()[panel];
+  return Number.isInteger(p) && p! >= 0 && p! < PAGES ? p! : 0;
+};
+/** Keeps the page that `panel` shows. */
+export const setKeyPage = (panel: string, page: number): void => {
+  const m = pagesRead();
+  if (page) m[panel] = page; else delete m[panel];
+  try { localStorage.setItem(PAGES_KEY, JSON.stringify(m)); } catch { /* Private window: only for this visit. */ }
+};
+/** Gives the page one step in direction `dir` from `page`, round the ring (BACK on the first gives the last). */
+export const pageStep = (page: number, dir: 1 | -1): number => (page + dir + PAGES) % PAGES;
+
+/**
+ * Gives which of BACK and NEXT glow: the page that each goes to has a key that is live (`live[i]`: a key of cell i
+ * is in).
+ *
+ * Why: a key that is in on a page not shown must not be lost (if it glows it goes). With three pages the two pages
+ * not shown are the one BACK goes to and the one NEXT goes to, so the lamp in BACK or NEXT tells which way the live
+ * key is, and one push shows it.
+ */
+export const hiddenLive = (page: number, live: readonly boolean[]): { back: boolean; next: boolean } => {
+  const on = (p: number) => live.slice(p * PER_PAGE, (p + 1) * PER_PAGE).some(Boolean);
+  return { back: on(pageStep(page, -1)), next: on(pageStep(page, 1)) };
+};

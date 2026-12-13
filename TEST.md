@@ -18,6 +18,7 @@ The command uses [test/module-test.json](test/module-test.json). It checks these
 |---|---|
 | Links | Each link in the Markdown and HTML of this repository goes to a file that git tracks, and each `#anchor` to a heading |
 | `cargo test -p wbs-coms` | The crosspoints and the keys (no feedback through a COMS output). The IFB interrupt order. The devices list. Eight IFBs, each with a return. The M7880 and M7886 keys. Each panel its own endpoint. The mix-minus of each kind, and the own CUE inputs. The chain of each turret. The load of an old save. Each parameter reads a value and its body parses. |
+| [test/check-pages.mjs](test/check-pages.mjs) | The pages of keys of the M7887 (six keys a module): BACK and NEXT loop round the three pages; BACK or NEXT glows when the page it goes to has a key that is in; the page of each line is kept across a reload |
 | The XTM, headless, on INTERCOM | At least 10 modules; M451, M7887 and MATRIX show; no part goes out of a module; no script error |
 | The XTM, headless, on MONITORING → IFB | At least 8 modules; IFB 1 and IFB 8 show; no part goes out of a module; no script error |
 | `GET /api/coms`, `GET /api/microcom` (only when the Tap answers on :8467) | 200 JSON with the listed keys |
@@ -35,11 +36,15 @@ Start the Audio Tap (`http://localhost:8467`) and open the XTM.
 3. On an M7887, click the red screen, type a name on the dot keyboard and push Enter. Make sure that the name shows
    on its strips, the IFB lists and the MATRIX.
 4. Push TALK in the cell of another line: make sure that the RX / TX lamps come on. LISTEN hears it.
-5. On the MATRIX, click a cell: on / off. Wheel: its level. Double-click: 0 dB.
-6. Open MONITORING → IFB. Set an INTERRUPT ORDER input and talk on it. Make sure that the gate lamp and INTERRUPT
+5. On an M7887, push NEXT: the screen, the six keys and the tape show the next three places (L4 L5 L6), then L7 L8
+   ALL, then back to the first. A tap on the red screen does the same; a hold (or a right click) on a third of it
+   assigns that key. Put a key in, then go to another page: BACK or NEXT glows, the one that goes to the key. Reload:
+   each line shows the page it had.
+6. On the MATRIX, click a cell: on / off. Wheel: its level. Double-click: 0 dB.
+7. Open MONITORING → IFB. Set an INTERRUPT ORDER input and talk on it. Make sure that the gate lamp and INTERRUPT
    come on and that the program goes down.
-7. On a TURRETS tab, push MIC ON: make sure that the M755 lamp is red. Hold TALKBACK: the lamp is yellow.
-8. On the second tab, click MICROCOM III and type (Alt+1 … Alt+0 = F1 … F10). The status panel tells which Matrix
+8. On a TURRETS tab, push MIC ON: make sure that the M755 lamp is red. Hold TALKBACK: the lamp is yellow.
+9. On the second tab, click MICROCOM III and type (Alt+1 … Alt+0 = F1 … F10). The status panel tells which Matrix
    Engine runs.
 
 Last test by hand: none recorded.

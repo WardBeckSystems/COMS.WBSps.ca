@@ -74,7 +74,7 @@ import { PANEL, popOutPanel, panelOut, onPanels, panelUrl } from '../../src/app/
 import { M462B, M466, m466m, M467, inY } from '../../src/modules/insert-faces';
 import type { InsertFace } from '../../src/modules/insert-rack';
 import { BUSES, dB, DEST_GROUPS, esc, GROUP_START, kindOf, names, nice, ROUTER_NAME, setName, SRC_GROUPS, whatIs, zonesNow } from './names';
-import { keyTarget, keyTargets, setKeyTarget } from './keys';
+import { hiddenLive, keyPage, keyTarget, keyTargets, pageStep, PER_PAGE, setKeyPage, setKeyTarget } from './keys';
 import { onState } from '../../src/state/statebase';
 import { setTest, testChoices, testDbfs, testName, testOn } from './test-points';
 
@@ -178,6 +178,8 @@ const keyify = (html: string, lower: (key: string) => boolean = () => false) =>
   html.replace(/<button type="button" class="ir-p ir-push ir-push-(\w+)([^"]*)" ([^>]*)><\/button>/g, (_m, col: string, act: string, rest: string) => {
     const key = /data-ir-key="([^"]+)"/.exec(rest)?.[1] ?? '';
     const lo = lower(key);
+    // BACK / NEXT of a page (m494Panel) are momentary: lit, the lamp glows but the key does not stay down
+    if (key.startsWith('page_')) { if (act.includes('active')) act = act.replace(' active', ' coms-key-lit'); rest = rest.replace(/ aria-pressed="\w+"/, ''); }
     return `<button type="button" class="ir-p ir-push ir-push-${col}${act} coms-key coms-key-${col === 'white' ? 'white' : 'black'}${lo ? ' coms-key-lo' : ''}" ${rest}>${lo ? '' : '<i class="coms-led"></i>'}</button>`;
   });
 
@@ -221,25 +223,23 @@ const M451_EXTRA = rowScreen('OPERATOR', 120) + rowScreen('PRODUCER', 109) + row
 /** Gives a send-level knob of a line (−∞ … +10 dB). Why: the TALK and CUE levels, and the turret's levels. */
 const lineKnob = (key: string, label: string, y: number) => knob(key, label, y, -60, 10, [[-60, '−∞'], [-20, '−20'], [0, '0'], [10, '+10']]);
 /**
- * The scale of the banks (10 % larger) and its centre. Why: the user asked for it (user, 2026-12-08: "all 10 %
- * larger": keys, name screens, number tapes). The rows go a little further apart to keep their gaps.
- */
-const BS = 1.1, BC = 20.32;
-/** The x of the three columns of the larger banks. Why: the M494's keys. */
-const BANK_X = COL3.map((x) => BC + (x - BC) * BS);
-/** The size of a key of a bank. Why: the M494's keys. */
-const BANK_D = 7.2 * BS;
-/** The half width of the strips (2.3 … 38.4 before), from the middle of the panel. Why: the strips of the banks. */
-const BANK_HW = 18.05 * BS;
-/**
- * The rows of three, by centre: names strip top, upper key, lower key, number strip.
+ * One page of the M7887: three cells of the nine, a red names screen over their keys, BACK and NEXT above it.
  *
- * Why: the bottom row goes down to touch the bottom screw, and the middle row goes between, so that a silk line fits
- * under each strip of tape (user, 2026-12-09: "the bottom row can kiss the screw", "a silk screen white line
- * splitting the masking tape from the top display").
+ * Why: the user asked for it (user, 2026-12-13: "this is too high density.... make it only 6 buttons per module"):
+ * the three rows of three became one row of three that steps through the nine (web/keys.ts keyPage). The height that
+ * the two other rows had goes to bigger keys, a taller screen and a taller tape (modules fit the height: no empty
+ * band). Before, the rows were 10 % larger than the M494's (user, 2026-12-08: "all 10 % larger").
+ * - PAGE_X: the three columns, as wide apart as the module lets keys of PAGE_D.
+ * - PG: the y of the BACK / NEXT row, the names screen (top, bottom), the upper and lower keys, the tape (top,
+ *   bottom). The tape goes down to the bottom screw (user, 2026-12-09: "the bottom row can kiss the screw").
  */
-const BANKS = [71, 43, 15].map((c) => ({ names: c + 9.3 * BS, up: c + 1.7 * BS, lo: c - 5.9 * BS, nums: c - 9.9 * BS }));
-/** The cells, in line order, three in a row; the ninth is ALL. Why: the M494's banks. */
+const PAGE_X = [7.3, 20.32, 33.34], PAGE_D = 11.4;
+const PG = { ring: 79.6, names0: 74.2, names1: 62.4, up: 54, lo: 39.8, nums0: 32, nums1: 10.5 };
+/** The half width of the names screen and the tape, from the middle of the panel. Why: the edges of the keys. */
+const PAGE_HW = 18.6, BC = 20.32;
+/** The x of BACK and NEXT, and their size. Why: the ring keys sit over the outer columns. */
+const RING_X = [5.4, 35.24], RING_D = 6.6;
+/** The cells, in line order, three to a page; the ninth is ALL. Why: the M494's pages. */
 const CELLS = [...LINES, 'ALL'] as const;
 /**
  * The y of the levels and CUE above the rows, and of the lamps over the left edges of the knobs. Why: the M494's
@@ -282,14 +282,19 @@ const cellWhat = (k: Kind, n: number, i: number): string => {
   return a ? (a === 'ALL' ? 'ALL' : nice(a)) : m === n ? 'PARTY + TALK' : m === 'ALL' ? 'ALL' : nice(`${k}${m}`);
 };
 /**
- * Gives a click area over each third of a bank's name screen: a click opens the list of what the cell can be. Why:
- * the assignment of the keys (assign()).
+ * Gives a click area over each third of a bank's name screen. On the M7880 a click opens the list of what the cell
+ * can be (assign()). On the M7887 (`paged`) a tap steps to the next three keys, and a hold or a right click opens
+ * that list.
+ *
+ * Why: the assignment of the keys (user, 2026-12-12), and the pages of the M7887 (user, 2026-12-13: "make it only 6
+ * buttons per module"; the user chose a tap on the screen to step, like BACK / NEXT).
  */
-const assignHits = (k: Kind, n: number, bank: number, x0: number, y0: number, x1: number, y1: number): string => {
+const assignHits = (k: Kind, n: number, bank: number, x0: number, y0: number, x1: number, y1: number, paged = false): string => {
   const w = (x1 - x0) / 3;
   return [0, 1, 2].map((j) => {
     const i = bank * 3 + j;
-    return `<div class="coms-pick coms-assign" data-coms-assign="${k}${n}:${i}" role="button" tabindex="0" aria-haspopup="listbox" style="${box(x0 + w * j, y0, x0 + w * (j + 1), y1)}" title="${esc(`KEY ${i + 1}: ${cellWhat(k, n, i)} (click: assign this key)`)}"></div>`;
+    const how = paged ? 'tap: the next 3 keys · hold or right click: assign this key' : 'click: assign this key';
+    return `<div class="coms-pick coms-assign" data-coms-assign="${k}${n}:${i}"${paged ? ` data-coms-page="${k}${n}"` : ''} role="button" tabindex="0" aria-haspopup="listbox" style="${box(x0 + w * j, y0, x0 + w * (j + 1), y1)}" title="${esc(`KEY ${i + 1}: ${cellWhat(k, n, i)} (${how})`)}"></div>`;
   }).join('');
 };
 /**
@@ -297,18 +302,25 @@ const assignHits = (k: Kind, n: number, bank: number, x0: number, y0: number, x1
  *
  * Its input is on a small screen at the top. Under it are TALK and CUE LEVEL, CUE (PROGRAM down the line), and the
  * RX and TX lamps over the left edges of the knobs with their names to the right (user, 2026-12-04: "cue and levels
- * and indicators above"; 2026-12-10: "the bul should be to the left edge of the pot"). Then three rows of three
- * (user, 2026-12-04: "3 rows of 3"): one cell for each coms line, the ninth ALL (each other line at once). Each cell
- * is a split pair: the upper key (its lamp in it) TALKs to that line (this line → it); the lower key LISTENs (it →
- * this line). Its own column has the white pair at the bottom: PARTY (this line on the party bus) over TALK (the
- * M451 down this line).
+ * and indicators above"; 2026-12-10: "the bul should be to the left edge of the pot"). Then one page of three cells
+ * of the nine (user, 2026-12-13: "this is too high density.... make it only 6 buttons per module"; before, 2026-12-04:
+ * "3 rows of 3"): one cell for each coms line, the ninth ALL (each other line at once). BACK and NEXT over the page
+ * step round the three pages (web/keys.ts). Each cell is a split pair: the upper key (its lamp in it) TALKs to that
+ * line (this line → it); the lower key LISTENs (it → this line). Its own column has the white pair: PARTY (this line
+ * on the party bus) over TALK (the M451 down this line).
  *
  * Why: each M494 is the face of one line.
  */
 const m494Panel = (n: number): Panel => ({
   w: 40.64, top: 128, bottom: 4,
   items: [
-    ...CELLS.flatMap((_, i): PanelItem[] => { const b = BANKS[Math.floor(i / 3)]!; return cellKeys('LINE', n, i, BANK_X[i % 3]!, b.up, b.lo, BANK_D); }),
+    ...[0, 1, 2].flatMap((j): PanelItem[] => cellKeys('LINE', n, keyPage(`LINE${n}`) * PER_PAGE + j, PAGE_X[j]!, PG.up, PG.lo, PAGE_D)),
+    // BACK and NEXT: the setting ring (src/views/xtm/lib/dot-step.ts) on the keys of the intercom. A lamp lit in one
+    // of them: a key is in on the page that it goes to (lineFace, hiddenLive).
+    { kind: 'push', key: 'page_back', label: 'BACK: the 3 keys before', at: [RING_X[0]!, PG.ring], d: RING_D, colour: 'black' },
+    { kind: 'text', at: [RING_X[0]! + 8.4, PG.ring - 0.7], s: 'BACK', size: 2.1 },
+    { kind: 'push', key: 'page_next', label: 'NEXT: the next 3 keys', at: [RING_X[1]!, PG.ring], d: RING_D, colour: 'black' },
+    { kind: 'text', at: [RING_X[1]! - 8.4, PG.ring - 0.7], s: 'NEXT', size: 2.1 },
     { ...lineKnob('talk_db', 'TALK LEVEL', KNOB_Y), at: [10.6, KNOB_Y], d: 8 }, { kind: 'text', at: [10.6, KNOB_Y - 9.5], s: 'TALK', size: 2.1 },
     { ...lineKnob('cue_db', 'CUE LEVEL', KNOB_Y), at: [30, KNOB_Y], d: 8 }, { kind: 'text', at: [30, KNOB_Y - 9.5], s: 'CUE', size: 2.1 },
     { kind: 'push', key: 'cue', label: 'CUE: PROGRAM down this line', at: [8, CUE_Y], d: 7.5, colour: 'black' },
@@ -318,6 +330,22 @@ const m494Panel = (n: number): Panel => ({
     { kind: 'led', label: 'transmitting', at: [28.3, LAMP_Y], colour: 'red', meter: 'tx' }, { kind: 'text', at: [32.8, LAMP_Y - 0.6], s: 'TX', size: 1.8 },
   ],
 });
+
+/**
+ * Gives the lamps of BACK and NEXT on line n: lit when the page that the key goes to has a key that is in (`vals`:
+ * the face's own key states).
+ *
+ * Why: a key that is in on a page not shown must not be lost (user, 2026-12-13: "make it only 6 buttons per
+ * module"; if it glows it goes). Of the ways to show it (the screen glowing, a lamp per page, the ring keys), the
+ * lamp in BACK / NEXT is the clearest: with three pages the two not shown are exactly the one BACK goes to and the
+ * one NEXT goes to, so the lit key says which way the live key is, and one push shows it. It is the lamp of the
+ * intercom key, the same as on a key that is in.
+ */
+const pageLamps = (n: number, vals: Record<string, number | boolean>) => {
+  const live = CELLS.map((_, i) => cellKeys('LINE', n, i, 0, 0, 0, 0).some((it) => it.kind === 'push' && vals[it.key] === true));
+  const h = hiddenLive(keyPage(`LINE${n}`), live);
+  return { page_back: h.back, page_next: h.next };
+};
 
 /**
  * The M7880: a line alone at its own address (PANEL), five modules wide, each part twice the size (user, 2026-12-06:
@@ -502,14 +530,12 @@ const m494Extra = (n: number) => {
   const name = names[`LINE${n}`];
   return screen(2.5, 125.5, 38.1, 120.5, [(name ?? input).slice(0, 10)], `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 10, 'yellow')
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
-    + BANKS.map((b, k) => {
-      const ms = CELLS.slice(k * 3, k * 3 + 3);
-      return screen(BC - BANK_HW, b.names + 3.2 * BS, BC + BANK_HW, b.names - 3.6 * BS, [0, 1, 2].map((j) => cellLabel('LINE', n, k * 3 + j)), '', 4, 'red', 2)
-        + assignHits('LINE', n, k, BC - BANK_HW, b.names + 3.2 * BS, BC + BANK_HW, b.names - 3.6 * BS)
-        + numbers(BC - BANK_HW, b.nums + 1.4 * BS, BC + BANK_HW, b.nums - 1.6 * BS, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`)
-        // The silk line between the tape of this row and the screen of the next row, 80 % wide.
-        + (BANKS[k + 1] ? `<i class="coms-silk" style="${box(BC - BANK_HW * 0.8, (b.nums - 1.6 * BS + BANKS[k + 1].names + 3.2 * BS) / 2 + 0.15, BC + BANK_HW * 0.8, (b.nums - 1.6 * BS + BANKS[k + 1].names + 3.2 * BS) / 2 - 0.15)}"></i>` : '');
-    }).join('')
+    // the page shown: its names screen (a tap steps to the next page), and its tape (the labels follow the page: the
+    // tape of cell i is kept as LINE<n>.<page>.<j>, as when the pages were rows)
+    + ((k) => screen(BC - PAGE_HW, PG.names0, BC + PAGE_HW, PG.names1, [0, 1, 2].map((j) => cellLabel('LINE', n, k * 3 + j)), '', 4, 'red', 2)
+      + assignHits('LINE', n, k, BC - PAGE_HW, PG.names0, BC + PAGE_HW, PG.names1, true)
+      + numbers(BC - PAGE_HW, PG.nums0, BC + PAGE_HW, PG.nums1, CELLS.slice(k * 3, k * 3 + 3).map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`)
+        .replace('class="coms-nums"', 'class="coms-nums coms-nums3"'))(keyPage(`LINE${n}`))
     + cueScreen('LINE', n, 14, CUE_Y + 2.6, 37.6, CUE_Y - 2.6)
     + rxHit('LINE', n, 6.4, 120, 15.4, 109);
 };
@@ -784,7 +810,12 @@ export class ComsView {
       const po = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-popout]');
       if (po) { e.preventDefault(); popOutPanel(po.dataset.comsPopout!, coms.online); return; }
       if (!this.tape(e) && !this.assign(e) && !this.order(e) && !this.test(e) && !this.rename(e) && !this.pickInput(e)) this.click(e); });
-    this.el.addEventListener('contextmenu', (e) => { if (!onChain(e) && !this.order(e)) this.test(e); });
+    this.el.addEventListener('contextmenu', (e) => {
+      if (onChain(e)) return;
+      // a hold on the M7887's screen opened its list already (a finger's long press also sends contextmenu)
+      if ((e.target as HTMLElement).closest('[data-coms-page]') && performance.now() < this.heldUntil) { e.preventDefault(); return; }
+      if (!this.assign(e, true) && !this.order(e)) this.test(e);
+    });
     // TALKBACK from the keyboard: open while Space / Enter is held
     const tbKey = (e: KeyboardEvent, on: boolean) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-ir-key="talkback"][data-ir-mod^="M7886."]');
@@ -805,7 +836,7 @@ export class ComsView {
       const x = (e.target as HTMLElement).closest<HTMLElement>('[data-xp]');
       if (x) coms.set({ xp: { src: x.dataset.src, dst: x.dataset.dst, db: 0 } });
     });
-    this.el.addEventListener('pointerdown', (e) => { if (!onChain(e)) this.drag(e); });
+    this.el.addEventListener('pointerdown', (e) => { if (!onChain(e)) { this.hold(e); this.drag(e); } });
     this.el.addEventListener('wheel', (e) => { if (!onChain(e)) this.wheel(e); }, { passive: false });
     registerApiHover((el) => this.apiOf(el));
     // lazy: a frame loop only while on screen, and it draws only when the TAP said something new (or the rack was drawn
@@ -930,11 +961,20 @@ export class ComsView {
    * Why: any key can be given a new line, panel, turret or talk-back bus (user, 2026-12-12). It needs no TAP: the keys
    * then work the crosspoints of the assignment.
    */
-  private assign(e: Event): boolean {
+  private assign(e: Event, menu = false): boolean {
     const sc = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-assign]');
     if (!sc) return false;
     e.preventDefault();
     e.stopPropagation();
+    if (sc.dataset.comsPage && !menu) {
+      // the M7887's screen: a tap steps to the next page (the click after a hold opened the list does not)
+      if (performance.now() < this.heldUntil) return true;
+      if (dotMenuOpenFrom(sc)) { closeDotMenu(); return true; }
+      const panel = sc.dataset.comsPage;
+      setKeyPage(panel, pageStep(keyPage(panel), 1));
+      this.render();
+      return true;
+    }
     if (dotMenuOpenFrom(sc)) { closeDotMenu(); return true; }
     const [panel = '', ci = '0'] = sc.dataset.comsAssign!.split(':');
     const i = +ci, k: Kind = panel.startsWith('PNL') ? 'PNL' : 'LINE', n = +panel.slice(k.length), m = CELLS[i]!;
@@ -946,6 +986,26 @@ export class ComsView {
     ];
     openDotMenu(sc, choices, keyTarget(panel, i) ?? '', (v) => { setKeyTarget(panel, i, v); this.render(); }, undefined, `${k === 'PNL' ? 'PANEL' : 'LINE'} ${n} KEY ${i + 1}`);
     return true;
+  }
+
+  /** Until when a click on a paged screen is the end of a hold (it opened the list) and not a tap. Why: hold(). */
+  private heldUntil = 0;
+  /**
+   * Opens the list of what a key cell can be after the pointer is held 0.5 s on the M7887's names screen.
+   *
+   * Why: a tap on that screen steps the page (user, 2026-12-13), so assigning a key (user, 2026-12-12) is a hold, by
+   * finger as by mouse (or a right click). The screen keeps touch-action: manipulation, so a finger can still scroll
+   * the rack; the browser then sends pointercancel, which drops the hold.
+   */
+  private hold(e: PointerEvent): void {
+    const sc = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-page]');
+    if (!sc || e.button > 0) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    const stop = () => { clearTimeout(t); sc.removeEventListener('pointermove', move); };
+    const move = (m: PointerEvent) => { if (Math.hypot(m.clientX - x0, m.clientY - y0) > 8) stop(); };
+    const t = setTimeout(() => { stop(); this.heldUntil = performance.now() + 700; this.assign(e, true); }, 500);
+    sc.addEventListener('pointermove', move);
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave'] as const) sc.addEventListener(ev, stop, { once: true });
   }
 
   /**
@@ -1020,16 +1080,19 @@ export class ComsView {
     const lineFace = (n: number, wide: boolean) => {
       const k: Kind = wide ? 'PNL' : 'LINE', d = `${k}${n}`;
       faceW = wide ? WW : W;
+      const vals: Record<string, number | boolean> = {
+        talk: coms.xp('TALK', d).on, cue: coms.xp('PROGRAM', d).on, party: coms.xp(d, 'PARTY').on,
+        talk_db: coms.xp('TALK', d).db, cue_db: coms.xp('PROGRAM', d).db,
+        ...Object.fromEntries(LINES.filter((m) => m !== n).flatMap((m) => [[`to_${k}${m}`, coms.xp(d, `${k}${m}`).on], [`from_${k}${m}`, coms.xp(`${k}${m}`, d).on]])),
+        talk_all: others(k, n).every((m) => coms.xp(d, m).on), listen_all: others(k, n).every((m) => coms.xp(m, d).on),
+        // the keys assigned to other targets (web/keys.ts): their lamps
+        ...Object.fromEntries(keyTargets(d).filter((t) => t !== 'ALL').flatMap((t) => [[`to_${t}`, coms.xp(d, t).on], [`from_${t}`, coms.xp(t, d).on]])),
+      };
       // the M7880 has no RECEIVERS drawer: the inputs are picked at the CUE screen and the RX lamp
       const out = this.slot(wide ? '' : this.pick(`line${n}` as RxSlot, `LINE ${n} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[d] ?? '')}">${esc(s.flows[d] ?? '')}</div>`,
         `M494.${n}`, wide ? 'M7880' : 'M7887', wide ? `Panel ${n}` : `Coms Line ${n}`,
         onPanel(keyify(panelHtml({ id: `${wide ? 'M7880' : 'M494'}.${n}` }, (wide ? m494Wide(n) : m494Panel(n)), {
-          talk: coms.xp('TALK', d).on, cue: coms.xp('PROGRAM', d).on, party: coms.xp(d, 'PARTY').on,
-          talk_db: coms.xp('TALK', d).db, cue_db: coms.xp('PROGRAM', d).db,
-          ...Object.fromEntries(LINES.filter((m) => m !== n).flatMap((m) => [[`to_${k}${m}`, coms.xp(d, `${k}${m}`).on], [`from_${k}${m}`, coms.xp(`${k}${m}`, d).on]])),
-          talk_all: others(k, n).every((m) => coms.xp(d, m).on), listen_all: others(k, n).every((m) => coms.xp(m, d).on),
-          // the keys assigned to other targets (web/keys.ts): their lamps
-          ...Object.fromEntries(keyTargets(d).filter((t) => t !== 'ALL').flatMap((t) => [[`to_${t}`, coms.xp(d, t).on], [`from_${t}`, coms.xp(t, d).on]])),
+          ...vals, ...(wide ? {} : pageLamps(n, vals)),
         }), (key) => key.startsWith('from_') || key === 'talk' || key === 'listen_all'), wide ? m494WideExtra(n) : m494Extra(n)), wide ? WIDE : 1);
       faceW = W;
       return wide ? out.replace('class="wbs-mod ir-mod coms-mod"', 'class="wbs-mod ir-mod coms-mod coms-wide"') : out;
@@ -1201,7 +1264,9 @@ export class ComsView {
     } else if (/^(M494|M7880)\./.test(mod)) {
       // the M494's keys on LINE n, the M7880's on PNL n
       const k: Kind = mod.startsWith('M7880.') ? 'PNL' : 'LINE', d = `${k}${mod.split('.')[1]}`;
-      if (key === 'talk') coms.set({ xp: { src: 'TALK', dst: d, on: !coms.xp('TALK', d).on } });
+      // BACK / NEXT: the page of keys (no TAP needed)
+      if (key === 'page_back' || key === 'page_next') setKeyPage(d, pageStep(keyPage(d), key === 'page_next' ? 1 : -1));
+      else if (key === 'talk') coms.set({ xp: { src: 'TALK', dst: d, on: !coms.xp('TALK', d).on } });
       else if (key === 'cue') coms.set({ xp: { src: 'PROGRAM', dst: d, on: !coms.xp('PROGRAM', d).on } });
       else if (key === 'party') coms.set({ xp: { src: d, dst: 'PARTY', on: !coms.xp(d, 'PARTY').on } });
       else if (key === 'talk_all' || key === 'listen_all') {

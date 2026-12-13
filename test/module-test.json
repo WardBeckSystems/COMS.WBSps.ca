@@ -4,6 +4,7 @@
     {"view": "ifb", "minModules": 8, "models": ["IFB 1", "IFB 8"]}
   ],
   "rust": {"crates": ["wbs-coms"]},
+  "checks": ["node COMS.WBSps.ca/test/check-pages.mjs"],
   "api": [
     {"path": "/api/coms", "keys": ["sources", "dests", "xp", "ifb", "op_talk"]},
     {"path": "/api/microcom", "keys": ["ok", "ports", "productions"]}
