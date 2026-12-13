@@ -55,7 +55,7 @@
  * (the TEST VU points), mc3.ts and mc3-socket.ts (MICROCOM III), coms.css.
  */
 
-import { swapPiece } from '../../src/app/rack-ratio';
+import { patchRack, markDrawn } from '../../src/modules/rack-patch';
 import { InsertRack, installKnobDefs, panelHtml, toT, fromT, rxScrew, rxSlotOpen, rxScrewClick, moveVane, vuSize, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
 import { racks } from '../../src/audio/engine/racks';
 import { flowOptions } from '../../src/modules/flow-options';
@@ -685,23 +685,6 @@ const chainFaces = (n: number): InsertFace[] => [
   { ...M467, id: `M467.${40 + n}` }, turretTaped({ ...M462B, id: `M462B.${40 + n}` }, n, 2), { ...M466, id: `M466.${40 + n}` },
   m466m(`M466.${40 + n}`, { store: meterTapes, id: `M466M.${40 + n}`, fallback: () => fed(n, 3), col: () => fedCol(n, 3) }),
 ];
-/** The top-level elements of each part that was split. Why: `pieces` remembers them. */
-const pieceMemo = new Map<string, string[]>();
-/**
- * Gives the top-level elements of a part as markup (a turret's part is the turret and its TALLY). Why: mount() swaps
- * each part whole.
- */
-const pieces = (h: string): string[] => {
-  let p = pieceMemo.get(h);
-  if (!p) {
-    const t = document.createElement('template');
-    t.innerHTML = h;
-    p = Array.from(t.content.children, (c) => c.outerHTML);
-    if (pieceMemo.size > 400) pieceMemo.clear();
-    pieceMemo.set(h, p);
-  }
-  return p;
-};
 /** Tells if an event is on a turret's chain. Why: its own rack (InsertRack) handles it, not the INTERCOM. */
 const onChain = (e: Event | Element): boolean => !!((e instanceof Element ? e : e.target) as Element | null)?.closest?.('.coms-chain');
 
@@ -1120,7 +1103,11 @@ export class ComsView {
       // the MATRIX a rack of its own (two halves, five wide each), its way back on its right half
       jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→'), matrix, matrix2, ...tests, mc3, ...turrets, ...panels]);
     // the chains' own elements in their places (a new bay came with empty stand-ins)
-    this.el.querySelectorAll<HTMLElement>('.coms-chain').forEach((ph) => { const c = this.chains[+ph.dataset.comsChain! - 1]; if (c && ph !== c) ph.replaceWith(c); });
+    // patchRack keeps a chain in its place: it is marked as drawn from the stand-in's HTML (rack-patch.ts markDrawn).
+    this.el.querySelectorAll<HTMLElement>('.coms-chain').forEach((ph) => {
+      const c = this.chains[+ph.dataset.comsChain! - 1];
+      if (c && ph !== c) { markDrawn(c, ph.outerHTML); ph.replaceWith(c); }
+    });
     this.hideTurrets();
     const glass = this.el.querySelector<HTMLElement>('[data-mc3]');
     if (glass) mountMc3(glass);
@@ -1140,42 +1127,26 @@ export class ComsView {
     LINES.forEach((n) => [`M7886.${n}`, `M755.${n}`].forEach((m) => this.el.querySelector(`[data-coms="${m}"]`)?.closest('.ir-slot')?.classList.toggle('coms-deep-hide', this.deepChain.has(n))));
   }
 
-  /** What each module last drew, in order. Why: mount() swaps only the changed ones. */
-  private parts: string[] = [];
+  /** The HTML of the rack at the last mount. Why: mount() does nothing when it is the same. */
+  private built = '';
   /**
-   * Puts the modules up, and swaps only the ones that changed.
+   * Puts the modules up with patchRack (src/modules/rack-patch.ts): a module whose values changed is updated in
+   * place, a changed module is swapped, the others stay.
    *
    * Why: the user asked for it (user, 2026-12-05: "every time I click a button on the intercom the intercom matrix
    * pops in and redraws itself"). A whole new bay came in without the rack's .rack-spill (the MATRIX on the next
-   * tab) and showed until the rack fitted again. A swapped module keeps its place on its tab, and the blank panels
-   * of the rack stay.
+   * tab) and showed until the rack fitted again. #43: one lamp or label changed, and before, its whole module was
+   * built again.
    */
   private mount(parts: string[]): void {
-    this.els = null; // paint() finds its lamps and bars again.
     const ifb = this.opts.part === 'ifb';
-    const host = ifb ? this.el : this.el.firstElementChild;
-    const kids = host ? Array.from(host.children).filter((c) => !c.classList.contains('rack-blank')) : [];
-    // A part can be more than one module (a turret and its TALLY): count its elements, and swap each part whole.
-    const els = parts.map(pieces);
-    if (!host || (!ifb && !host.classList.contains('coms-bay')) || this.parts.length !== parts.length
-      || kids.length !== els.reduce((a, e) => a + e.length, 0) || els.some((e, i) => pieces(this.parts[i]!).length !== e.length)) {
-      this.el.innerHTML = ifb ? parts.join('') : `<div class="wbs-bay ir-bay coms-bay">${parts.join('')}</div>`;
-      this.parts = parts;
-      return;
-    }
-    let at = 0;
-    parts.forEach((h, i) => {
-      const n = els[i]!.length, from = at;
-      at += n;
-      if (h === this.parts[i]) return;
-      const old = kids.slice(from, from + n);
-      const t = document.createElement('template');
-      t.innerHTML = h;
-      // Each goes in the place of the old one in the fitted rack. This is not a change of the rack (no fit follows).
-      Array.from(t.content.children).forEach((nu, k) => swapPiece(old[k]!, nu));
-      this.drawn = null; // Paint its lamps again.
-    });
-    this.parts = parts;
+    const html = ifb ? parts.join('') : `<div class="wbs-bay ir-bay coms-bay">${parts.join('')}</div>`;
+    // The same rack as the last time (most polls): parse nothing.
+    if (html === this.built && (ifb ? this.el.firstElementChild : this.el.querySelector(':scope > .coms-bay'))) return;
+    this.built = html;
+    if (!patchRack(this.el, html)) return;
+    this.els = null; // paint() finds its lamps and bars again.
+    this.drawn = null; // Paint the lamps again.
   }
 
   /** Handles a click on a key, a crosspoint, a screw or a jump. Why: the keys and the matrix. */
