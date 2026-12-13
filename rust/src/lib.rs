@@ -48,7 +48,8 @@
 //!   before.
 //! - While the chain does not run (no racks, a module stopped), the raw receive is heard: dry, never silent. The IN
 //!   keys of the modules are the bypass.
-//! - GET tells it for each turret: stn[i].chain (the three ids), stn[i].chain_live.
+//! - GET tells it for each turret: stn[i].chain (the three ids), stn[i].chain_live, and stn[i].program (its voice is
+//!   on program over NDI: the Tap's tally program/wbs-coms-mic<n>; the M755 lights red, NDI.WBSps.ca#4).
 //!
 //! The mix-minus of the party line applies to each of them on PARTY. An old coms.json (before "layout": 2, when the
 //! turret was the far end of LINE n) loads with the mic of each turret on the receiver of its line, and the turret
@@ -366,7 +367,8 @@ impl Coms {
                 spk_db: t.spk_db, hs_l_db: t.hs_l_db, hs_r_db: t.hs_r_db, dim_db: t.dim_db, dimmed: t.dim_gain < 0.999,
                 flow: flow_id(&format!("stn{}", i + 1)), dbfs: dbfs(t.peak),
                 rx: self.rx.get(&format!("stn{}", i + 1)).cloned().unwrap_or_default(), mic_flow: flow_id(&format!("mic{}", i + 1)),
-                chain: (0..CHAIN.len()).map(|k| chain_module(i + 1, k)).collect(), chain_live: t.chain_live }).collect(),
+                chain: (0..CHAIN.len()).map(|k| chain_module(i + 1, k)).collect(), chain_live: t.chain_live,
+                program: on_program(&flow_id(&format!("mic{}", i + 1))) }).collect(),
             kinds: strs(&KINDS),
             src_dbfs: m(&self.src_peak, &SOURCES), dst_dbfs: m(&self.dst_peak, &DESTS),
             router: ROUTER.iter().map(|(k, f)| (k.to_string(), f.to_string())).collect(),
@@ -381,6 +383,14 @@ impl Coms {
     fn json(&self) -> Value {
         serde_json::to_value(self.reply()).unwrap_or_default()
     }
+}
+
+/// Tells if flow `f` is on program: the tally program/<f> in the Tap's tally store is true (the NDI rack sets it).
+///
+/// Why: the M755 of a turret lights red while its voice is on air over NDI (NDI.WBSps.ca#4). The tally store is a
+/// library, so COMS reads it without a dependency on the NDI plugin.
+fn on_program(f: &str) -> bool {
+    wbs_tally::value(&format!("program/{f}")) == Some(Value::Bool(true))
 }
 
 /// Gives the GET /api/coms reply. Why: plugin.rs serves it.
@@ -762,6 +772,17 @@ mod tests {
         let v = post(&d).unwrap();
         assert_eq!((v["rx"]["stn4"]["flow"].clone(), v["rx"]["pnl4"]["flow"].clone()), (json!("wbs-flow-ref-tone"), json!("wbs-flow-ref-tone-low")));
         assert_eq!(v["stn"][3]["rx"], json!("wbs-flow-ref-tone"));
+    }
+
+    /// Checks that a turret is on program while the tally program/<its mic flow> is true (NDI.WBSps.ca#4).
+    #[test]
+    fn ndi_program_lights_the_turret() {
+        assert_eq!(status()["stn"][2]["program"], json!(false));
+        wbs_tally::set("program/wbs-coms-mic3", "PROGRAM · wbs-coms-mic3", "NDI", json!(true), "ndi");
+        assert_eq!(status()["stn"][2]["program"], json!(true));
+        assert_eq!(status()["stn"][3]["program"], json!(false));
+        wbs_tally::set("program/wbs-coms-mic3", "PROGRAM · wbs-coms-mic3", "NDI", json!(false), "ndi");
+        assert_eq!(status()["stn"][2]["program"], json!(false));
     }
 
     #[test]

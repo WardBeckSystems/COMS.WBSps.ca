@@ -311,6 +311,7 @@
         "mic_flow",
         "n",
         "open",
+        "program",
         "rx",
         "spk_db",
         "talkback"
@@ -384,6 +385,10 @@
         },
         "chain_live": {
           "description": "The last block of its mic came through the chain (not dry).",
+          "type": "boolean"
+        },
+        "program": {
+          "description": "Its voice (mic_flow) is on program: an NDI transmitter sends it and the far end's tally says PROGRAM (the Tap's tally program/<mic_flow>, NDI.WBSps.ca#4). The M755 beside the turret lights red.",
           "type": "boolean"
         }
       }
