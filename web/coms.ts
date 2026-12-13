@@ -80,7 +80,7 @@ export interface Ifb { n: number; bus: string; order?: string[]; open?: boolean[
  *
  * Why: the turret face.
  */
-export interface Stn { n: number; mic: boolean; talkback: boolean; open: boolean; spk_db: number; hs_l_db: number; hs_r_db: number; flow: string; dbfs: number; rx?: string; mic_flow?: string }
+export interface Stn { n: number; mic: boolean; talkback: boolean; open: boolean; spk_db: number; hs_l_db: number; hs_r_db: number; dim_db?: number; dimmed?: boolean; flow: string; dbfs: number; rx?: string; mic_flow?: string }
 /** The whole GET /api/coms reply. Why: each face draws from it. */
 export interface Coms {
   rx: Record<RxSlot, { flow: string; label: string }>;

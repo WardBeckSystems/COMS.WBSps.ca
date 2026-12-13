@@ -29,7 +29,7 @@ pub(crate) fn save() {
         "layout": LAYOUT,
         "rx": g.rx, "threshold_db": g.threshold_db, "level_db": g.level_db, "xp": xp,
         "ifb": g.ifb.iter().map(|f| json!({"order": f.order, "depth_db": f.depth_db})).collect::<Vec<_>>(),
-        "stn": g.stn.iter().map(|t| json!({"mic": t.mic, "spk_db": t.spk_db, "hs_l_db": t.hs_l_db, "hs_r_db": t.hs_r_db})).collect::<Vec<_>>(),
+        "stn": g.stn.iter().map(|t| json!({"mic": t.mic, "spk_db": t.spk_db, "hs_l_db": t.hs_l_db, "hs_r_db": t.hs_r_db, "dim_db": t.dim_db})).collect::<Vec<_>>(),
     });
     drop(g);
     if let Err(e) = std::fs::write(file(), serde_json::to_string_pretty(&v).unwrap_or_default()) {
@@ -98,6 +98,7 @@ pub(crate) fn load(g: &mut Coms, v: &Value) {
             for (k, x) in [("spk_db", &mut s.spk_db), ("hs_l_db", &mut s.hs_l_db), ("hs_r_db", &mut s.hs_r_db)] {
                 if let Some(d) = t.get(k).and_then(Value::as_f64) { *x = d.clamp(-60.0, 10.0); }
             }
+            if let Some(d) = t.get("dim_db").and_then(Value::as_f64) { s.dim_db = d.clamp(-60.0, 0.0); }
         }
     }
     if v.get("layout").and_then(Value::as_u64).unwrap_or(1) < LAYOUT {

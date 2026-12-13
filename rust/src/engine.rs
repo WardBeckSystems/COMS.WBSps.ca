@@ -9,6 +9,7 @@ use crate::chain::{chain_module, rack_out, wire_chains, Ret, CHAIN};
 use crate::failover::Select;
 use crate::inputs::{hw_inputs, Hw, In};
 use crate::store::restore;
+use crate::turret::turret_block;
 use crate::{cue_slot, flow_id, lin, own_flow, panel, state, Coms, DESTS, IFBS, IFB_BUSES, IFB_HOLD_S, IFB_KEY_DBFS, IFB_ORDER, KINDS, LINES, RATE, ROUTER, RX, SLATE_DBFS, SLATE_HZ, SOURCES};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -227,11 +228,12 @@ fn worker() {
                 wbs_mxl::write_planar(o, &[mix[d].clone()]);
             }
         }
-        // Each turret hears its own STN n mix: the speaker and the two headset sides at their levels.
+        // Each turret hears its own STN n mix: the speaker and the two headset sides at their levels. The speaker is
+        // dimmed while the turret's patched mic is open (COMS#3, turret.rs).
         for (i, o) in stn_out.iter().enumerate() {
             let line = &mix[DESTS[DESTS.iter().position(|d| *d == "STN1").unwrap() + i]];
-            let t = g.stn[i];
-            let out: Vec<Vec<f64>> = [t.spk_db, t.hs_l_db, t.hs_r_db].iter().map(|db| { let k = lin(*db); line.iter().map(|v| v * k).collect() }).collect();
+            let patched = g.rx.get(&format!("stn{}", i + 1)).is_some_and(|f| !f.is_empty());
+            let out = turret_block(&mut g.stn[i], line, patched);
             g.stn[i].peak = out.iter().map(|c| peak(c)).fold(0.0, f64::max);
             wbs_mxl::write_planar(o, &out);
         }

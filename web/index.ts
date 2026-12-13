@@ -359,6 +359,11 @@ const SW = W * 4;
 /** Gives a level knob along the foot of the turret. Why: SPEAKER and HEADSET L / R. */
 const STN_KNOB = (key: string, label: string, x: number): PanelItem => ({ ...lineKnob(key, label, 34), at: [x, 34], d: 15 });
 /**
+ * The turret's SPEAKER DIM knob (−∞ … 0 dB): how far the speaker goes down while its own mic is open. Why: the speaker
+ * must not feed the mic (COMS#3, as a console's mic-on dim). It is small, beside MIC ON.
+ */
+const STN_DIM = { ...knob('dim_db', 'SPEAKER DIM: the speaker goes down this much while the mic is open', 0, -60, 0, [[-20, '−20']]), at: [145, 97], d: 10 } as PanelKnob;
+/**
  * The M7886 panel: the speaker grille top left, MIC over its ON key, OFF and TALKBACK under them, the three levels
  * along the foot, the WBS badge bottom right. Why: the turret face.
  */
@@ -370,6 +375,7 @@ const STN_PANEL: Panel = {
     // The input of its own mic: a click on the RX lamp (user, 2026-12-09: each panel has its own receive).
     { kind: 'led', label: 'receiving', at: [145, 113], colour: 'green', meter: 'rx' }, { kind: 'text', at: [140.2, 112.1], s: 'RX', size: 2.6 },
     { kind: 'text', at: [118, 88.5], s: 'ON', size: 3.4 },
+    STN_DIM, { kind: 'text', at: [145, 88.5], s: 'DIM', size: 3 },
     { kind: 'push', key: 'mic_off', label: 'MIC OFF', at: [118, 72], d: 15, colour: 'black' },
     { kind: 'text', at: [118, 60.5], s: 'OFF', size: 3.4 },
     { kind: 'push', key: 'talkback', label: 'TALKBACK: hold to talk (momentary)', at: [145, 72], d: 15, colour: 'black' },
@@ -601,6 +607,10 @@ function knobOf(mod: string, key: string): { k: PanelKnob; get: () => number; se
     return { k: lineKnob(key, key === 'talk_db' ? 'TALK LEVEL' : 'CUE LEVEL', 0), get: () => coms.xp(src, dst).db, set: (v) => coms.set({ xp: { src, dst, db: v } }) };
   }
   const stn = /^M7886\.(\d)$/.exec(mod);
+  if (stn && key === 'dim_db') {
+    const n = +stn[1]!;
+    return { k: STN_DIM, get: () => s.stn[n - 1]?.dim_db ?? -20, set: (v) => coms.set({ stn: { n, dim_db: v } }) };
+  }
   if (stn && (key === 'spk_db' || key === 'hs_l_db' || key === 'hs_r_db')) {
     const n = +stn[1]!, label = key === 'spk_db' ? 'SPEAKER LEVEL' : key === 'hs_l_db' ? 'HEADSET L' : 'HEADSET R';
     return { k: lineKnob(key, label, 0), get: () => s.stn[n - 1]?.[key] ?? 0, set: (v) => coms.set({ stn: { n, [key]: v } }) };
@@ -1090,7 +1100,7 @@ export class ComsView {
       const out = this.slot(PANEL ? '' : this.pick(`stn${n}` as RxSlot, `ANNOUNCER ${n} MIC`) + `<div class="ir-tx" title="hears ${esc(t.flow)}">${esc(t.flow)}</div>`,
         `M7886.${n}`, 'M7886', `Announcer ${n}`,
         onPanel(keyify(panelHtml({ id: `M7886.${n}` }, STN_PANEL, {
-          mic_on: t.mic, mic_off: !t.mic, talkback: t.talkback, spk_db: t.spk_db, hs_l_db: t.hs_l_db, hs_r_db: t.hs_r_db,
+          mic_on: t.mic, mic_off: !t.mic, talkback: t.talkback, spk_db: t.spk_db, hs_l_db: t.hs_l_db, hs_r_db: t.hs_r_db, dim_db: t.dim_db ?? -20,
         })), stnExtra(n)), 4);
       faceW = W;
       // the TALLY beside it (M755): its big lamp and FLICK

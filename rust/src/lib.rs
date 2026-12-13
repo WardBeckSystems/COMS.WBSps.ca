@@ -64,7 +64,7 @@
 //! {op_talk|prod_talk|slate: bool} · {threshold_db: -40…0} · {level_db: -20…10} · {xp: {src, dst, on?, db?: -60…10}}
 //! · {all: bool} · {ifb: {n: 1…8, order?: [5 inputs], slot?: 1…5, input?: TB1…TB4|PARTY|a source|"", depth_db?:
 //! -40…0}} (bus?: the first of the order, as before) · {stn: {n: 1…8, mic?: bool, talkback?: bool,
-//! spk_db?|hs_l_db?|hs_r_db?: -60…10}}
+//! spk_db?|hs_l_db?|hs_r_db?: -60…10, dim_db?: -60…0}}
 //!
 //! Each line, panel and turret has a backup leg (XTM.WBSps.ca#91): the WebRTC flow wbs-webrtc-<slot> (line1 … 8,
 //! pnl1 … 8, stn1 … 8). The PCM receive is heard (A) until its write head is older than 20 ms; then the backup (B),
@@ -75,7 +75,7 @@
 //!
 //! Files: lib.rs (the names, the state, GET/POST, the devices), engine.rs (the 48 kHz engine and the mix), inputs.rs
 //! (the receivers and the sound card inputs), failover.rs (the A/B select of each panel), chain.rs (the turrets'
-//! processing chains), store.rs (coms.json), plugin.rs (the plugin for the Tap host).
+//! processing chains), store.rs (coms.json), turret.rs (a turret's output and its speaker dim), plugin.rs (the plugin for the Tap host).
 
 mod chain;
 mod engine;
@@ -83,6 +83,7 @@ mod failover;
 mod inputs;
 mod plugin;
 mod store;
+mod turret;
 pub use chain::{chain_module, chain_source, rack_out, CHAIN};
 pub use engine::start;
 pub use inputs::hw_inputs;
@@ -204,8 +205,8 @@ struct Xp {
     db: f64,
 }
 
-/// An M7886 turret (STN n): its mic latched on (MIC ON / OFF), held open (TALKBACK), and its three listening levels.
-/// Why: the engine gates the mic and sets the levels with it.
+/// An M7886 turret (STN n): its mic latched on (MIC ON / OFF), held open (TALKBACK), its three listening levels and
+/// its speaker dim. Why: the engine gates the mic and sets the levels with it.
 #[derive(Clone, Copy)]
 struct Stn {
     mic: bool,
@@ -213,15 +214,22 @@ struct Stn {
     spk_db: f64,
     hs_l_db: f64,
     hs_r_db: f64,
+    /// The depth of the speaker dim while the mic is open (-60 … 0 dB; COMS#3).
+    dim_db: f64,
+    /// The gain of the speaker dim now (linear, 1.0 = no dim). The engine ramps it (turret.rs).
+    dim_gain: f64,
     peak: f64,
     /// True when the last block of its mic came through its chain (GATE → EQ → COMP), not dry.
     chain_live: bool,
 }
-/// The default turret: mic on, levels at 0 dB. Why: a line that has no turret talks as it always did.
+/// The depth of a turret's speaker dim while its mic is open, by default (dB). Why: 20 dB down stops most loops, and
+/// the talent still hears the line (as a console's mic-on dim; COMS#3).
+const DIM_DB: f64 = -20.0;
+/// The default turret: mic on, levels at 0 dB, speaker dim -20 dB. Why: a line that has no turret talks as it always did.
 impl Default for Stn {
     fn default() -> Self {
         // The mic is on, so that a line that has no turret talks as it always did.
-        Stn { mic: true, talkback: false, spk_db: 0.0, hs_l_db: 0.0, hs_r_db: 0.0, peak: 0.0, chain_live: false }
+        Stn { mic: true, talkback: false, spk_db: 0.0, hs_l_db: 0.0, hs_r_db: 0.0, dim_db: DIM_DB, dim_gain: 1.0, peak: 0.0, chain_live: false }
     }
 }
 impl Stn {
@@ -347,7 +355,8 @@ impl Coms {
                 "flow": flow_id(&format!("ifb{}", i + 1)), "dbfs": dbfs(self.ifb_peak[i]),
                 "ret": self.rx.get(&format!("ret{}", i + 1)).cloned().unwrap_or_default(), "ret_dbfs": dbfs(self.ret_peak[i])})).collect::<Vec<_>>(),
             "stn": self.stn.iter().enumerate().map(|(i, t)| json!({"n": i + 1, "mic": t.mic, "talkback": t.talkback, "open": t.open(),
-                "spk_db": t.spk_db, "hs_l_db": t.hs_l_db, "hs_r_db": t.hs_r_db, "flow": flow_id(&format!("stn{}", i + 1)), "dbfs": dbfs(t.peak),
+                "spk_db": t.spk_db, "hs_l_db": t.hs_l_db, "hs_r_db": t.hs_r_db, "dim_db": t.dim_db, "dimmed": t.dim_gain < 0.999,
+                "flow": flow_id(&format!("stn{}", i + 1)), "dbfs": dbfs(t.peak),
                 "rx": self.rx.get(&format!("stn{}", i + 1)).cloned().unwrap_or_default(), "mic_flow": flow_id(&format!("mic{}", i + 1)),
                 "chain": (0..CHAIN.len()).map(|k| chain_module(i + 1, k)).collect::<Vec<_>>(), "chain_live": t.chain_live})).collect::<Vec<_>>(),
             "kinds": KINDS,
@@ -553,6 +562,7 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
         if let Some(v) = t.get("spk_db") { st.spk_db = f(v, -60.0, 10.0, "spk_db")?; }
         if let Some(v) = t.get("hs_l_db") { st.hs_l_db = f(v, -60.0, 10.0, "hs_l_db")?; }
         if let Some(v) = t.get("hs_r_db") { st.hs_r_db = f(v, -60.0, 10.0, "hs_r_db")?; }
+        if let Some(v) = t.get("dim_db") { st.dim_db = f(v, -60.0, 0.0, "dim_db")?; }
     }
     let v = g.json();
     drop(g);
@@ -650,6 +660,10 @@ mod tests {
         assert_eq!((t["mic"].clone(), t["open"].clone()), (json!(false), json!(false)), "MIC OFF shuts the line's mic");
         assert_eq!(t["hs_l_db"], json!(10.0), "levels top out at +10");
         assert_eq!(t["flow"], json!("wbs-coms-stn5"));
+        assert_eq!(t["dim_db"], json!(-20.0), "the speaker dim is 20 dB by default");
+        let mut d = Map::new();
+        d.insert("stn".into(), json!({"n": 5, "dim_db": 6}));
+        assert_eq!(post(&d).unwrap()["stn"][4]["dim_db"], json!(0.0), "the dim tops out at 0 dB (no dim)");
         let mut d = Map::new();
         d.insert("stn".into(), json!({"n": 5, "talkback": true}));
         assert_eq!(post(&d).unwrap()["stn"][4]["open"], json!(true), "TALKBACK holds it open");
@@ -768,5 +782,13 @@ mod tests {
         assert!(!g.stn[1].mic, "a saved MIC OFF stays OFF");
         assert!(!g.stn[3].mic && !g.stn[3].open(), "a patched turret with no saved state starts OFF");
         assert!(g.stn[5].mic, "an unpatched line with no saved state keeps its default");
+    }
+
+    #[test]
+    fn the_speaker_dim_loads() {
+        // COMS#3: the depth of each turret's speaker dim comes back from coms.json, inside -60 … 0 dB.
+        let mut g = Coms::new();
+        load(&mut g, &json!({"layout": LAYOUT, "stn": [{"dim_db": -12}, {"dim_db": -90}, {}]}));
+        assert!(g.stn[0].dim_db == -12.0 && g.stn[1].dim_db == -60.0 && g.stn[2].dim_db == -20.0);
     }
 }
