@@ -150,9 +150,9 @@ const tapes = tapeStore('xtm.coms');
  * Gives a strip under a bank of keys: a piece of masking tape for each column, with its number or the label written
  * on it (a click: write, colour or draw on it). Why: the user names the keys.
  */
-const numbers = (x0: number, y0: number, x1: number, y1: number, nums: string[], id = '') =>
+const numbers = (x0: number, y0: number, x1: number, y1: number, nums: string[], id = '', col?: string) =>
   `<div class="coms-nums" style="${box(x0, y0, x1, y1)}">${nums.map((n, i) =>
-    maskingTape(id ? tapes : null, id ? `${id}.${i}` : '', n, { cls: 'coms-tape', seed: `${id || box(x0, y0, x1, y1)}.${i}` })).join('')}</div>`;
+    maskingTape(id ? tapes : null, id ? `${id}.${i}` : '', n, { cls: 'coms-tape', seed: `${id || box(x0, y0, x1, y1)}.${i}`, col })).join('')}</div>`;
 /** Puts the extras (screens, strips) on a panel. Why: panelHtml draws only the panel. */
 const onPanel = (html: string, extra: string) => html.replace(/<\/div>$/, `${extra}</div>`);
 /**
@@ -397,7 +397,7 @@ const TALLY_PANEL: Panel = {
  */
 const tallyExtra = (n: number) =>
   // its masking tape, fed by the turret (~ = inherited; user, 2026-12-12: "~Turret feeds this")
-  numbers(3.2, 24, 37.4, 9.5, [fed(n, 1)], `M755.${n}`)
+  numbers(3.2, 24, 37.4, 9.5, [fed(n, 1)], `M755.${n}`, fedCol(n, 1))
   + `<div class="coms-tally" data-ir-lamp="mic" style="${box(4.3, 118, 36.3, 54)}" title="${esc(`TALLY: announcer ${n}'s mic (red on, yellow talkback, green off)`)}"><i class="coms-tally-tb" data-ir-lamp="tb"></i></div>`;
 /** The shortest flick, in ms: three blinks. Why: a short press still shows. */
 const FLICK_MIN_MS = 900;
@@ -627,6 +627,29 @@ const turretTapes = (n: number): [TapeStore, string][] => [
  * downward", "preceded with ~", "~Turret feeds this and this ~ then inherits it"). A name written on the turret
  * shows on every module of its rack; a module with its own writing feeds the ones below it.
  */
+/**
+ * Gives the colour that the tape at place `at` of turret n's rack inherits: the colour of the nearest coloured tape
+ * above it in the signal (undefined: plain masking tape).
+ *
+ * Why: the label is a coloured label that travels (user, 2026-12-12: "clearly making it a colours label that
+ * transfers").
+ */
+const fedCol = (n: number, at: number): string | undefined => {
+  let c: string | undefined;
+  for (const [store, id] of turretTapes(n).slice(0, at)) if (store.col[id]) c = store.col[id];
+  return c;
+};
+/**
+ * Gives the tape of each turret for the Tap's transmitters: its voice (wbs-coms-mic<n>) and what it hears
+ * (wbs-coms-stn<n>) carry the turret's tape (text and colour) in their SDP (a=x-wbs-tape).
+ *
+ * Why: the label travels with the stream (user, 2026-12-12: "the masking tape of the SDP should also travel").
+ */
+const turretSdpTapes = (): Record<string, { text: string; col: string }> => Object.fromEntries(LINES.flatMap((n) => {
+  const t = coms.s.stn[n - 1];
+  const text = fed(n, 1).slice(1), col = fedCol(n, 1) ?? '';
+  return [t?.mic_flow ?? `wbs-coms-mic${n}`, t?.flow ?? `wbs-coms-stn${n}`].map((f) => [f, { text, col }]);
+}));
 const fed = (n: number, at: number): string => {
   let t = names[`STN${n}`] || `TURRET ${n}`;
   for (const [store, id] of turretTapes(n).slice(0, at)) if (store.text[id]) t = store.text[id]!;
@@ -641,7 +664,7 @@ const turretTaped = (f: InsertFace, n: number, at: number): InsertFace => {
   return {
     ...f, tapes: store, tapeMax: 16,
     panel: { ...p, items: [...p.items, { kind: 'html', key: 'tape', at: [p.w / 2, inY(p) + 9], w: p.w - 8 }] },
-    html: (s) => ({ ...(f.html?.(s) ?? {}), tape: maskingTape(store, id, fed(n, at), { cls: 'ir-tape' }) }),
+    html: (s) => ({ ...(f.html?.(s) ?? {}), tape: maskingTape(store, id, fed(n, at), { cls: 'ir-tape', col: fedCol(n, at) }) }),
   };
 };
 /**
@@ -650,7 +673,7 @@ const turretTaped = (f: InsertFace, n: number, at: number): InsertFace => {
  */
 const chainFaces = (n: number): InsertFace[] => [
   { ...M467, id: `M467.${40 + n}` }, turretTaped({ ...M462B, id: `M462B.${40 + n}` }, n, 2), { ...M466, id: `M466.${40 + n}` },
-  m466m(`M466.${40 + n}`, { store: meterTapes, id: `M466M.${40 + n}`, fallback: () => fed(n, 3) }),
+  m466m(`M466.${40 + n}`, { store: meterTapes, id: `M466M.${40 + n}`, fallback: () => fed(n, 3), col: () => fedCol(n, 3) }),
 ];
 /** The top-level elements of each part that was split. Why: `pieces` remembers them. */
 const pieceMemo = new Map<string, string[]>();
@@ -698,6 +721,8 @@ export class ComsView {
   private chainRacks: InsertRack[] = [];
   /** The names fed down the chains when they last drew. Why: redraw the chains only when these change. */
   private fedDrawn = '';
+  /** The tapes last sent to the Tap for the SDPs. Why: send only on a change. */
+  private sdpTapes = '';
   /**
    * The turrets whose chain shows the deep settings of a module. Why: the turret makes way for them (the first place
    * of its rack).
@@ -971,6 +996,8 @@ export class ComsView {
     // a turret's name or tape changed: its chain shows the new ~name (fed())
     const fedNow = LINES.map((n) => `${fed(n, 2)}|${fed(n, 3)}`).join('\n');
     if (fedNow !== this.fedDrawn) { this.fedDrawn = fedNow; this.chainRacks.forEach((r) => r.redraw()); }
+    // the turrets' tapes into the SDP of their streams, when they change (and again when the Tap comes back)
+    if (coms.online) { const st = JSON.stringify(turretSdpTapes()); if (st !== this.sdpTapes) { this.sdpTapes = st; coms.tapes(JSON.parse(st)); } } else this.sdpTapes = '';
     const s = coms.s;
     const m451 = this.slot(this.pick('op', 'OPERATOR MIC') + this.pick('prod', 'PRODUCER MIC'), 'M451', 'M451', 'Talkback',
       onPanel(keyify(panelHtml({ id: 'M451' }, M451_PANEL, {

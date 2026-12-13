@@ -189,6 +189,15 @@ class ComsClient {
       .finally(() => { this.shape = ''; void this.poll(); });
     return null;
   }
+
+  /**
+   * Sends the tapes of the turrets' flows to the Tap's transmitters: POST /api/aes67 {tapes: {flow: {text, col}}}.
+   *
+   * Why: the SDP of each stream carries its tape (a=x-wbs-tape), colour and all (user, 2026-12-12).
+   */
+  tapes(t: Record<string, { text: string; col: string }>): void {
+    void fetch(`${DAEMON}/api/aes67`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tapes: t }) }).catch(() => {});
+  }
 }
 
 /** The one client of the COMS engine. Why: all COMS faces share it. */
