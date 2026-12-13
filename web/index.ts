@@ -97,6 +97,21 @@ const box = (x0: number, y0: number, x1: number, y1: number) =>
 /** Gives text that the 5x7 font has (upper case; a blank for the rest). Why: the dot-matrix screens. */
 const dmText = (t: string) => [...t.toUpperCase().replace(/[—–]/g, '-')].map((c) => (FONT_5X7[c] ? c : ' ')).join('');
 /**
+ * Gives the dots of one line of a screen, spread so that the line fills the screen from side to side.
+ *
+ * Why: a screen's text sticks to both sides of its window, east and west (user, 2026-12-12: "always sticky east
+ * west"). The window is often wider than the text at its own spacing, so each character gets a wider place; the dots
+ * keep their size. `vbw` is the width of the view box that has the shape of the window.
+ */
+function spreadLine(line: string, vbw: number, y: number, on: string, off: string): string {
+  const pitch = Math.max(6.2, (vbw - 2) / Math.max(1, line.length));
+  const x0 = (vbw - pitch * line.length) / 2 + 1.6;
+  return [...line].map((c, i) => renderDotMatrix(c, x0 + i * pitch, y, 1, on, off, DM_TALL, DM_R)).join('');
+}
+/** Gives the width of a view box with the shape of a window of `x0…x1` by `y0…y1` and the height `vbh`. Why: spreadLine fills that width. */
+const windowVbw = (x0: number, y0: number, x1: number, y1: number, vbh: number, least: number): number =>
+  Math.max(least, vbh * Math.abs(x1 - x0) / Math.max(0.1, Math.abs(y1 - y0)));
+/**
  * Gives a dot-matrix window: `cells` names side by side (one per column), or one line of text. Red, or yellow for a
  * label of the user (user, 2026-12-05: "IF IT's YELLOW dot matrix it is a user label"). Why: each name and value on
  * the COMS faces.
@@ -122,8 +137,8 @@ export function screen(x0: number, y0: number, x1: number, y1: number, cells: st
   const lines = Array.from({ length: rows }, (_, r) => parts.map((p) => fit(p[r])).join(' '));
   // a bit taller, the dots smaller and spaced, the unlit ones neutral (user, 2026-12-12: "cheat them a bit taller and
   // spaced out so we see the dots", "remove the red bg from the red dots")
-  const vbw = lines[0].length * 6.2 + 2, vbh = 10.5 * rows;
-  const dots = lines.map((line, r) => renderDotMatrix(line, 1.6, 1 + r * 10.5, 1, ink === 'yellow' ? DM_YELLOW : '#ff3b2f', ink === 'yellow' ? '#2a2304' : '#1b1a1a', DM_TALL, DM_R)).join('');
+  const vbh = 10.5 * rows, vbw = windowVbw(x0, y0, x1, y1, vbh, lines[0].length * 6.2 + 2);
+  const dots = lines.map((line, r) => spreadLine(line, vbw, 1 + r * 10.5, ink === 'yellow' ? DM_YELLOW : '#ff3b2f', ink === 'yellow' ? '#2a2304' : '#1b1a1a')).join('');
   return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title || cells.join(' · '))}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
 /**
@@ -135,9 +150,9 @@ function screen2(x0: number, y0: number, x1: number, y1: number, text: string, t
   let cut = t.length > per ? t.lastIndexOf(' ', per) : t.length;
   if (cut <= 0) cut = Math.min(per, t.length);
   const rows = [t.slice(0, cut).trim(), t.slice(cut).trim().slice(0, per)];
-  const cw = per * 6.2 + 2, vbw = cw, vbh = 21;
+  const vbh = 21, vbw = windowVbw(x0, y0, x1, y1, vbh, per * 6.2 + 2);
   const on = ink === 'yellow' ? DM_YELLOW : '#ff3b2f', off = ink === 'yellow' ? '#2a2304' : '#1b1a1a';
-  const dots = rows.map((r, i) => renderDotMatrix(r.padEnd(per, ' '), (cw - per * 6.2) / 2 + 1.6, 1 + i * 10.5, 1, on, off, DM_TALL, DM_R)).join('');
+  const dots = rows.map((r, i) => spreadLine(r.padEnd(per, ' '), vbw, 1 + i * 10.5, on, off)).join('');
   return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title)}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
 /**
