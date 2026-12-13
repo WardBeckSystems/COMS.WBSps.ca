@@ -39,6 +39,8 @@ let canvas: HTMLCanvasElement | null = null;
 let renderer: CanvasRenderer | null = null;
 /** True when the software runs. Why: it starts only once. */
 let started = false;
+/** The running software, once it starts. Why: a picked place switches its production (showVenue). */
+let app: App | null = null;
 
 /** Gives the one canvas of the page. Why: the keyboard goes to the software while the canvas has focus. */
 function screenCanvas(): HTMLCanvasElement {
@@ -59,7 +61,7 @@ function start(c: HTMLCanvasElement): void {
   if (started) return;
   started = true;
   const prod = (() => { try { return Number(localStorage.getItem('mc3.prod') ?? '1') - 1; } catch { return 0; } })();
-  const app = new App({
+  const a = new App({
     url: 'ws://microcom/ws',
     factory: () => (engine === 'tap' ? new TapSocket() : openEngineSocket('ws://microcom/ws') as unknown as WsLike),
     server: '-',
@@ -68,19 +70,21 @@ function start(c: HTMLCanvasElement): void {
       beep: () => {},
       print: (name: string, text: string) => {
         const url = URL.createObjectURL(new Blob([Uint8Array.from(text, (ch) => ch.charCodeAt(0) & 0xff)], { type: 'text/plain' }));
-        const a = document.createElement('a');
-        a.href = url; a.download = name; a.click();
+        const link = document.createElement('a');
+        link.href = url; link.download = name; link.click();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
         return `${name} (download)`;
       },
-      quit: () => { app.rt.screen.fill(0, 0, 24, 79, 0x07); app.rt.screen.put(0, 0, 0x07, 'MicroCOM III terminated.'); },
+      quit: () => { a.rt.screen.fill(0, 0, 24, 79, 0x07); a.rt.screen.put(0, 0, 0x07, 'MicroCOM III terminated.'); },
     },
   });
-  renderer = new CanvasRenderer(c, app.rt.screen);
-  let lastProd = app.ws.current;
-  app.rt.screen.onChange(() => {
-    if (app.ws.current === lastProd) return;
-    lastProd = app.ws.current;
+  app = a;
+  a.eng.on(() => followMcr());
+  renderer = new CanvasRenderer(c, a.rt.screen);
+  let lastProd = a.ws.current;
+  a.rt.screen.onChange(() => {
+    if (a.ws.current === lastProd) return;
+    lastProd = a.ws.current;
     try { localStorage.setItem('mc3.prod', String(lastProd + 1)); } catch { /* private window */ }
   });
   // While the screen has focus, the keys go to the software, not to the XTM's own shortcuts.
@@ -89,20 +93,20 @@ function start(c: HTMLCanvasElement): void {
     if (k === null) return;
     e.preventDefault();
     e.stopPropagation();
-    app.rt.push(k);
+    a.rt.push(k);
   });
   c.addEventListener('paste', (e) => {
     e.preventDefault();
     const seg = new Intl.Segmenter('en', { granularity: 'grapheme' });
-    for (const s of seg.segment((e.clipboardData?.getData('text') ?? '').replace(/[\r\n]+/g, ''))) app.rt.push(s.segment);
+    for (const s of seg.segment((e.clipboardData?.getData('text') ?? '').replace(/[\r\n]+/g, ''))) a.rt.push(s.segment);
   });
   c.addEventListener('mousedown', () => c.focus());
   fit();
-  app.rt.start();
+  a.rt.start();
   void tapHasEngine().then((tap) => {
     engine = tap ? 'tap' : 'browser';
-    app.ctx.server = tap ? 'Ward-Beck Audio Tap' : 'this browser';
-    void app.run();
+    a.ctx.server = tap ? 'Ward-Beck Audio Tap' : 'this browser';
+    void a.run();
   });
 }
 
@@ -164,7 +168,8 @@ export function productionOf(rack: string, key: string): number {
 
 /**
  * Shows the production of the picked place on the screen. Each place is a production of its own, so nothing is
- * loaded or written: the screen goes there (the next time it starts, or at once while it runs). Gives what it did.
+ * written to the engine: the screen goes there at once while it runs (when a screen of the software is open, when it
+ * goes back to the main menu), and the next time it starts. Gives what it did.
  *
  * Why: the user asked for it (user, 2026-12-12: "all the panels for all the events and the turrets always defined in
  * the space").
@@ -173,15 +178,47 @@ export function showVenue(rack: string, key: string): string {
   const f = productionOf(rack, key);
   if (f < 0) return `${rack}.${key}: not a production`;
   try { localStorage.setItem('mc3.prod', String(f + 1)); } catch { /* private window */ }
-  return `${VENUES[f]!.name} is production ${f + 1}`;
+  app?.goProduction(f);
+  return `${VENUES[f]!.name} is production ${f + 1}${app ? ' (on the screen)' : ''}`;
 }
 
 /**
- * Gives the venue that MASTER CONTROL controls (as last picked here; the engine keeps it in its facMeta `controls`).
- * Why: the picker shows it.
+ * Gives the venue that MASTER CONTROL controls: the engine's facMeta `controls` when the software has the engine's
+ * snapshot. Before that, the last value that this browser saw from the engine. Why: the picker shows it, and the
+ * engine is the truth (another window, a .WBS import or the Tap can change it).
  */
 export function mcrVenue(): number {
+  const mc = masterControl();
+  const c = mc === null ? undefined : app?.eng.facMeta[String(mc)]?.controls;
+  if (typeof c === 'number') return c;
   try { return Math.max(0, Number(localStorage.getItem('mc3.mcr') ?? '0') || 0); } catch { return 0; }
+}
+
+/** The venue that the picker last showed from the engine. Why: followMcr changes the picker only on a change. */
+let shownMcr: number | null = null;
+
+/**
+ * Sets the VENUE picker(s) to the venue `f` that the engine says MASTER CONTROL controls, and keeps it for the next
+ * visit. Only the value of the <select> changes, not the rack. Why: a pick in another window, a .WBS import or the Tap
+ * shows here at once.
+ */
+function showMcr(f: number): void {
+  if (f === shownMcr) return;
+  shownMcr = f;
+  try { localStorage.setItem('mc3.mcr', String(f)); } catch { /* private window */ }
+  document.querySelectorAll<HTMLSelectElement>('[data-mc3-venue]').forEach((s) => {
+    if (s.value !== String(f)) s.value = String(f);
+  });
+}
+
+/**
+ * Reads MASTER CONTROL's `controls` from the engine of the running software. Why: the software's engine client calls
+ * it on each snapshot and facmeta broadcast.
+ */
+function followMcr(): void {
+  const mc = masterControl();
+  const c = mc === null ? undefined : app?.eng.facMeta[String(mc)]?.controls;
+  if (typeof c === 'number') showMcr(c);
 }
 
 /**
@@ -205,7 +242,6 @@ export function venuePickerHtml(): string {
  * Why: the user asked for it (user, 2026-12-12: "the operator should be able to change venues for control").
  */
 export async function setMcrVenue(f: number): Promise<string> {
-  try { localStorage.setItem('mc3.mcr', String(f)); } catch { /* private window */ }
   const tap = await tapHasEngine();
   const ws: WsLike = tap ? new TapSocket() : (openEngineSocket('ws://microcom/ws') as unknown as WsLike);
   return new Promise<string>((done) => {
@@ -220,10 +256,14 @@ export async function setMcrVenue(f: number): Promise<string> {
     const t = setTimeout(() => quit('no answer from the MICROCOM engine'), 8000);
     ws.onerror = () => quit('the MICROCOM engine went away');
     ws.onmessage = (ev) => {
-      let m: { t?: string; message?: string; facility?: number } | null = null;
+      let m: { t?: string; message?: string; facility?: number; meta?: { controls?: number } } | null = null;
       try { m = JSON.parse(String(ev.data)); } catch { return; }
-      if (m?.t === 'error') quit(`MASTER CONTROL: ${m.message}`);
-      else if (m?.t === 'facmeta' && m.facility === masterControl()) quit(`MASTER CONTROL controls ${VENUES[f]?.name ?? f + 1}`);
+      if (m?.t === 'error') { quit(`MASTER CONTROL: ${m.message}`); shownMcr = null; showMcr(mcrVenue()); }
+      else if (m?.t === 'facmeta' && m.facility === masterControl()) {
+        // The engine's reply sets the picker (also when the software has not started here).
+        if (typeof m.meta?.controls === 'number') showMcr(m.meta.controls);
+        quit(`MASTER CONTROL controls ${VENUES[m.meta?.controls ?? f]?.name ?? f + 1}`);
+      }
     };
     ws.onopen = () => ws.send(JSON.stringify({ t: 'mcrvenue', facility: f }));
   });
