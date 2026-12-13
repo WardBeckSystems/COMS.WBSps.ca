@@ -62,7 +62,7 @@ import { flowOptions } from '../../src/modules/flow-options';
 import { WBS_LOGO_PATH } from '../../src/views/xtm/lib/wbs-logo';
 import { shownFrames, putVar, isShown, onShown } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
-import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
+import { renderDotMatrix, DM_TALL, DM_R } from '../../src/views/xtm/lib/dot-matrix';
 import { DM_YELLOW } from '../../src/views/xtm/lib/dot-name';
 import { FONT_5X7 } from '../../src/views/xtm/lib/font-5x7';
 import { coms, SOURCES, DESTS, LINES, IFBS, KINDS, type Kind, type RxSlot } from './coms';
@@ -118,8 +118,10 @@ export function screen(x0: number, y0: number, x1: number, y1: number, cells: st
   };
   const parts = (cells.length ? cells : ['']).map((c) => (rows === 2 ? two(c) : [dmText(c).slice(0, chars), '']));
   const lines = Array.from({ length: rows }, (_, r) => parts.map((p) => fit(p[r])).join(' '));
-  const vbw = lines[0].length * 6.2 + 2, vbh = 9 * rows;
-  const dots = lines.map((line, r) => renderDotMatrix(line, 1.6, 1 + r * 9, 1, ink === 'yellow' ? DM_YELLOW : '#ff3b2f', ink === 'yellow' ? '#2a2304' : '#2a0907')).join('');
+  // a bit taller, the dots smaller and spaced, the unlit ones neutral (user, 2026-12-12: "cheat them a bit taller and
+  // spaced out so we see the dots", "remove the red bg from the red dots")
+  const vbw = lines[0].length * 6.2 + 2, vbh = 10.5 * rows;
+  const dots = lines.map((line, r) => renderDotMatrix(line, 1.6, 1 + r * 10.5, 1, ink === 'yellow' ? DM_YELLOW : '#ff3b2f', ink === 'yellow' ? '#2a2304' : '#1b1a1a', DM_TALL, DM_R)).join('');
   return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title || cells.join(' · '))}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
 /**
@@ -131,9 +133,9 @@ function screen2(x0: number, y0: number, x1: number, y1: number, text: string, t
   let cut = t.length > per ? t.lastIndexOf(' ', per) : t.length;
   if (cut <= 0) cut = Math.min(per, t.length);
   const rows = [t.slice(0, cut).trim(), t.slice(cut).trim().slice(0, per)];
-  const cw = per * 6.2 + 2, vbw = cw, vbh = 18;
-  const on = ink === 'yellow' ? DM_YELLOW : '#ff3b2f', off = ink === 'yellow' ? '#2a2304' : '#2a0907';
-  const dots = rows.map((r, i) => renderDotMatrix(r.padEnd(per, ' '), (cw - per * 6.2) / 2 + 1.6, 1 + i * 9, 1, on, off)).join('');
+  const cw = per * 6.2 + 2, vbw = cw, vbh = 21;
+  const on = ink === 'yellow' ? DM_YELLOW : '#ff3b2f', off = ink === 'yellow' ? '#2a2304' : '#1b1a1a';
+  const dots = rows.map((r, i) => renderDotMatrix(r.padEnd(per, ' '), (cw - per * 6.2) / 2 + 1.6, 1 + i * 10.5, 1, on, off, DM_TALL, DM_R)).join('');
   return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title)}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
 /**
