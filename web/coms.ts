@@ -64,51 +64,28 @@ export type RxSlot = 'op' | 'prod' | 'program' | `line${N}` | `pnl${N}` | `stn${
 export const RX_SLOTS: RxSlot[] = ['op', 'prod', 'program', ...LINES.map((n) => `line${n}` as RxSlot), ...LINES.map((n) => `pnl${n}` as RxSlot), ...LINES.map((n) => `stn${n}` as RxSlot),
   ...IFBS.map((n) => `ifb${n}` as RxSlot), ...LINES.map((n) => `cue${n}` as RxSlot), ...LINES.map((n) => `pnlcue${n}` as RxSlot), ...IFBS.map((n) => `ret${n}` as RxSlot)];
 
-/** One crosspoint: on, and its send level in dB. Why: the Tap's Xp. */
-export interface Xp { on: boolean; db: number }
 /**
- * An IFB: its INTERRUPT ORDER (five inputs, each a gate; the first open one is heard) and how far the program goes
- * down. Why: the IFB face.
- */
-export interface Ifb { n: number; bus: string; order?: string[]; open?: boolean[]; live?: number | null; depth_db: number; keyed: boolean; flow: string; dbfs: number;
-  /** The RETURN: the talkback of the talent (receiver ret<n>), and its level. */
-  ret?: string; ret_dbfs?: number }
-/**
- * An M7886 announcer turret, STN n: its mic (receiver stn<n>) latched (MIC ON / OFF) or held (TALKBACK), and its
- * listening levels. It hears its own STN n mix on wbs-coms-stn<n> (1 speaker, 2 headset L, 3 headset R). Its voice
- * alone is on wbs-coms-mic<n>.
+ * The types of GET /api/coms: Xp, Ifb, Stn, Receiver, HwInput, and the reply (Coms).
  *
- * Why: the turret face.
+ * Why: they come from the Rust structs of the Tap (rust/src/types.rs → rust/schema/coms.schema.json →
+ * tools/gen-types.mjs of the XTM → api-types.ts). A field renamed in Rust then fails the type check here (#22).
  */
-export interface Stn { n: number; mic: boolean; talkback: boolean; open: boolean; spk_db: number; hs_l_db: number; hs_r_db: number; dim_db?: number; dimmed?: boolean; flow: string; dbfs: number; rx?: string; mic_flow?: string }
-/** The whole GET /api/coms reply. Why: each face draws from it. */
-export interface Coms {
-  rx: Record<RxSlot, { flow: string; label: string }>;
-  op_talk: boolean; prod_talk: boolean; slate: boolean;
-  threshold_db: number; level_db: number; gr_db: number;
-  xp: Record<string, Xp>;
-  ifb: Ifb[];
-  stn: Stn[];
-  /** The inputs that an IFB's interrupt can take: the buses, then the matrix's sources. */
-  ifb_inputs?: string[];
-  src_dbfs: Record<string, number>; dst_dbfs: Record<string, number>;
-  flows: Record<string, string>;
-  /** The router's transmitters on the matrix: MXL67-n → its flow. */
-  router?: Record<string, string>;
-  /** The sound card inputs, as receiver values (hw:<source>). */
-  hw_inputs?: { id: string; label: string }[];
-  error: string;
-}
+export type { Xp, Ifb, Stn, Receiver, HwInput } from './api-types';
+import type { Coms as ComsReply, Receiver, Stn, Xp } from './api-types';
+/** The whole GET /api/coms reply, with a key for each receiver slot. Why: each face draws from it. */
+export interface Coms extends Omit<ComsReply, 'rx'> { rx: Record<RxSlot, Receiver> }
 
 /**
  * Gives the state without a Tap: all off, the Tap's defaults. Why: the faces draw before the first reply and when
  * the Tap is not there.
  */
 const blank = (): Coms => ({
+  sources: [], dests: [], rx_slots: [...RX_SLOTS], hw_inputs: [], ifb_inputs: [], kinds: ['LINE', 'PNL', 'STN'], router: {}, ab: {},
   rx: Object.fromEntries(RX_SLOTS.map((k) => [k, { flow: '', label: '' }])) as Coms['rx'],
   op_talk: false, prod_talk: false, slate: false, threshold_db: -20, level_db: 0, gr_db: 0,
-  xp: {}, ifb: IFBS.map((n) => { const bus = `TB${(n - 1) % 4 + 1}`; return { n, bus, order: [bus, ...['TB1', 'TB2', 'TB3', 'TB4', 'PARTY'].filter((b) => b !== bus)], open: [false, false, false, false, false], live: null, depth_db: -24, keyed: false, flow: `wbs-coms-ifb${n}`, dbfs: -120 }; }),
-  stn: LINES.map((n) => ({ n, mic: true, talkback: false, open: true, spk_db: 0, hs_l_db: 0, hs_r_db: 0, flow: `wbs-coms-stn${n}`, dbfs: -120 })),
+  xp: {}, ifb: IFBS.map((n) => { const bus = `TB${(n - 1) % 4 + 1}`; return { n, bus, order: [bus, ...['TB1', 'TB2', 'TB3', 'TB4', 'PARTY'].filter((b) => b !== bus)], open: [false, false, false, false, false], live: null, depth_db: -24, keyed: false, flow: `wbs-coms-ifb${n}`, dbfs: -120, ret: '', ret_dbfs: -120 }; }),
+  stn: LINES.map((n) => ({ n, mic: true, talkback: false, open: true, spk_db: 0, hs_l_db: 0, hs_r_db: 0, dim_db: -20, dimmed: false, flow: `wbs-coms-stn${n}`, dbfs: -120,
+    rx: '', mic_flow: `wbs-coms-mic${n}`, chain: [], chain_live: false })),
   src_dbfs: {}, dst_dbfs: {}, flows: {}, error: '',
 });
 
@@ -150,7 +127,8 @@ class ComsClient {
     if (this.busy) return;
     this.busy = true;
     try {
-      this.s = { ...blank(), ...(await (await fetch(`${DAEMON}/api/coms`, { cache: 'no-store' })).json()) };
+      const d: Partial<Coms> = await (await fetch(`${DAEMON}/api/coms`, { cache: 'no-store' })).json();
+      this.s = { ...blank(), ...d };
       this.online = true;
       this.stamp++;
     } catch {
