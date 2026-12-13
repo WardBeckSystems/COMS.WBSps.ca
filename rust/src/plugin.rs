@@ -74,6 +74,22 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
             s => h.flow(crate::ROUTER.iter().find(|(k, _)| *k == s).map(|(_, f)| *f).unwrap_or("")),
         }
     };
+    // A turret's mic: the raw receive out to its chain (STNIN n), and the mic after the chain (MIC n). Why: both are
+    // flows of their own, so each needs a hop back to the turret's receive (the signal map, XTM #25).
+    if let Some(n) = dst.strip_prefix("STNIN").and_then(|n| n.parse::<usize>().ok()) {
+        let h = Hop::new().flow(rx(&format!("stn{n}"))).step(format!("M7886 Announcer {n} Mic Send: the raw receive, out to its GATE, EQ and COMPRESSOR"));
+        return Some(idle_if_unfed(h));
+    }
+    if let Some(n) = dst.strip_prefix("MIC").and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=crate::LINES).contains(n)) {
+        let t = &st["stn"][n - 1];
+        let live = t["chain_live"].as_bool().unwrap_or(false);
+        let from = if live { crate::chain::rack_out(&crate::chain::chain_module(n, crate::chain::CHAIN.len() - 1)) } else { rx(&format!("stn{n}")) };
+        let h = Hop::new().flow(from).step(format!(
+            "M7886 Announcer {n} Mic: {}, gated by MIC ON / TALKBACK",
+            if live { "after its GATE, EQ and COMPRESSOR" } else { "the raw receive (the chain does not run)" }
+        ));
+        return Some(idle_if_unfed(h));
+    }
     if let Some(n) = dst.strip_prefix("IFB").and_then(|n| n.parse::<usize>().ok()) {
         let f = &st["ifb"][n - 1];
         let order: Vec<&str> = f["order"].as_array()?.iter().filter_map(|v| v.as_str()).filter(|s| !s.is_empty()).collect();
@@ -83,11 +99,12 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
                 h = source(h, b);
             }
         }
-        return Some(h.step(format!(
+        let h = h.step(format!(
             "IFB {n}: program, interrupted by {} in that order, program ducked {:.0} dB while talk is heard",
             order.join(" then "),
             f["depth_db"].as_f64().unwrap_or(0.0).abs()
-        )));
+        ));
+        return Some(idle_if_unfed(h));
     }
     if !crate::DESTS.contains(&dst.as_str()) {
         return None;
@@ -112,7 +129,17 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
         ));
     }
     let what = if on.is_empty() { "no crosspoint made".to_string() } else { on.join(", ") };
-    Some(h.step(format!("Intercom matrix onto {dst}: {what}, summed")))
+    Some(idle_if_unfed(h.step(format!("Intercom matrix onto {dst}: {what}, summed"))))
+}
+
+/// Marks a hop idle when nothing feeds it (no receive, no crosspoint made). Why: an intercom output that waits for a
+/// crosspoint carries nothing by design, so the signal map (XTM #25) must not count it as an island or a fault.
+fn idle_if_unfed(h: wbs_plugin::path::Hop) -> wbs_plugin::path::Hop {
+    if h.inputs.is_empty() {
+        h.idle()
+    } else {
+        h
+    }
 }
 
 /// Gives each parameter of the rack: the M451 (coms/talkback/…), each MATRIX crosspoint (coms/xp/<src>/<dst>/on|level),
