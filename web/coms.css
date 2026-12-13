@@ -65,6 +65,9 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
   transform: translate(-50%, -50%) translateY(1px); filter: brightness(0.82);
   box-shadow: 0 0.5px 0 #000, inset 0 1px 2px rgba(0, 0, 0, 0.7);
 }
+/* the M7888's wide TALK / LISTEN keys (index.ts spKeys): no border round the key (user, 2026-12-13) */
+.coms-mod .ir-push.coms-key.ir-push-wide { border: 0; border-radius: 1px; box-shadow: 0 1px 0 #000; }
+.coms-mod .ir-push.coms-key.ir-push-wide::before { left: 3%; right: 5%; top: 8%; bottom: 14%; border-radius: 1px 1px 30% 1px / 1px 1px 60% 1px; }
 /* the lamp in the key: a small red LED at the top of the face, lit while the key is down */
 .coms-mod .coms-key .coms-led {
   position: absolute; left: 50%; top: 20%; width: 22%; height: 22%; transform: translateX(-50%); border-radius: 50%; z-index: 1;

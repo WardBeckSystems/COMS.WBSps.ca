@@ -598,7 +598,9 @@ const m494Extra = (n: number) => {
  * assigned (a click on the cell's red screen).
  * - SP_X: the centres of the two columns; SP_ROW: the tops of the three rows (red screen, keys, tape).
  */
-const SP_X = [10.6, 30.04], SP_ROW = [107, 73, 39], SP_D = 8.4, SP_RING = 118, SP_MODS = 8, SP_GROUPS = 2, SP_PER = 6;
+// SP_KW × SP_KH: a key (the column's width); SP_UP / SP_LO: TALK's and LISTEN's centres below the screen's top.
+const SP_KW = 18.4, SP_KH = 5.6, SP_UP = 10.6, SP_LO = 16.8;
+const SP_X = [10.6, 30.04], SP_ROW = [107, 73, 39], SP_RING = 118, SP_MODS = 8, SP_GROUPS = 2, SP_PER = 6;
 const SUPER_KEY = 'xtm.coms.super';
 /** Gives the line of the super panel's user (1-8), kept in this browser. */
 const superLine = (): number => { try { const n = +(localStorage.getItem(SUPER_KEY) ?? 1); return n >= 1 && n <= LINES.length ? n : 1; } catch { return 1; } };
@@ -608,14 +610,17 @@ const setSuperLine = (n: number) => { try { localStorage.setItem(SUPER_KEY, Stri
 const spGroup = (m: number) => Math.min(SP_GROUPS - 1, keyPage(`SPM${m + 1}`));
 /** Gives the cell of key module m, group g, place j. */
 const spCell = (m: number, g: number, j: number) => (g * SP_MODS + m) * SP_PER + j;
-/** Gives the TALK and LISTEN keys of cell i of line n (side by side at y): an empty cell has keys that do nothing. */
+/**
+ * Gives the TALK and LISTEN keys of cell i of line n, TALK over LISTEN, each as wide as the column (user, 2026-12-13:
+ * "stack the talk and listen, use the horizontal space up as best as we can, no border around the keys"); `y` is the
+ * row's screen top. An empty cell has keys that do nothing.
+ */
 const spKeys = (n: number, i: number, cx: number, y: number): PanelItem[] => {
-  if (i < CELLS.length || keyTarget(`LINE${n}`, i)) {
-    const [talk, listen] = cellKeys('LINE', n, i, cx, y, y, SP_D);
-    return [{ ...talk!, at: [cx - 4.9, y] } as PanelItem, { ...listen!, at: [cx + 4.9, y] } as PanelItem];
-  }
-  return [{ kind: 'push', key: `none_${i}`, label: `KEY ${i + 1}: not assigned`, at: [cx - 4.9, y], d: SP_D, colour: 'black' },
-    { kind: 'push', key: `none_${i}`, label: `KEY ${i + 1}: not assigned`, at: [cx + 4.9, y], d: SP_D, colour: 'black' }];
+  const up = y - SP_UP, lo = y - SP_LO;
+  const wide = (it: PanelItem): PanelItem => ({ ...it, d: SP_KH, w: SP_KW } as PanelItem);
+  if (i < CELLS.length || keyTarget(`LINE${n}`, i)) return cellKeys('LINE', n, i, cx, up, lo, SP_KH).map(wide);
+  return [{ kind: 'push', key: `none_${i}`, label: `KEY ${i + 1}: not assigned`, at: [cx, up], d: SP_KH, w: SP_KW, colour: 'black' },
+    { kind: 'push', key: `none_${i}`, label: `KEY ${i + 1}: not assigned`, at: [cx, lo], d: SP_KH, w: SP_KW, colour: 'black' }];
 };
 /** Gives what cell i of line n says on its red screen. */
 const spLabel = (n: number, i: number) => (i < CELLS.length || keyTarget(`LINE${n}`, i) ? cellLabel('LINE', n, i) : '-');
@@ -625,7 +630,7 @@ const m7888Keys = (n: number, m: number): Panel => {
   return {
     w: 40.64, top: 128, bottom: 4,
     items: [
-      ...[0, 1, 2, 3, 4, 5].flatMap((j) => spKeys(n, spCell(m, g, j), SP_X[j % 2]!, SP_ROW[Math.floor(j / 2)]! - 13.6)),
+      ...[0, 1, 2, 3, 4, 5].flatMap((j) => spKeys(n, spCell(m, g, j), SP_X[j % 2]!, SP_ROW[Math.floor(j / 2)]!)),
       { kind: 'push', key: 'page_back', label: 'BACK: the other group of keys', at: [RING_X[0]!, SP_RING], d: RING_D, colour: 'black' },
       { kind: 'push', key: 'page_next', label: 'NEXT: the other group of keys', at: [RING_X[1]!, SP_RING], d: RING_D, colour: 'black' },
     ],
