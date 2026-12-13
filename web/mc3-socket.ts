@@ -7,9 +7,10 @@
  */
 
 import type { WsLike } from '../Microcom-Simulator/src/mc3/core/engine';
+import { tapBase } from '../../src/core/tap-base';
 
 /** The address of the Tap. Why: the matrix engine runs in the Tap. */
-const DAEMON = 'http://localhost:8467';
+const DAEMON = tapBase();
 /** The route of the MICROCOM engine in the Tap. Why: each call of the socket goes to it. */
 const API = `${DAEMON}/api/microcom`;
 

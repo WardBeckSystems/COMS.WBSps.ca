@@ -11,9 +11,10 @@
  */
 
 import { ShownTimer } from '../../src/modules/visible-loop';
+import { tapBase } from '../../src/core/tap-base';
 
 /** The address of the Tap. Why: the COMS engine runs in the Tap. */
-const DAEMON = 'http://localhost:8467';
+const DAEMON = tapBase();
 
 /** The numbers of the panels of each kind: eight (user, 2026-12-04: "make it 8 coms lines"). Why: the Tap's LINES. */
 export const LINES = [1, 2, 3, 4, 5, 6, 7, 8] as const;
