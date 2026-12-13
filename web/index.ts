@@ -598,9 +598,12 @@ const m494Extra = (n: number) => {
  * assigned (a click on the cell's red screen).
  * - SP_X: the centres of the two columns; SP_ROW: the tops of the three rows (red screen, keys, tape).
  */
-// SP_KW × SP_KH: a key (the column's width); SP_UP / SP_LO: TALK's and LISTEN's centres below the screen's top.
-const SP_KW = 18.4, SP_KH = 5.6, SP_UP = 10.6, SP_LO = 16.8;
-const SP_X = [10.6, 30.04], SP_ROW = [107, 73, 39], SP_RING = 118, SP_MODS = 8, SP_GROUPS = 2, SP_PER = 6;
+// SP_KW × SP_KH: a key (the column's width); SP_SH: a key's red screen, two rows of four (user, 2026-12-13: "the dots
+// need to be 2 rows of 4", "the keys need to be taller"); SP_UP / SP_LO: TALK's and LISTEN's centres below the
+// screen's top; SP_T0 / SP_T1: the tape's top and bottom below it. SP_RING: the group row, sticky north at the height
+// of every COMS module's top screen (125.5 … 120.5; user: "the group should be sticky north").
+const SP_KW = 18.4, SP_KH = 7.5, SP_SH = 10, SP_UP = 14.75, SP_LO = 23.05, SP_T0 = 27.8, SP_T1 = 35.3;
+const SP_X = [10.6, 30.04], SP_ROW = [118.5, 81.5, 44.5], SP_RING = 123, SP_MODS = 8, SP_GROUPS = 2, SP_PER = 6;
 const SUPER_KEY = 'xtm.coms.super';
 /** Gives the line of the super panel's user (1-8), kept in this browser. */
 const superLine = (): number => { try { const n = +(localStorage.getItem(SUPER_KEY) ?? 1); return n >= 1 && n <= LINES.length ? n : 1; } catch { return 1; } };
@@ -646,14 +649,14 @@ const spLamps = (n: number, m: number, vals: Record<string, number | boolean>) =
 const m7888KeysExtra = (n: number, m: number) => {
   const g = spGroup(m), gid = `SPM${m + 1}.${g}`, grp = names[gid] ?? `GROUP ${g * SP_MODS + m + 1}`;
   // green while a TALK key of the group is open; each key's own screen green while its TALK key is
-  return screen(10, SP_RING + 3, 30.6, SP_RING - 3, [grp.slice(0, 8)], `${grp} (click: name this group)`, 8, talkInk('LINE', n, [0, 1, 2, 3, 4, 5].map((j) => spCell(m, g, j))))
+  return screen(10, SP_RING + 2.5, 30.6, SP_RING - 2.5, [grp.slice(0, 8)], `${grp} (click: name this group)`, 8, talkInk('LINE', n, [0, 1, 2, 3, 4, 5].map((j) => spCell(m, g, j))))
     .replace('class="coms-screen"', `class="coms-screen coms-name" data-coms-name="${gid}" data-coms-max="8" role="button" tabindex="0"`)
     + [0, 1, 2, 3, 4, 5].map((j) => {
       const i = spCell(m, g, j), cx = SP_X[j % 2]!, yt = SP_ROW[Math.floor(j / 2)]!;
-      return screen(cx - 9.2, yt, cx + 9.2, yt - 6.5, [spLabel(n, i).slice(0, 9)], '', 9, talkInk('LINE', n, [i]))
+      return screen(cx - 9.2, yt, cx + 9.2, yt - SP_SH, [spLabel(n, i).slice(0, 8)], '', 4, talkInk('LINE', n, [i]), 2)
         .replace('class="coms-screen"', `class="coms-screen coms-pick coms-assign" data-coms-assign="LINE${n}:${i}" role="button" tabindex="0" aria-haspopup="listbox"`)
         .replace(/title="[^"]*"/, `title="${esc(`KEY ${i + 1}: ${spLabel(n, i)} (click: assign this key)`)}"`)
-        + numbers(cx - 9.2, yt - 20.5, cx + 9.2, yt - 29, [''], `SP.${i}`);
+        + numbers(cx - 9.2, yt - SP_T0, cx + 9.2, yt - SP_T1, [''], `SP.${i}`);
     }).join('');
 };
 /** The super panel's global module: line n's TALK and CUE levels, CUE and its PROGRAM, NDI, RX and TX. */
