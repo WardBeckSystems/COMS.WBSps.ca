@@ -68,12 +68,14 @@ import { FONT_5X7 } from '../../src/views/xtm/lib/font-5x7';
 import { coms, SOURCES, DESTS, LINES, IFBS, KINDS, type Kind, type RxSlot } from './coms';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
 import { openDotKeyboard, type DotKeyboard } from '../../src/views/xtm/lib/dot-keyboard';
-import { editTape, maskingTape, tapeBusy, tapeStore } from '../../src/modules/masking-tape';
+import { editTape, maskingTape, tapeBusy, tapeStore, type TapeStore } from '../../src/modules/masking-tape';
 import { mountMc3, setMcrVenue, venuePickerHtml } from './mc3';
 import { PANEL, popOutPanel, panelOut, onPanels, panelUrl } from '../../src/app/lower-unit-switcher';
-import { M462B, M466, m466m, M467 } from '../../src/modules/insert-faces';
+import { M462B, M466, m466m, M467, inY } from '../../src/modules/insert-faces';
 import type { InsertFace } from '../../src/modules/insert-rack';
-import { BUSES, dB, DEST_GROUPS, esc, GROUP_START, names, nice, ROUTER_NAME, setName, SRC_GROUPS, whatIs, zonesNow } from './names';
+import { BUSES, dB, DEST_GROUPS, esc, GROUP_START, kindOf, names, nice, ROUTER_NAME, setName, SRC_GROUPS, whatIs, zonesNow } from './names';
+import { keyTarget, keyTargets, setKeyTarget } from './keys';
+import { onState } from '../../src/state/statebase';
 import { setTest, testChoices, testDbfs, testName, testOn } from './test-points';
 
 /* The keys (user, 2026-12-04: "in the coms I would like buttons like this … like swooped pyramids … one per talk
@@ -230,6 +232,52 @@ const CELLS = [...LINES, 'ALL'] as const;
  */
 const KNOB_Y = 106, CUE_Y = 89, LAMP_Y = 115.5;
 /**
+ * Gives the two keys of cell i of a line or panel (kind k, number n): what the cell is assigned to (web/keys.ts),
+ * else its default (its line; PARTY over TALK in its own cell; ALL in the ninth).
+ *
+ * Why: any cell can be assigned a new key or a talk-back bus (user, 2026-12-12). The upper key TALKs to the
+ * assignment, the lower key LISTENs to it; a destination that is not a source (a talk bus, PARTY, an IFB, an AUX, a
+ * zone) has nothing to LISTEN to, so its lower key does nothing.
+ */
+const cellKeys = (k: Kind, n: number, i: number, x: number, up: number, lo: number, dia: number): PanelItem[] => {
+  const m = CELLS[i]!, a = keyTarget(`${k}${n}`, i), word = k === 'PNL' ? 'panel' : 'line';
+  if (a === 'ALL' || (!a && m === 'ALL')) {
+    return [{ kind: 'push', key: 'talk_all', label: `TALK to every ${word}`, at: [x, up], d: dia, colour: 'black' },
+      { kind: 'push', key: 'listen_all', label: `LISTEN to every ${word}`, at: [x, lo], d: dia, colour: 'black' }];
+  }
+  if (!a && m === n) {
+    return [{ kind: 'push', key: 'party', label: `PARTY: this ${word} on the party bus`, at: [x, up], d: dia, colour: 'white' },
+      { kind: 'push', key: 'talk', label: `TALK: the M451 down this ${word}`, at: [x, lo], d: dia, colour: 'white' }];
+  }
+  const t = a ?? `${k}${m}`, src = (SOURCES as readonly string[]).includes(t);
+  return [{ kind: 'push', key: `to_${t}`, label: `TALK to ${nice(t)}`, at: [x, up], d: dia, colour: 'black' },
+    { kind: 'push', key: src ? `from_${t}` : `nolisten_${i}`, label: src ? `LISTEN to ${nice(t)}` : `${nice(t)}: nothing to LISTEN to`, at: [x, lo], d: dia, colour: 'black' }];
+};
+/** Gives what cell i of a line or panel says on its name screen (max. 9 letters, two rows of 4). Why: the screens. */
+const cellLabel = (k: Kind, n: number, i: number): string => {
+  const m = CELLS[i]!, a = keyTarget(`${k}${n}`, i);
+  if (!a) return m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName(k, m);
+  if (a === 'ALL') return 'ALL';
+  const kd = kindOf(a);
+  return kd ? shortName(kd[0], kd[1]) : dmText(nice(a)).trim().replace(/\s+/g, ' ').slice(0, 9);
+};
+/** Gives what cell i is, in words (its default when not assigned). Why: the titles and the list of the pick. */
+const cellWhat = (k: Kind, n: number, i: number): string => {
+  const m = CELLS[i]!, a = keyTarget(`${k}${n}`, i);
+  return a ? (a === 'ALL' ? 'ALL' : nice(a)) : m === n ? 'PARTY + TALK' : m === 'ALL' ? 'ALL' : nice(`${k}${m}`);
+};
+/**
+ * Gives a click area over each third of a bank's name screen: a click opens the list of what the cell can be. Why:
+ * the assignment of the keys (assign()).
+ */
+const assignHits = (k: Kind, n: number, bank: number, x0: number, y0: number, x1: number, y1: number): string => {
+  const w = (x1 - x0) / 3;
+  return [0, 1, 2].map((j) => {
+    const i = bank * 3 + j;
+    return `<div class="coms-pick coms-assign" data-coms-assign="${k}${n}:${i}" role="button" tabindex="0" aria-haspopup="listbox" style="${box(x0 + w * j, y0, x0 + w * (j + 1), y1)}" title="${esc(`KEY ${i + 1}: ${cellWhat(k, n, i)} (click: assign this key)`)}"></div>`;
+  }).join('');
+};
+/**
  * Gives the panel of a coms line (the M494), a key panel.
  *
  * Its input is on a small screen at the top. Under it are TALK and CUE LEVEL, CUE (PROGRAM down the line), and the
@@ -245,17 +293,7 @@ const KNOB_Y = 106, CUE_Y = 89, LAMP_Y = 115.5;
 const m494Panel = (n: number): Panel => ({
   w: 40.64, top: 128, bottom: 4,
   items: [
-    ...CELLS.flatMap((m, i): PanelItem[] => {
-      const b = BANKS[Math.floor(i / 3)]!, x = BANK_X[i % 3]!;
-      return m === 'ALL'
-        ? [{ kind: 'push', key: 'talk_all', label: 'TALK to every line', at: [x, b.up], d: BANK_D, colour: 'black' },
-          { kind: 'push', key: 'listen_all', label: 'LISTEN to every line', at: [x, b.lo], d: BANK_D, colour: 'black' }]
-        : m === n
-        ? [{ kind: 'push', key: 'party', label: 'PARTY: this line on the party bus', at: [x, b.up], d: BANK_D, colour: 'white' },
-          { kind: 'push', key: 'talk', label: 'TALK: the M451 down this line', at: [x, b.lo], d: BANK_D, colour: 'white' }]
-        : [{ kind: 'push', key: `to_LINE${m}`, label: `TALK to LINE ${m}`, at: [x, b.up], d: BANK_D, colour: 'black' },
-          { kind: 'push', key: `from_LINE${m}`, label: `LISTEN to LINE ${m}`, at: [x, b.lo], d: BANK_D, colour: 'black' }];
-    }),
+    ...CELLS.flatMap((_, i): PanelItem[] => { const b = BANKS[Math.floor(i / 3)]!; return cellKeys('LINE', n, i, BANK_X[i % 3]!, b.up, b.lo, BANK_D); }),
     { ...lineKnob('talk_db', 'TALK LEVEL', KNOB_Y), at: [10.6, KNOB_Y], d: 8 }, { kind: 'text', at: [10.6, KNOB_Y - 9.5], s: 'TALK', size: 2.1 },
     { ...lineKnob('cue_db', 'CUE LEVEL', KNOB_Y), at: [30, KNOB_Y], d: 8 }, { kind: 'text', at: [30, KNOB_Y - 9.5], s: 'CUE', size: 2.1 },
     { kind: 'push', key: 'cue', label: 'CUE: PROGRAM down this line', at: [8, CUE_Y], d: 7.5, colour: 'black' },
@@ -265,8 +303,6 @@ const m494Panel = (n: number): Panel => ({
     { kind: 'led', label: 'transmitting', at: [28.3, LAMP_Y], colour: 'red', meter: 'tx' }, { kind: 'text', at: [32.8, LAMP_Y - 0.6], s: 'TX', size: 1.8 },
   ],
 });
-/** The eight M494 panels. Why: made once. */
-const M494_PANELS = LINES.map((n) => m494Panel(n));
 
 /**
  * The M7880: a line alone at its own address (PANEL), five modules wide, each part twice the size (user, 2026-12-06:
@@ -285,17 +321,7 @@ const WB = { names: 73, up: 57, lo: 41, nums: 28 };
 const m494Wide = (n: number): Panel => ({
   w: WW, top: 128, bottom: 4,
   items: [
-    ...CELLS.flatMap((m, i): PanelItem[] => {
-      const x = wx(i), d = 14.4;
-      return m === 'ALL'
-        ? [{ kind: 'push', key: 'talk_all', label: 'TALK to every panel', at: [x, WB.up], d, colour: 'black' },
-          { kind: 'push', key: 'listen_all', label: 'LISTEN to every panel', at: [x, WB.lo], d, colour: 'black' }]
-        : m === n
-        ? [{ kind: 'push', key: 'party', label: 'PARTY: this panel on the party bus', at: [x, WB.up], d, colour: 'white' },
-          { kind: 'push', key: 'talk', label: 'TALK: the M451 down to this panel', at: [x, WB.lo], d, colour: 'white' }]
-        : [{ kind: 'push', key: `to_PNL${m}`, label: `TALK to PANEL ${m}`, at: [x, WB.up], d, colour: 'black' },
-          { kind: 'push', key: `from_PNL${m}`, label: `LISTEN to PANEL ${m}`, at: [x, WB.lo], d, colour: 'black' }];
-    }),
+    ...CELLS.flatMap((_, i): PanelItem[] => cellKeys('PNL', n, i, wx(i), WB.up, WB.lo, 14.4)),
     { ...lineKnob('talk_db', 'TALK LEVEL', 104), at: [26, 104], d: 16 }, { kind: 'text', at: [26, 86.5], s: 'TALK', size: 3.6 },
     { ...lineKnob('cue_db', 'CUE LEVEL', 104), at: [66, 104], d: 16 }, { kind: 'text', at: [66, 86.5], s: 'CUE', size: 3.6 },
     { kind: 'led', label: 'receiving', at: [43, 118], colour: 'green', meter: 'rx', size: 7 }, { kind: 'text', at: [36.4, 117.4], s: 'RX', size: 3.6 },
@@ -303,8 +329,6 @@ const m494Wide = (n: number): Panel => ({
     { kind: 'push', key: 'cue', label: 'CUE: PROGRAM (or its own CUE input) to this panel', at: [116, 100], d: 15, colour: 'black' },
   ],
 });
-/** The eight M7880 panels. Why: made once. */
-const M494_WIDE = LINES.map((n) => m494Wide(n));
 /**
  * Gives the screens and strips of the M7880: a names screen and a yellow strip for each three cells, as on the
  * module. Why: onPanel adds them.
@@ -317,7 +341,8 @@ const m494WideExtra = (n: number) => {
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="PNL${n}" data-coms-max="16" role="button" tabindex="0"`)
     + [0, 1, 2].map((k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3), x0 = WCELL * 3 * k + 1.2, x1 = WCELL * 3 * (k + 1) - 1.2;
-      return screen(x0, WB.names + 6.2, x1, WB.names - 7.4, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName('PNL', m))), '', 4, 'red', 2)
+      return screen(x0, WB.names + 6.2, x1, WB.names - 7.4, [0, 1, 2].map((j) => cellLabel('PNL', n, k * 3 + j)), '', 4, 'red', 2)
+        + assignHits('PNL', n, k, x0, WB.names + 6.2, x1, WB.names - 7.4)
         // The tape is three lines tall (user, 2026-12-09: "masking tape should be 3 lines"): room to write who is on
         // the
         // key. The tapes stay where they were written: keyed LINE<n> (the M7880's since it was LINE n's).
@@ -371,7 +396,9 @@ const TALLY_PANEL: Panel = {
  * TALKBACK yellow over it; unlit it shows green. Why: onPanel adds it.
  */
 const tallyExtra = (n: number) =>
-  `<div class="coms-tally" data-ir-lamp="mic" style="${box(4.3, 118, 36.3, 54)}" title="${esc(`TALLY: announcer ${n}'s mic (red on, yellow talkback, green off)`)}"><i class="coms-tally-tb" data-ir-lamp="tb"></i></div>`;
+  // its masking tape, fed by the turret (~ = inherited; user, 2026-12-12: "~Turret feeds this")
+  numbers(3.2, 24, 37.4, 9.5, [fed(n, 1)], `M755.${n}`)
+  + `<div class="coms-tally" data-ir-lamp="mic" style="${box(4.3, 118, 36.3, 54)}" title="${esc(`TALLY: announcer ${n}'s mic (red on, yellow talkback, green off)`)}"><i class="coms-tally-tb" data-ir-lamp="tb"></i></div>`;
 /** The shortest flick, in ms: three blinks. Why: a short press still shows. */
 const FLICK_MIN_MS = 900;
 /** Blinks the tally while the FLICK key is held, three blinks at least. Why: the FLICK key; it needs no Tap. */
@@ -456,7 +483,8 @@ const m494Extra = (n: number) => {
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
     + BANKS.map((b, k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3);
-      return screen(BC - BANK_HW, b.names + 3.2 * BS, BC + BANK_HW, b.names - 3.6 * BS, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName('LINE', m))), '', 4, 'red', 2)
+      return screen(BC - BANK_HW, b.names + 3.2 * BS, BC + BANK_HW, b.names - 3.6 * BS, [0, 1, 2].map((j) => cellLabel('LINE', n, k * 3 + j)), '', 4, 'red', 2)
+        + assignHits('LINE', n, k, BC - BANK_HW, b.names + 3.2 * BS, BC + BANK_HW, b.names - 3.6 * BS)
         + numbers(BC - BANK_HW, b.nums + 1.4 * BS, BC + BANK_HW, b.nums - 1.6 * BS, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`)
         // The silk line between the tape of this row and the screen of the next row, 80 % wide.
         + (BANKS[k + 1] ? `<i class="coms-silk" style="${box(BC - BANK_HW * 0.8, (b.nums - 1.6 * BS + BANKS[k + 1].names + 3.2 * BS) / 2 + 0.15, BC + BANK_HW * 0.8, (b.nums - 1.6 * BS + BANKS[k + 1].names + 3.2 * BS) / 2 - 0.15)}"></i>` : '');
@@ -582,12 +610,47 @@ function knobOf(mod: string, key: string): { k: PanelKnob; get: () => number; se
   return null;
 }
 
+/** The meters' tapes (Compressor.WBSps.ca M466M: xtm.meters). Why: an M466M keeps the tape it already has. */
+const meterTapes = tapeStore('xtm.meters');
+/**
+ * The tapes down a turret's rack, in the order of the signal: the turret, its M755 TALLY, the M462B EQ, the M466M
+ * meter (the M467 and M466 have no room for one). Why: fed().
+ */
+const turretTapes = (n: number): [TapeStore, string][] => [
+  [tapes, `STN${n}.tape.0`], [tapes, `M755.${n}.0`], [tapes, `M462B.${40 + n}.tape`], [meterTapes, `M466M.${40 + n}`],
+];
+/**
+ * Gives what the tape at place `at` of turret n's rack says when nothing is written on it: the nearest written tape
+ * above it in the signal (else the turret's name), with ~ before it.
+ *
+ * Why: the user asked for it (user, 2026-12-12: "the signal should flow from the announcer turret.... and trickle
+ * downward", "preceded with ~", "~Turret feeds this and this ~ then inherits it"). A name written on the turret
+ * shows on every module of its rack; a module with its own writing feeds the ones below it.
+ */
+const fed = (n: number, at: number): string => {
+  let t = names[`STN${n}`] || `TURRET ${n}`;
+  for (const [store, id] of turretTapes(n).slice(0, at)) if (store.text[id]) t = store.text[id]!;
+  return `~${t.replace(/^~+/, '')}`;
+};
+/**
+ * Gives an insert face with the masking tape of turret n's rack in the gap above its IN row (as on the console's
+ * EQs). Why: the EQ of the chain shows who it is for.
+ */
+const turretTaped = (f: InsertFace, n: number, at: number): InsertFace => {
+  const p = f.panel!, [store, id] = turretTapes(n)[at]!;
+  return {
+    ...f, tapes: store, tapeMax: 16,
+    panel: { ...p, items: [...p.items, { kind: 'html', key: 'tape', at: [p.w / 2, inY(p) + 9], w: p.w - 8 }] },
+    html: (s) => ({ ...(f.html?.(s) ?? {}), tape: maskingTape(store, id, fed(n, at), { cls: 'ir-tape' }) }),
+  };
+};
 /**
  * Gives the mic chain of turret n (the Tap's COMS chain_module): gate, EQ, compressor and its meter; ids M467.<40+n>
  * … Why: each turret's InsertRack.
  */
 const chainFaces = (n: number): InsertFace[] => [
-  { ...M467, id: `M467.${40 + n}` }, { ...M462B, id: `M462B.${40 + n}` }, { ...M466, id: `M466.${40 + n}` }, m466m(`M466.${40 + n}`),
+  { ...M467, id: `M467.${40 + n}` }, turretTaped({ ...M462B, id: `M462B.${40 + n}` }, n, 2), { ...M466, id: `M466.${40 + n}` },
+  m466m(`M466.${40 + n}`, { store: meterTapes, id: `M466M.${40 + n}`, fallback: () => fed(n, 3) }),
 ];
 /** The top-level elements of each part that was split. Why: `pieces` remembers them. */
 const pieceMemo = new Map<string, string[]>();
@@ -631,6 +694,10 @@ export class ComsView {
    * Why: the chains keep their state.
    */
   private chains: HTMLElement[] = [];
+  /** The rack of each chain. Why: it draws again when the names fed down from its turret change (fed()). */
+  private chainRacks: InsertRack[] = [];
+  /** The names fed down the chains when they last drew. Why: redraw the chains only when these change. */
+  private fedDrawn = '';
   /**
    * The turrets whose chain shows the deep settings of a module. Why: the turret makes way for them (the first place
    * of its rack).
@@ -658,6 +725,8 @@ export class ComsView {
     // label being written or a knob in the hand owes nothing; the zone names of the place can have come then.)
     onShown(seen, (on) => { if (on && (owed || this.zonesDrawn !== zonesNow())) { owed = false; this.render(); } });
     coms.onChange(due);
+    // the tapes, names and key assignments that another window or machine wrote (the STATEBASE)
+    onState((k) => /^xtm\.(coms|meters)\.tape|^xtm\.coms\.(keys|names)$/.test(k), due);
     onPanels(due); // a line moved out to its own window, or back
     coms.watch(seen);
     racks.onChange(due); // the flows the receivers offer
@@ -669,7 +738,7 @@ export class ComsView {
         const c = document.createElement('div');
         c.className = 'coms-chain';
         c.dataset.comsChain = String(n);
-        new InsertRack(c, chainFaces(n), 'TR', { seen, rack: n, places: 4, deepBreak: n === 1 ? 'page' : 'rack',
+        this.chainRacks[n - 1] = new InsertRack(c, chainFaces(n), 'TR', { seen, rack: n, places: 4, deepBreak: n === 1 ? 'page' : 'rack',
           onDeep: (id) => { if (id) this.deepChain.add(n); else this.deepChain.delete(n); this.hideTurrets(); } }).build();
         return c;
       });
@@ -681,7 +750,7 @@ export class ComsView {
       // its own window
       const po = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-popout]');
       if (po) { e.preventDefault(); popOutPanel(po.dataset.comsPopout!, coms.online); return; }
-      if (!this.tape(e) && !this.order(e) && !this.test(e) && !this.rename(e) && !this.pickInput(e)) this.click(e); });
+      if (!this.tape(e) && !this.assign(e) && !this.order(e) && !this.test(e) && !this.rename(e) && !this.pickInput(e)) this.click(e); });
     this.el.addEventListener('contextmenu', (e) => { if (!onChain(e) && !this.order(e)) this.test(e); });
     // TALKBACK from the keyboard: open while Space / Enter is held
     const tbKey = (e: KeyboardEvent, on: boolean) => {
@@ -692,7 +761,7 @@ export class ComsView {
       return true;
     };
     this.el.addEventListener('keyup', (e) => { tbKey(e, false); });
-    this.el.addEventListener('keydown', (e) => { if (tbKey(e, true)) return; if (!onChain(e) && (e.key === 'Enter' || e.key === ' ') && !this.order(e) && !this.pickInput(e)) this.rename(e); });
+    this.el.addEventListener('keydown', (e) => { if (tbKey(e, true)) return; if (!onChain(e) && (e.key === 'Enter' || e.key === ' ') && !this.assign(e) && !this.order(e) && !this.pickInput(e)) this.rename(e); });
     this.el.addEventListener('change', (e) => {
       if (onChain(e)) return;
       const t = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-coms-rx]');
@@ -822,6 +891,31 @@ export class ComsView {
   }
 
   /**
+   * Handles a click on a key cell's name screen of a line or panel: it opens the list of what the cell can be and
+   * assigns it (web/keys.ts). Gives true when it handled the event.
+   *
+   * Why: any key can be given a new line, panel, turret or talk-back bus (user, 2026-12-12). It needs no TAP: the keys
+   * then work the crosspoints of the assignment.
+   */
+  private assign(e: Event): boolean {
+    const sc = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-assign]');
+    if (!sc) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (dotMenuOpenFrom(sc)) { closeDotMenu(); return true; }
+    const [panel = '', ci = '0'] = sc.dataset.comsAssign!.split(':');
+    const i = +ci, k: Kind = panel.startsWith('PNL') ? 'PNL' : 'LINE', n = +panel.slice(k.length), m = CELLS[i]!;
+    const def = m === n ? 'PARTY + TALK' : m === 'ALL' ? 'ALL' : nice(`${k}${m}`);
+    const choices: DotChoice[] = [
+      { value: '', label: `${def} (default)` },
+      { value: 'ALL', label: `ALL ${k === 'PNL' ? 'PANELS' : 'LINES'}`, group: 'ALL' },
+      ...DEST_GROUPS.flatMap(([g, ds]) => ds.filter((x) => x !== panel).map((x): DotChoice => ({ value: x, label: nice(x), group: g === 'TB' ? 'TALK BACK' : g, title: `${nice(x)}${whatIs(x)}` }))),
+    ];
+    openDotMenu(sc, choices, keyTarget(panel, i) ?? '', (v) => { setKeyTarget(panel, i, v); this.render(); }, undefined, `${k === 'PNL' ? 'PANEL' : 'LINE'} ${n} KEY ${i + 1}`);
+    return true;
+  }
+
+  /**
    * Handles a click or right click on an INTERRUPT ORDER screen: it opens the list of what the input can be and sets
    * the pick. Gives true when it handled the event. Why: the IFB's order.
    */
@@ -874,6 +968,9 @@ export class ComsView {
     if (this.dragging) return; // the knob in the hand keeps its element
     if (this.el.querySelector('.mtape-in') === document.activeElement && document.activeElement) return; // a label being written
     this.zonesDrawn = zonesNow();
+    // a turret's name or tape changed: its chain shows the new ~name (fed())
+    const fedNow = LINES.map((n) => `${fed(n, 2)}|${fed(n, 3)}`).join('\n');
+    if (fedNow !== this.fedDrawn) { this.fedDrawn = fedNow; this.chainRacks.forEach((r) => r.redraw()); }
     const s = coms.s;
     const m451 = this.slot(this.pick('op', 'OPERATOR MIC') + this.pick('prod', 'PRODUCER MIC'), 'M451', 'M451', 'Talkback',
       onPanel(keyify(panelHtml({ id: 'M451' }, M451_PANEL, {
@@ -891,11 +988,13 @@ export class ComsView {
       // the M7880 has no RECEIVERS drawer: the inputs are picked at the CUE screen and the RX lamp
       const out = this.slot(wide ? '' : this.pick(`line${n}` as RxSlot, `LINE ${n} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[d] ?? '')}">${esc(s.flows[d] ?? '')}</div>`,
         `M494.${n}`, wide ? 'M7880' : 'M7887', wide ? `Panel ${n}` : `Coms Line ${n}`,
-        onPanel(keyify(panelHtml({ id: `${wide ? 'M7880' : 'M494'}.${n}` }, (wide ? M494_WIDE : M494_PANELS)[n - 1]!, {
+        onPanel(keyify(panelHtml({ id: `${wide ? 'M7880' : 'M494'}.${n}` }, (wide ? m494Wide(n) : m494Panel(n)), {
           talk: coms.xp('TALK', d).on, cue: coms.xp('PROGRAM', d).on, party: coms.xp(d, 'PARTY').on,
           talk_db: coms.xp('TALK', d).db, cue_db: coms.xp('PROGRAM', d).db,
           ...Object.fromEntries(LINES.filter((m) => m !== n).flatMap((m) => [[`to_${k}${m}`, coms.xp(d, `${k}${m}`).on], [`from_${k}${m}`, coms.xp(`${k}${m}`, d).on]])),
           talk_all: others(k, n).every((m) => coms.xp(d, m).on), listen_all: others(k, n).every((m) => coms.xp(m, d).on),
+          // the keys assigned to other targets (web/keys.ts): their lamps
+          ...Object.fromEntries(keyTargets(d).filter((t) => t !== 'ALL').flatMap((t) => [[`to_${t}`, coms.xp(d, t).on], [`from_${t}`, coms.xp(t, d).on]])),
         }), (key) => key.startsWith('from_') || key === 'talk' || key === 'listen_all'), wide ? m494WideExtra(n) : m494Extra(n)), wide ? WIDE : 1);
       faceW = W;
       return wide ? out.replace('class="wbs-mod ir-mod coms-mod"', 'class="wbs-mod ir-mod coms-mod coms-wide"') : out;

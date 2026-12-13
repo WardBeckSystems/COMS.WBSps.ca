@@ -134,6 +134,9 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
 .coms-mod .coms-pick.coms-screen:is(:hover, :focus-visible) { outline: 1px solid rgba(255, 59, 47, 0.55); outline-offset: 1px; }
 .coms-mod .coms-rx-hit { position: absolute; border-radius: 3px; }
 .coms-mod .coms-rx-hit:is(:hover, :focus-visible) { outline: 1px dashed rgba(80, 220, 120, 0.6); }
+/* A key cell's name: a click assigns the key (web/keys.ts). */
+.coms-mod .coms-assign { position: absolute; border-radius: 2px; }
+.coms-mod .coms-assign:is(:hover, :focus-visible) { outline: 1px solid rgba(255, 59, 47, 0.55); outline-offset: -1px; }
 
 /* ───── M7886 announcer turret (web/index.ts STN_PANEL): the speaker grille (the AMS8-1A hex mesh), the WBS badge ───── */
 .coms-stn .coms-grille {
