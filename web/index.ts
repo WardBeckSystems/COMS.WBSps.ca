@@ -64,7 +64,7 @@ import { WBS_LOGO_PATH } from '../../src/views/xtm/lib/wbs-logo';
 import { shownFrames, putVar, isShown, onShown } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { renderDotMatrix, DM_TALL, DM_R } from '../../src/views/xtm/lib/dot-matrix';
-import { DM_YELLOW } from '../../src/views/xtm/lib/dot-name';
+import { DM_GREEN, DM_YELLOW } from '../../src/views/xtm/lib/dot-name';
 import { FONT_5X7 } from '../../src/views/xtm/lib/font-5x7';
 import { coms, SOURCES, DESTS, LINES, IFBS, KINDS, type Kind, type RxSlot } from './coms';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
@@ -117,7 +117,7 @@ const windowVbw = (x0: number, y0: number, x1: number, y1: number, vbh: number, 
  * label of the user (user, 2026-12-05: "IF IT's YELLOW dot matrix it is a user label"). Why: each name and value on
  * the COMS faces.
  */
-export function screen(x0: number, y0: number, x1: number, y1: number, cells: string[], title = '', width = 0, ink: 'red' | 'yellow' = 'red', rows: 1 | 2 = 1): string {
+export function screen(x0: number, y0: number, x1: number, y1: number, cells: string[], title = '', width = 0, ink: 'red' | 'yellow' | 'green' = 'red', rows: 1 | 2 = 1): string {
   // Each cell is `width` characters wide (the windows of a kind keep one size of letter).
   // one line of dots across the whole window: each cell centred in its `chars`, a space between cells, so the unlit
   // dots show in the blank space too (user, 2026-12-09: "the off dot matrix should display the blank space")
@@ -139,7 +139,10 @@ export function screen(x0: number, y0: number, x1: number, y1: number, cells: st
   // a bit taller, the dots smaller and spaced, the unlit ones neutral (user, 2026-12-12: "cheat them a bit taller and
   // spaced out so we see the dots", "remove the red bg from the red dots")
   const vbh = 10.5 * rows, vbw = windowVbw(x0, y0, x1, y1, vbh, lines[0].length * 6.2 + 2);
-  const dots = lines.map((line, r) => spreadLine(line, vbw, 1 + r * 10.5, ink === 'yellow' ? DM_YELLOW : '#ff3b2f', ink === 'yellow' ? '#2a2304' : '#1b1a1a')).join('');
+  // green: a TALK key under it is open (user, 2026-12-13: "when the user has a talkback key open it should change the
+  // colour of the dots to green")
+  const on = ink === 'yellow' ? DM_YELLOW : ink === 'green' ? DM_GREEN : '#ff3b2f', off = ink === 'yellow' ? '#2a2304' : ink === 'green' ? '#0f1a12' : '#1b1a1a';
+  const dots = lines.map((line, r) => spreadLine(line, vbw, 1 + r * 10.5, on, off)).join('');
   return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title || cells.join(' · '))}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
 /**
@@ -286,6 +289,19 @@ const cellLabel = (k: Kind, n: number, i: number): string => {
   const kd = kindOf(a);
   return kd ? shortName(kd[0], kd[1]) : dmText(nice(a)).trim().replace(/\s+/g, ' ').slice(0, 9);
 };
+/**
+ * Tells if the TALK key of cell i of a line or panel is open: the upper key (TALK to its target, PARTY on the line's own
+ * cell, TALK to every one on ALL). Why: its names screen goes green while one is (user, 2026-12-13: "when the user has a
+ * talkback key open it should change the colour of the dots to green").
+ */
+const cellTalking = (k: Kind, n: number, i: number): boolean => {
+  const d = `${k}${n}`, m = CELLS[i]!, a = keyTarget(d, i);
+  if (a === 'ALL' || (!a && m === 'ALL')) return others(k, n).every((o) => coms.xp(d, o).on);
+  if (!a && m === n) return coms.xp(d, 'PARTY').on;
+  return coms.xp(d, a ?? `${k}${m}`).on;
+};
+/** Gives the ink of the names screen over cells `is`: green while one of their TALK keys is open, else red. */
+const talkInk = (k: Kind, n: number, is: number[]): 'red' | 'green' => (is.some((i) => i < CELLS.length && cellTalking(k, n, i)) ? 'green' : 'red');
 /** Gives what cell i is, in words (its default when not assigned). Why: the titles and the list of the pick. */
 const cellWhat = (k: Kind, n: number, i: number): string => {
   const m = CELLS[i]!, a = keyTarget(`${k}${n}`, i);
@@ -397,7 +413,7 @@ const m494WideExtra = (n: number) => {
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="PNL${n}" data-coms-max="16" role="button" tabindex="0"`)
     + [0, 1, 2].map((k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3), x0 = WCELL * 3 * k + 1.2, x1 = WCELL * 3 * (k + 1) - 1.2;
-      return screen(x0, WB.names + 6.2, x1, WB.names - 7.4, [0, 1, 2].map((j) => cellLabel('PNL', n, k * 3 + j)), '', 4, 'red', 2)
+      return screen(x0, WB.names + 6.2, x1, WB.names - 7.4, [0, 1, 2].map((j) => cellLabel('PNL', n, k * 3 + j)), '', 4, talkInk('PNL', n, [0, 1, 2].map((j) => k * 3 + j)), 2)
         + assignHits('PNL', n, k, x0, WB.names + 6.2, x1, WB.names - 7.4)
         // The tape is three lines tall (user, 2026-12-09: "masking tape should be 3 lines"): room to write who is on
         // the
@@ -545,7 +561,7 @@ const m494Extra = (n: number) => {
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
     // the page shown: its names screen (a tap steps to the next page), and its tape (the labels follow the page: the
     // tape of cell i is kept as LINE<n>.<page>.<j>, as when the pages were rows)
-    + ((k) => screen(BC - PAGE_HW, PG.names0, BC + PAGE_HW, PG.names1, [0, 1, 2].map((j) => cellLabel('LINE', n, k * 3 + j)), '', 4, 'red', 2)
+    + ((k) => screen(BC - PAGE_HW, PG.names0, BC + PAGE_HW, PG.names1, [0, 1, 2].map((j) => cellLabel('LINE', n, k * 3 + j)), '', 4, talkInk('LINE', n, [0, 1, 2].map((j) => k * 3 + j)), 2)
       + assignHits('LINE', n, k, BC - PAGE_HW, PG.names0, BC + PAGE_HW, PG.names1, true)
       + numbers(BC - PAGE_HW, PG.nums0, BC + PAGE_HW, PG.nums1, CELLS.slice(k * 3, k * 3 + 3).map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`)
         .replace('class="coms-nums"', 'class="coms-nums coms-nums3"'))(keyPage(`LINE${n}`))
