@@ -202,10 +202,12 @@ const knob = (key: string, label: string, y: number, min: number, max: number, s
 const THRESHOLD = knob('threshold_db', 'THRESHOLD', 88, -40, 0, [[-40, '−40'], [-20, '−20'], [0, '0']]);
 /** The M451's LEVEL knob. Why: M451_PANEL. */
 const LEVEL = knob('level_db', 'LEVEL', 64, -20, 10, [[-20, '−20'], [0, '0'], [10, '+10']]);
-/** The x of the three columns of keys, in mm. Why: the banks of keys. */
-const COL3 = [8.4, 20.3, 32.2];
 /** The routing keys of the M451. Why: each is a crosspoint of the talk; ALL is each bus at once. */
 const M451_ROUTES = ['TB1', 'TB2', 'TB3', 'TB4', 'PARTY', 'ALL'] as const;
+/** Where each routing key of the M451 is: TB 1-4 two to a row, PARTY and ALL a row each. Why: M451_PANEL and its screens. */
+const M451_AT: Record<(typeof M451_ROUTES)[number], [number, number]> = {
+  TB1: [6, 38], TB2: [24.5, 38], TB3: [6, 30], TB4: [24.5, 30], PARTY: [8, 22], ALL: [8, 14],
+};
 /** The M451 TALKBACK panel. Why: the first module of the rack. */
 const M451_PANEL: Panel = {
   w: 40.64, top: 128, bottom: 4,
@@ -217,12 +219,15 @@ const M451_PANEL: Panel = {
     LEVEL, { kind: 'text', at: [20.3, 54.5], s: 'LEVEL', size: 2.2 },
     ...keyRow('slate', 'SLATE', 46, 'black'),
     // The routing keys, one for each talk bus: each is a crosspoint of the talk. ALL (white): each bus at once.
-    ...M451_ROUTES.map((k, i): PanelItem => ({ kind: 'push', key: `to_${k}`, label: `TALK to ${k}`, at: [COL3[i % 3]!, i < 3 ? 30 : 13], d: 7.5, colour: k === 'ALL' ? 'white' : 'black' })),
+    // Two to a row, each key with its name to its right; PARTY and ALL each a row of their own (user, 2026-12-13: "the
+    // all key should be in its own row. one rows of 2 buttons not 3 wide", "wider dot matrix text").
+    ...M451_ROUTES.map((k): PanelItem => ({ kind: 'push', key: `to_${k}`, label: `TALK to ${k}`, at: M451_AT[k], d: 6.8, colour: k === 'ALL' ? 'white' : 'black' })),
   ],
 };
 /** The screens of the M451. Why: the names of its rows. */
 const M451_EXTRA = rowScreen('OPERATOR', 120) + rowScreen('PRODUCER', 109) + rowScreen('SLATE', 46)
-  + screen(2.5, 40.5, 38.1, 33.5, ['TB1', 'TB2', 'TB3'], '', 4, 'red', 2) + screen(2.5, 23.5, 38.1, 16.5, ['TB4', 'PRTY', 'ALL'], '', 4, 'red', 2);
+  + (['TB1', 'TB2', 'TB3', 'TB4'] as const).map((k) => { const [x, y] = M451_AT[k]; return screen(x + 4.2, y + 2.4, x + 13.6, y - 2.4, [k], '', 3); }).join('')
+  + rowScreen('PARTY', M451_AT.PARTY[1]) + rowScreen('ALL', M451_AT.ALL[1]);
 
 /** Gives a send-level knob of a line (−∞ … +10 dB). Why: the TALK and CUE levels, and the turret's levels. */
 const lineKnob = (key: string, label: string, y: number) => knob(key, label, y, -60, 10, [[-60, '−∞'], [-20, '−20'], [0, '0'], [10, '+10']]);
@@ -552,6 +557,16 @@ const shortName = (k: Kind, m: number) => {
   const t = dmText(l).trim().replace(/\s+/g, ' ');
   return t ? t.slice(0, 9) : `${k[0]}${m}`;
 };
+/** Gives the top of a line's face: its yellow name screen, the CUE screen and the RX pick. Why: the M7887 and M7888. */
+const topExtra = (n: number) => {
+  const rx = coms.s.rx[`line${n}` as RxSlot];
+  const input = coms.online ? (rx?.label || rx?.flow || '-') : 'NO TAP';
+  const name = names[`LINE${n}`];
+  return screen(2.5, 125.5, 38.1, 120.5, [(name ?? input).slice(0, 10)], `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 10, 'yellow')
+    .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
+    + cueScreen('LINE', n, 14, CUE_Y + 2.6, 37.6, CUE_Y - 2.6)
+    + rxHit('LINE', n, 6.4, 120, 15.4, 109);
+};
 /** Gives the screens and strips of the M494. Why: onPanel adds them. */
 const m494Extra = (n: number) => {
   const rx = coms.s.rx[`line${n}` as RxSlot];
@@ -568,6 +583,79 @@ const m494Extra = (n: number) => {
     + cueScreen('LINE', n, 14, CUE_Y + 2.6, 37.6, CUE_Y - 2.6)
     + rxHit('LINE', n, 6.4, 120, 15.4, 109);
 };
+
+/**
+ * The M7888 SUPER PANEL: one user's panel over a rack (user, 2026-12-13: "make this new super panel"). Eight key
+ * modules, each "6 assignments. so a group name at the top. a next and back. Then 2 then 2 then 2 talk and listen and
+ * masking tape", and one module with the user's TALK, CUE and PROGRAM ("a global thing for this super panel user")
+ * where the MATRIX jump was ("the talk and cue and program should replace the matrix button"). The user is a line
+ * (LINE 1 by default; a tap on the LINE screen of the global module steps to the next). The M7887s went to a tab of
+ * their own, MODULAR PANEL ("put the M7887 as a side thing called Modular panel").
+ *
+ * Cell i of the user's line: key module m (0-7), group g (0-1), place j (0-5) is cell (g * 8 + m) * 6 + j: the
+ * first nine are the M7887's nine (its lines and ALL, assigned the same: web/keys.ts), the others are empty until
+ * assigned (a click on the cell's red screen).
+ * - SP_X: the centres of the two columns; SP_ROW: the tops of the three rows (red screen, keys, tape).
+ */
+const SP_X = [10.6, 30.04], SP_ROW = [107, 73, 39], SP_D = 8.4, SP_RING = 118, SP_MODS = 8, SP_GROUPS = 2, SP_PER = 6;
+const SUPER_KEY = 'xtm.coms.super';
+/** Gives the line of the super panel's user (1-8), kept in this browser. */
+const superLine = (): number => { try { const n = +(localStorage.getItem(SUPER_KEY) ?? 1); return n >= 1 && n <= LINES.length ? n : 1; } catch { return 1; } };
+/** Keeps the line of the super panel's user. */
+const setSuperLine = (n: number) => { try { localStorage.setItem(SUPER_KEY, String(n)); } catch { /* only for this visit */ } };
+/** Gives the group that key module m shows (0 or 1). */
+const spGroup = (m: number) => Math.min(SP_GROUPS - 1, keyPage(`SPM${m + 1}`));
+/** Gives the cell of key module m, group g, place j. */
+const spCell = (m: number, g: number, j: number) => (g * SP_MODS + m) * SP_PER + j;
+/** Gives the TALK and LISTEN keys of cell i of line n (side by side at y): an empty cell has keys that do nothing. */
+const spKeys = (n: number, i: number, cx: number, y: number): PanelItem[] => {
+  if (i < CELLS.length || keyTarget(`LINE${n}`, i)) {
+    const [talk, listen] = cellKeys('LINE', n, i, cx, y, y, SP_D);
+    return [{ ...talk!, at: [cx - 4.9, y] } as PanelItem, { ...listen!, at: [cx + 4.9, y] } as PanelItem];
+  }
+  return [{ kind: 'push', key: `none_${i}`, label: `KEY ${i + 1}: not assigned`, at: [cx - 4.9, y], d: SP_D, colour: 'black' },
+    { kind: 'push', key: `none_${i}`, label: `KEY ${i + 1}: not assigned`, at: [cx + 4.9, y], d: SP_D, colour: 'black' }];
+};
+/** Gives what cell i of line n says on its red screen. */
+const spLabel = (n: number, i: number) => (i < CELLS.length || keyTarget(`LINE${n}`, i) ? cellLabel('LINE', n, i) : '-');
+/** Gives the panel of key module m of the super panel (line n). */
+const m7888Keys = (n: number, m: number): Panel => {
+  const g = spGroup(m);
+  return {
+    w: 40.64, top: 128, bottom: 4,
+    items: [
+      ...[0, 1, 2, 3, 4, 5].flatMap((j) => spKeys(n, spCell(m, g, j), SP_X[j % 2]!, SP_ROW[Math.floor(j / 2)]! - 13.6)),
+      { kind: 'push', key: 'page_back', label: 'BACK: the other group of keys', at: [RING_X[0]!, SP_RING], d: RING_D, colour: 'black' },
+      { kind: 'push', key: 'page_next', label: 'NEXT: the other group of keys', at: [RING_X[1]!, SP_RING], d: RING_D, colour: 'black' },
+    ],
+  };
+};
+/** Gives the lamps of a key module's BACK and NEXT: lit when its other group has a key that is in. */
+const spLamps = (n: number, m: number, vals: Record<string, number | boolean>) => {
+  const g = 1 - spGroup(m);
+  const live = [0, 1, 2, 3, 4, 5].some((j) => spKeys(n, spCell(m, g, j), 0, 0).some((it) => it.kind === 'push' && vals[it.key] === true));
+  return { page_back: live, page_next: live };
+};
+/** Gives the group screen, the cells' red screens and the tapes of key module m. */
+const m7888KeysExtra = (n: number, m: number) => {
+  const g = spGroup(m), gid = `SPM${m + 1}.${g}`, grp = names[gid] ?? `GROUP ${g * SP_MODS + m + 1}`;
+  return screen(10, SP_RING + 3, 30.6, SP_RING - 3, [grp.slice(0, 8)], `${grp} (click: name this group)`, 8)
+    .replace('class="coms-screen"', `class="coms-screen coms-name" data-coms-name="${gid}" data-coms-max="8" role="button" tabindex="0"`)
+    + [0, 1, 2, 3, 4, 5].map((j) => {
+      const i = spCell(m, g, j), cx = SP_X[j % 2]!, yt = SP_ROW[Math.floor(j / 2)]!;
+      return screen(cx - 9.2, yt, cx + 9.2, yt - 6.5, [spLabel(n, i).slice(0, 9)], '', 9)
+        .replace('class="coms-screen"', `class="coms-screen coms-pick coms-assign" data-coms-assign="LINE${n}:${i}" role="button" tabindex="0" aria-haspopup="listbox"`)
+        .replace(/title="[^"]*"/, `title="${esc(`KEY ${i + 1}: ${spLabel(n, i)} (click: assign this key)`)}"`)
+        + numbers(cx - 9.2, yt - 20.5, cx + 9.2, yt - 29, [''], `SP.${i}`);
+    }).join('');
+};
+/** The super panel's global module: line n's TALK and CUE levels, CUE and its PROGRAM, NDI, RX and TX. */
+const m7888Global = (n: number): Panel => ({ w: 40.64, top: 128, bottom: 4, items: m494Panel(n).items.filter((it) => 'at' in it && it.at[1] >= 84) });
+/** Gives the screens of the global module: the line's name and CUE, the LINE step screen, the way to the MATRIX. */
+const m7888GlobalExtra = (n: number) => topExtra(n)
+  + screen(6, 72, 34.6, 64, [`LINE ${n}`], `The super panel is LINE ${n}'s (click: the next line)`, 8)
+    .replace('class="coms-screen"', 'class="coms-screen coms-pick" data-coms-super role="button" tabindex="0"')
+  + '<button type="button" class="wbs-key coms-jump-key coms-jump-mini" data-coms-jump="2" title="To the Talk Crosspoints">MATRIX →</button>';
 
 /** The number of inputs of an IFB's INTERRUPT ORDER. Why: the Tap's IFB_ORDER. */
 const IFB_ORDER = 5;
@@ -671,7 +759,7 @@ function knobOf(mod: string, key: string): { k: PanelKnob; get: () => number; se
   const s = coms.s;
   if (mod === 'M451' && key === 'threshold_db') return { k: THRESHOLD, get: () => s.threshold_db, set: (v) => coms.set({ threshold_db: v }) };
   if (mod === 'M451' && key === 'level_db') return { k: LEVEL, get: () => s.level_db, set: (v) => coms.set({ level_db: v }) };
-  const line = /^(M494|M7880)\.(\d)$/.exec(mod);
+  const line = /^(M494|M7880|M7888)\.(\d)$/.exec(mod);
   if (line) {
     const dst = `${line[1] === 'M7880' ? 'PNL' : 'LINE'}${line[2]}`, src = key === 'talk_db' ? 'TALK' : 'PROGRAM';
     return { k: lineKnob(key, key === 'talk_db' ? 'TALK LEVEL' : 'CUE LEVEL', 0), get: () => coms.xp(src, dst).db, set: (v) => coms.set({ xp: { src, dst, db: v } }) };
@@ -975,10 +1063,12 @@ export class ComsView {
     // to the next of the same kind.
     const [, kind = 'LINE'] = /^([A-Z]+)\d+$/.exec(sc.dataset.comsName!) ?? [];
     const what: Record<string, string> = { LINE: 'LINE', PNL: 'M7880 PANEL', STN: 'M7886 TURRET' };
-    const kb = (d: string): DotKeyboard => ({ title: `${what[kind] ?? kind} ${d.slice(kind.length)}`, value: names[d] ?? '', max,
+    // an M7888's group name (SP<n>.<group>): its own title, no neighbour
+    const grp = /^SPM(\d+)\.(\d+)$/.exec(sc.dataset.comsName!);
+    const kb = (d: string): DotKeyboard => ({ title: grp ? `SUPER PANEL GROUP ${+grp[2]! * SP_MODS + +grp[1]!}` : `${what[kind] ?? kind} ${d.slice(kind.length)}`, value: names[d] ?? '', max,
       // T9 offers the names on the panels first: the lines' names and what they receive
       words: [...Object.values(names), ...Object.values(coms.s.rx).map((r) => r?.label ?? '')].filter(Boolean) as string[], done: (v) => { setName(d, v); this.render(); },
-      neighbour: (dir) => { const n = +d.slice(kind.length) + dir; return n >= 1 && n <= LINES.length ? kb(`${kind}${n}`) : null; } });
+      neighbour: (dir) => { if (grp) return null; const n = +d.slice(kind.length) + dir; return n >= 1 && n <= LINES.length ? kb(`${kind}${n}`) : null; } });
     openDotKeyboard(kb(sc.dataset.comsName!));
     return true;
   }
@@ -1006,8 +1096,8 @@ export class ComsView {
     }
     if (dotMenuOpenFrom(sc)) { closeDotMenu(); return true; }
     const [panel = '', ci = '0'] = sc.dataset.comsAssign!.split(':');
-    const i = +ci, k: Kind = panel.startsWith('PNL') ? 'PNL' : 'LINE', n = +panel.slice(k.length), m = CELLS[i]!;
-    const def = m === n ? 'PARTY + TALK' : m === 'ALL' ? 'ALL' : nice(`${k}${m}`);
+    const i = +ci, k: Kind = panel.startsWith('PNL') ? 'PNL' : 'LINE', n = +panel.slice(k.length), m = CELLS[i];
+    const def = m === undefined ? 'NOTHING' : m === n ? 'PARTY + TALK' : m === 'ALL' ? 'ALL' : nice(`${k}${m}`);
     const choices: DotChoice[] = [
       { value: '', label: `${def} (default)` },
       { value: 'ALL', label: `ALL ${k === 'PNL' ? 'PANELS' : 'LINES'}`, group: 'ALL' },
@@ -1127,6 +1217,23 @@ export class ComsView {
       return wide ? out.replace('class="wbs-mod ir-mod coms-mod"', 'class="wbs-mod ir-mod coms-mod coms-wide"') : out;
     };
     const lines = LINES.map((n) => lineFace(n, PANEL === `M494.${n}`));
+    // the M7888 SUPER PANEL (user, 2026-12-13): eight key modules and the global one of the user's line; the
+    // M7887s on a tab of their own, MODULAR PANEL
+    const sl = superLine(), sd = `LINE${sl}`;
+    const svals: Record<string, number | boolean> = {
+      talk: coms.xp('TALK', sd).on, cue: coms.xp('PROGRAM', sd).on, party: coms.xp(sd, 'PARTY').on, ndi: onNdi(sl),
+      talk_db: coms.xp('TALK', sd).db, cue_db: coms.xp('PROGRAM', sd).db,
+      ...Object.fromEntries(LINES.filter((m) => m !== sl).flatMap((m) => [[`to_LINE${m}`, coms.xp(sd, `LINE${m}`).on], [`from_LINE${m}`, coms.xp(`LINE${m}`, sd).on]])),
+      talk_all: others('LINE', sl).every((m) => coms.xp(sd, m).on), listen_all: others('LINE', sl).every((m) => coms.xp(m, sd).on),
+      ...Object.fromEntries(keyTargets(sd).filter((t) => t !== 'ALL').flatMap((t) => [[`to_${t}`, coms.xp(sd, t).on], [`from_${t}`, coms.xp(t, sd).on]])),
+    };
+    const supers = PANEL ? [] : [...Array(SP_MODS).keys()].map((m) => this.slot('', `M7888.${sl}.${m + 1}`, 'M7888', `Super ${m + 1}`,
+      onPanel(keyify(panelHtml({ id: `M7888.${sl}.${m + 1}` }, m7888Keys(sl, m), { ...svals, ...spLamps(sl, m, svals) }),
+        (key) => key.startsWith('from_') || key === 'talk' || key === 'listen_all'), m7888KeysExtra(sl, m))));
+    const superGlobal = PANEL ? '' : this.slot(this.pick(`line${sl}` as RxSlot, `LINE ${sl} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[sd] ?? '')}">${esc(s.flows[sd] ?? '')}</div>`,
+      `M7888.${sl}`, 'M7888', 'Super Panel Talk · Cue',
+      onPanel(keyify(panelHtml({ id: `M7888.${sl}` }, m7888Global(sl), svals), (key) => key === 'talk'), m7888GlobalExtra(sl)));
+    const modular = supers.length ? lines.map((h, i) => (i ? h : h.replace('data-rack-units="1"', 'data-rack-units="1" data-rack-break="page"'))) : lines;
     // PANELS (user, 2026-12-08: "each of these panels should be on the rack to start", "then a pop out button on the
     // panel"): every M7880 racked, on tabs of their own (the footer's PANELS lists them), each with its POP OUT key
     const panels = PANEL ? [] : LINES.map((n) => {
@@ -1206,9 +1313,10 @@ export class ComsView {
       this.mount([...lines.filter((_, i) => `M494.${LINES[i]}` === PANEL), ...stations.filter((_, i) => `M7886.${LINES[i]}` === PANEL)]);
       return;
     }
-    this.mount(this.opts.part === 'ifb' ? ifbs : [m451, ...lines,
-      // the MATRIX a rack of its own (two halves, five wide each), its way back on its right half
-      jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→'), matrix, matrix2, ...tests, mc3, ...turrets, ...panels]);
+    this.mount(this.opts.part === 'ifb' ? ifbs : [m451, ...supers,
+      // the MATRIX a rack of its own (two halves, five wide each), its way back on its right half; the super panel's
+      // global module in the place of the MATRIX jump (its MATRIX key on it)
+      ...(supers.length ? [superGlobal] : [jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→')]), matrix, matrix2, ...tests, mc3, ...turrets, ...panels, ...modular]);
     // the chains' own elements in their places (a new bay came with empty stand-ins)
     // patchRack keeps a chain in its place: it is marked as drawn from the stand-in's HTML (rack-patch.ts markDrawn).
     this.el.querySelectorAll<HTMLElement>('.coms-chain').forEach((ph) => {
@@ -1259,6 +1367,8 @@ export class ComsView {
   /** Handles a click on a key, a crosspoint, a screw or a jump. Why: the keys and the matrix. */
   private click(e: Event): void {
     if (rxScrewClick(e)) return;
+    // the super panel's LINE screen: the next line is the user's
+    if ((e.target as HTMLElement).closest('[data-coms-super]')) { setSuperLine(superLine() % LINES.length + 1); this.render(); return; }
     const j = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-jump]');
     if (j) {
       // the INTERCOM's tab by the address (lower-unit-switcher.ts: #coms, #coms-2; the skin after the /)
@@ -1290,11 +1400,13 @@ export class ComsView {
       // FLICK from the keyboard (a pointer flicks on pointerdown, drag())
       if (key === 'flick' && (e as MouseEvent).detail === 0) flick(t.closest('.coms-mod')?.querySelector<HTMLElement>('.coms-tally') ?? null);
       return;
-    } else if (/^(M494|M7880)\./.test(mod)) {
-      // the M494's keys on LINE n, the M7880's on PNL n
+    } else if (/^(M494|M7880|M7888)\./.test(mod)) {
+      // the M494's (M7887) and M7888's keys on LINE n, the M7880's on PNL n
       const k: Kind = mod.startsWith('M7880.') ? 'PNL' : 'LINE', d = `${k}${mod.split('.')[1]}`;
-      // BACK / NEXT: the page of keys (no TAP needed)
-      if (key === 'page_back' || key === 'page_next') setKeyPage(d, pageStep(keyPage(d), key === 'page_next' ? 1 : -1));
+      // BACK / NEXT: the page of keys (no TAP needed); the M7888's two groups
+      if ((key === 'page_back' || key === 'page_next') && /^M7888\.\d+\.\d+$/.test(mod)) { const m = +mod.split('.')[2]! - 1; setKeyPage(`SPM${m + 1}`, (spGroup(m) + 1) % SP_GROUPS); }
+      else if (key.startsWith('none_')) { /* an empty cell: its keys do nothing until assigned */ }
+      else if (key === 'page_back' || key === 'page_next') setKeyPage(d, pageStep(keyPage(d), key === 'page_next' ? 1 : -1));
       else if (key === 'talk') coms.set({ xp: { src: 'TALK', dst: d, on: !coms.xp('TALK', d).on } });
       else if (key === 'cue') coms.set({ xp: { src: 'PROGRAM', dst: d, on: !coms.xp('PROGRAM', d).on } });
       // NDI: the NDI LINE preset on or off; the Tap sets both sides (NDI TX n and the line's receiver NDI RX n)
@@ -1413,7 +1525,7 @@ export class ComsView {
       ...Object.fromEntries(IFBS.map((n) => [`IFB${n}`, { keyed: !!s.ifb[n - 1]?.keyed, ret: hot(s.ifb[n - 1]?.ret_dbfs) }])),
     };
     for (const n of LINES) {
-      for (const [mod, d] of [[`M494.${n}`, `LINE${n}`], [`M7880.${n}`, `PNL${n}`]]) {
+      for (const [mod, d] of [[`M494.${n}`, `LINE${n}`], [`M7888.${n}`, `LINE${n}`], [`M7880.${n}`, `PNL${n}`]]) {
         lamps[mod!] = { talk: coms.xp('TALK', d!).on, cue: coms.xp('PROGRAM', d!).on, party: coms.xp(d!, 'PARTY').on, rx: hot(s.src_dbfs[d!]), tx: hot(s.dst_dbfs[d!]), ndi: onNdi(n) };
       }
       // a turret's RX: its mic heard (open and talking)
