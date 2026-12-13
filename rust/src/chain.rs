@@ -106,8 +106,22 @@ impl Ret {
     }
 }
 
+/// Tells if place `k` of turret `n`'s chain must be wired again: it receives nothing, or it receives the turret's own
+/// mic send or a module of its own chain but not the one before it (a chain wired in an older order: EQ, compressor,
+/// gate). A source from outside the chain is the user's pick and stays.
+///
+/// Why: the user, 2026-12-13: "gate first", "then eq", "then comp". A Tap whose racks kept the old order (M462B fed
+/// by the mic send, the M467 after the M466) is put right at start.
+pub fn needs_wiring(n: usize, k: usize, now: &str) -> bool {
+    if now.is_empty() {
+        return true;
+    }
+    let own = now == flow_id(&format!("stnin{n}")) || (0..CHAIN.len()).any(|j| now == rack_out(&chain_module(n, j)));
+    own && now != chain_source(n, k)
+}
+
 /// Wires the turrets' chains: it sets the source of each module of each chain over the racks' own API, unless the
-/// module already receives something (a pick of the user stays).
+/// module already receives its place in the chain or a pick of the user (a source from outside the chain stays).
 ///
 /// Why: the user asked for it (user, 2026-12-10: "each turret needs this rack setup"). Without /api/racks, the mics
 /// stay dry.
@@ -115,7 +129,7 @@ pub(crate) fn wire_chains() {
     for n in 1..=LINES {
         for k in 0..CHAIN.len() {
             let id = chain_module(n, k);
-            if rack_source(&id).is_some_and(|s| !s.is_empty()) {
+            if rack_source(&id).is_some_and(|s| !needs_wiring(n, k, &s)) {
                 continue;
             }
             let body = json!({"id": id, "source": chain_source(n, k)}).to_string();
@@ -136,4 +150,35 @@ fn rack_source(id: &str) -> Option<String> {
     let Some(Ok(wbs_plugin::reply::Reply::Json(_, body))) = wbs_plugin::route_get("/api/racks", "") else { return None };
     let v: Value = serde_json::from_slice(&body).ok()?;
     v.pointer(&format!("/racks/{}/source", id.replace('~', "~0").replace('/', "~1"))).and_then(Value::as_str).map(str::to_string)
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+
+    /// Gate first, then EQ, then compressor (user, 2026-12-13).
+    #[test]
+    fn gate_then_eq_then_comp() {
+        assert_eq!(CHAIN, ["M467", "M462B", "M466"]);
+        assert_eq!(chain_source(1, 0), flow_id("stnin1"));
+        assert_eq!(chain_source(1, 1), "wbs-rack-m467-41");
+        assert_eq!(chain_source(1, 2), "wbs-rack-m462b-41");
+    }
+
+    /// A chain left in the old order (EQ, compressor, gate) is wired again; the right one and a user's pick stay.
+    #[test]
+    fn old_order_is_wired_again() {
+        // the old order of turret 1
+        assert!(needs_wiring(1, 1, &flow_id("stnin1")), "M462B fed by the mic send");
+        assert!(needs_wiring(1, 2, "wbs-rack-m462b-41") == false, "M466 after the M462B is right");
+        assert!(needs_wiring(1, 0, "wbs-rack-m466-41"), "M467 after the M466");
+        // the right order
+        assert!(!needs_wiring(1, 0, &flow_id("stnin1")));
+        assert!(!needs_wiring(1, 1, "wbs-rack-m467-41"));
+        // nothing, and a user's pick from outside the chain
+        assert!(needs_wiring(3, 0, ""));
+        assert!(!needs_wiring(1, 0, "wbs-flow-master-stereo"));
+        // another turret's chain is outside this one
+        assert!(!needs_wiring(1, 0, "wbs-rack-m466-42"));
+    }
 }
