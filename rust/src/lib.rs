@@ -76,12 +76,14 @@
 //! The Tap keeps the settings in coms.json beside the log.
 //!
 //! Files: lib.rs (the names, the state, GET/POST, the devices), engine.rs (the 48 kHz engine and the mix), inputs.rs
-//! (the receivers and the sound card inputs), failover.rs (the A/B select of each panel), chain.rs (the turrets'
+//! (the receivers and the sound card inputs), failover.rs (the A/B select of each panel), endpoint.rs (the receive
+//! of each line, panel and turret: a thread, or its own process in a split Tap), chain.rs (the turrets'
 //! processing chains), store.rs (coms.json), turret.rs (a turret's output and its speaker dim), plugin.rs (the plugin for the Tap host),
 //! types.rs (the typed GET reply; its JSON Schema is schema/coms.schema.json, the XTM makes the faces' TypeScript types
 //! from it: XTM.WBSps.ca#22).
 
 mod chain;
+mod endpoint;
 mod engine;
 mod failover;
 mod inputs;
@@ -94,6 +96,7 @@ pub mod types;
 mod api_tests;
 pub mod body;
 pub use chain::{chain_module, chain_source, rack_out, CHAIN};
+pub use endpoint::{rx_flow, run as run_endpoint, ENDPOINT_KINDS};
 pub use engine::start;
 pub use inputs::hw_inputs;
 pub use plugin::plug;
@@ -281,6 +284,8 @@ struct Coms {
     ret_peak: [f64; IFBS],
     gr_db: f64,
     errors: Vec<String>,
+    /// The error of each endpoint (a line's, panel's or turret's receiver), by slot (endpoint.rs).
+    ep_errors: BTreeMap<String, String>,
     /// The A/B select of each panel that has a WebRTC backup leg (#91): slot → "A", "B" or "DEAD".
     ab: BTreeMap<String, &'static str>,
     dirty: bool,
@@ -315,6 +320,7 @@ impl Coms {
             ret_peak: [0.0; IFBS],
             gr_db: 0.0,
             errors: Vec::new(),
+            ep_errors: BTreeMap::new(),
             ab: BTreeMap::new(),
             dirty: true,
         }
@@ -379,7 +385,7 @@ impl Coms {
             flows: DESTS.iter().filter(|d| own_flow(d) || d.starts_with("STN")).map(|d| (d.to_string(), flow_id(d))).collect(),
             // Only the panels with a WebRTC backup leg (wbs-webrtc-<slot>): which leg is heard.
             ab: self.ab.iter().map(|(k, v)| (k.clone(), v.to_string())).collect(),
-            error: self.errors.join("; "),
+            error: self.errors.iter().chain(self.ep_errors.values()).cloned().collect::<Vec<_>>().join("; "),
         }
     }
     /// Gives the state as the GET reply, JSON. Why: `status` and the POST replies serve it.

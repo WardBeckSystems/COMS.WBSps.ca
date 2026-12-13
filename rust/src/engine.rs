@@ -5,8 +5,8 @@
 //! Why a separate file: the audio loop is one job, apart from the API (lib.rs), the receivers (inputs.rs), the chains
 //! (chain.rs) and the store (store.rs). plugin.rs calls `start` (re-exported from lib.rs).
 
-use crate::chain::{chain_module, rack_out, wire_chains, Ret, CHAIN};
-use crate::failover::Select;
+use crate::chain::wire_chains;
+use crate::endpoint::{rx_flow, start_local};
 use crate::inputs::{hw_inputs, Hw, In};
 use crate::store::restore;
 use crate::turret::turret_into;
@@ -19,7 +19,7 @@ use wbs_rackio::{lock, Reader, MAX_BLOCK, RING_S};
 
 /// Makes and registers an MXL output flow wbs-coms-<id> with `ch` channels at 48 kHz. Why: each COMS output is a flow
 /// that the router and the receivers can take.
-fn open(id: &str, label: &str, ch: usize) -> Arc<MxlFlow> {
+pub(crate) fn open(id: &str, label: &str, ch: usize) -> Arc<MxlFlow> {
     let e = engine();
     let f = Arc::new(MxlFlow::new(&e.shm_base_dir(), &e.domain_id(), &flow_id(id), label, RATE, ch, RATE as usize * RING_S, 256, "rack"));
     wbs_mxl::register_flow(f.clone());
@@ -32,6 +32,8 @@ fn open(id: &str, label: &str, ch: usize) -> Arc<MxlFlow> {
 pub fn start() {
     restore();
     std::thread::Builder::new().name("coms".into()).spawn(worker).ok();
+    // The 24 endpoints (lines, panels, turrets): threads here, or their own processes in a split Tap (endpoint.rs).
+    start_local();
     // Wire the turrets' chains when the racks are up and the mic sends exist.
     // Named, so the COMPUTER SPREAD bills it to COMS (Ward-Beck-Audio-Tap#29).
     std::thread::Builder::new()
@@ -73,9 +75,7 @@ fn worker() {
     // POD16s of the P160, P160.WBSps.ca/rust start): its own receive (stn<n>) while MIC ON is latched or TALKBACK
     // held, on wbs-coms-mic1 … 8.
     let mic_out: Vec<Arc<MxlFlow>> = (1..=LINES).map(|i| open(&format!("mic{i}"), &format!("M7886 Announcer {i} Mic"), 1)).collect();
-    // The raw mic of each turret goes out to its chain (GATE → EQ → COMP), and the engine reads the end of the chain back.
-    let chain_send: Vec<Arc<MxlFlow>> = (1..=LINES).map(|i| open(&format!("stnin{i}"), &format!("M7886 Announcer {i} Mic Send"), 1)).collect();
-    let mut chain_ret: Vec<Ret> = (1..=LINES).map(|i| Ret::new(rack_out(&chain_module(i, CHAIN.len() - 1)))).collect();
+    // The raw mic of each turret goes out to its chain, and comes back, in its endpoint (endpoint.rs).
     wbs_log::info("coms", "COMS: talk buses, lines, party bus and IFBs transmitting");
     // Each receiver in the order of RX, with its block (two channels: mono in [0], or stereo), kept from pass to pass.
     let mut ins: Vec<In> = RX.iter().map(|_| In::default()).collect();
@@ -85,7 +85,10 @@ fn worker() {
     let mut rtr_buf: Vec<[Vec<f64>; 2]> = ROUTER.iter().map(|_| [Vec::new(), Vec::new()]).collect();
     // The receiver slot of each panel: line1 … 8, pnl1 … 8, stn1 … 8 (the order of SOURCES), and its place in RX.
     let slots: Vec<String> = KINDS.iter().flat_map(|k| (1..=LINES).map(move |i| format!("{}{i}", k.to_ascii_lowercase()))).collect();
-    let slot_rx: Vec<usize> = slots.iter().map(|k| rx_index(k)).collect();
+    // Each panel's receive comes from its endpoint (its own thread or process): wbs-coms-<slot>rx, in the order of
+    // `slots`. A missing one is silence.
+    let mut ep: Vec<In> = slots.iter().map(|k| In { src: rx_flow(k), ..In::default() }).collect();
+    let mut ep_buf: Vec<[Vec<f64>; 2]> = slots.iter().map(|_| [Vec::new(), Vec::new()]).collect();
     // The program and the return of each IFB, the own CUE input of each destination, in RX; the IFB destinations.
     let ifb_rx: Vec<usize> = (1..=IFBS).map(|i| rx_index(&format!("ifb{i}"))).collect();
     let ret_rx: Vec<usize> = (1..=IFBS).map(|i| rx_index(&format!("ret{i}"))).collect();
@@ -93,8 +96,6 @@ fn worker() {
     let ifb_dst: Vec<usize> = (1..=IFBS).map(|i| dst_index(&format!("IFB{i}"))).collect();
     let stn_dst = dst_index("STN1");
     let stn_keys: Vec<String> = (1..=LINES).map(|i| format!("stn{i}")).collect();
-    // The A/B select of each panel (#91): its WebRTC backup leg wbs-webrtc-<slot>, opened when a peer writes it.
-    let mut sel: Vec<Select> = slots.iter().map(|k| Select::new(k)).collect();
     // The blocks that the mix makes, kept from pass to pass (no allocation per pass: docs/ELASTIC-DSP.md R4).
     let mut talk: Vec<f64> = Vec::new();
     let mut silent: Vec<f64> = Vec::new();
@@ -102,7 +103,6 @@ fn worker() {
     let mut party: Vec<f64> = Vec::new();
     let mut stn_buf: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     let mut ifb_buf: [Vec<f64>; 2] = [Vec::new(), Vec::new()];
-    let mut ab: Vec<Option<&'static str>> = vec![None; slots.len()];
     let dropouts = wbs_rackio::dropouts::counter("coms");
     let mut clock = Instant::now();
     let mut tries = Instant::now() - Duration::from_secs(10);
@@ -116,7 +116,7 @@ fn worker() {
         if wbs_rackio::demand::wait_awake() {
             dropouts.rest();
             clock = Instant::now();
-            for i in ins.iter_mut().chain(rtr.iter_mut()).chain(sel.iter_mut().map(|s| &mut s.backup)) {
+            for i in ins.iter_mut().chain(rtr.iter_mut()).chain(ep.iter_mut()) {
                 if let Some(r) = &i.r {
                     i.cursor = r.head().unwrap_or(i.cursor);
                 }
@@ -130,6 +130,10 @@ fn worker() {
                 tries = Instant::now();
                 let mut errs = Vec::new();
                 for (j, k) in RX.iter().enumerate() {
+                    // A panel's receiver is its endpoint's (endpoint.rs).
+                    if slots.iter().any(|s| s == k) {
+                        continue;
+                    }
                     let want = g.rx.get(*k).cloned().unwrap_or_default();
                     let i = &mut ins[j];
                     if i.src != want {
@@ -159,13 +163,7 @@ fn worker() {
                     }
                 }
                 g.errors = errs;
-                for i in chain_ret.iter_mut().filter(|i| i.r.is_none()) {
-                    if let Some(r) = Reader::open(&i.src) {
-                        i.cursor = r.head().unwrap_or(0);
-                        i.r = Some(r);
-                    }
-                }
-                for i in rtr.iter_mut().chain(sel.iter_mut().map(|s| &mut s.backup)).filter(|i| i.r.is_none()) {
+                for i in rtr.iter_mut().chain(ep.iter_mut()).filter(|i| i.r.is_none()) {
                     if let Some(r) = Reader::open(&i.src) {
                         i.cursor = r.head().unwrap_or(0);
                         i.r = Some(r);
@@ -185,35 +183,14 @@ fn worker() {
         for (i, b) in rtr.iter_mut().zip(rtr_buf.iter_mut()) {
             i.take_into(n, false, b);
         }
-        // A or B for each panel: the PCM receive, or its WebRTC backup when the PCM stops (#91, failover.rs).
-        let now = Instant::now();
-        let dt = n as f64 * 1000.0 / RATE as f64;
-        for (k, s) in sel.iter_mut().enumerate() {
-            let j = slot_rx[k];
-            ab[k] = s.pick(&ins[j], &mut rx_buf[j][0], dt, now).map(|leg| leg.name());
-        }
-
-        // Send the raw mic of each turret to its chain. Use the chain's output when the chain runs (else the dry mic).
-        let mut live = [false; LINES];
-        for i in 0..LINES {
-            let l = &mut rx_buf[slot_rx[2 * LINES + i]][0];
-            wbs_mxl::write_planar(&chain_send[i], std::slice::from_ref(l));
-            let x = &mut chain_ret[i];
-            if x.alive() {
-                if let Some(wet) = x.take(n) {
-                    *l = wet;
-                    live[i] = true;
-                }
-            }
+        // Each panel's receive, as its endpoint made it (A/B failover, a turret's chain: endpoint.rs).
+        for (i, b) in ep.iter_mut().zip(ep_buf.iter_mut()) {
+            i.take_into(n, false, b);
         }
         let mut g = lock(state());
-        set_ab(&mut g.ab, &slots, &ab);
-        for (t, on) in g.stn.iter_mut().zip(live) {
-            t.chain_live = on;
-        }
         // The mic of each turret: its own receive is heard only while MIC ON is latched or TALKBACK held.
         for i in 0..LINES {
-            let l = &mut rx_buf[slot_rx[2 * LINES + i]][0];
+            let l = &mut ep_buf[2 * LINES + i][0];
             if !g.stn[i].open() { l.fill(0.0); }
             wbs_mxl::write_planar(&mic_out[i], std::slice::from_ref(l));
         }
@@ -248,7 +225,7 @@ fn worker() {
             match k {
                 0 => &talk,
                 1 => &rx_buf[pgm][0],
-                k if k < 2 + 3 * LINES => &rx_buf[slot_rx[k - 2]][0],
+                k if k < 2 + 3 * LINES => &ep_buf[k - 2][0],
                 k => &rtr_buf[k - 2 - 3 * LINES][0],
             }
         };
@@ -333,14 +310,6 @@ fn set_peak(m: &mut BTreeMap<String, f64>, k: &str, v: f64) {
         None => {
             m.insert(k.to_string(), v);
         }
-    }
-}
-
-/// Sets the A/B legs of the panels in the state: only when one changed. Why: no map and no Strings per pass.
-fn set_ab(m: &mut BTreeMap<String, &'static str>, slots: &[String], ab: &[Option<&'static str>]) {
-    let same = m.len() == ab.iter().flatten().count() && slots.iter().zip(ab).all(|(k, a)| a.is_none_or(|a| m.get(k) == Some(&a)));
-    if !same {
-        *m = slots.iter().zip(ab).filter_map(|(k, a)| Some((k.clone(), (*a)?))).collect();
     }
 }
 

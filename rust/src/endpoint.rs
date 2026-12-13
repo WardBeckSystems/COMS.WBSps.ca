@@ -1,0 +1,238 @@
+// Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
+//! One intercom endpoint: the receive of one M494 line (LINE n), one M7880 panel (PNL n) or one M7886 announcer
+//! turret (STN n), as its own worker. In a split Tap each endpoint is its own process (ward-beck-line-n,
+//! ward-beck-panel-n, ward-beck-turret-n); in one process it is a thread of its own (coms-<slot>).
+//!
+//! User, 2026-12-13: "Each turret and each panel and each NMOS and each control should be a process there", "I would
+//! like one PID per thread". The matrix stays one worker (engine.rs): a mix needs every source in one place.
+//!
+//! What one endpoint does, each 5 ms:
+//! - It reads its receiver (an MXL flow or a sound card input), as the engine did before.
+//! - It picks the PCM receive (A) or its WebRTC backup leg (B) when the PCM stops (failover.rs, XTM.WBSps.ca#91).
+//! - A turret sends that raw mic to its chain (wbs-coms-stnin<n>: GATE → EQ → COMPRESSOR) and takes the chain's output
+//!   back when the chain runs (else the dry mic).
+//! - It writes the result on its own flow wbs-coms-<slot>rx ("M7886 Announcer n Receive" …). The matrix reads that
+//!   flow as the source LINE n / PNL n / STN n. The audio between the processes goes through the MXL ring.
+//! - It tells the COMS state its label, error, A/B leg and (a turret) whether the chain runs, when one changes.
+//!
+//! The state between the processes: an endpoint reads its receiver from GET /api/coms/endpoint?slot=<slot> each 1 s,
+//! and reports with POST /api/coms/endpoint (wbs_plugin::route_get / route_post: in a split Tap the host sends them to
+//! the COMS process). In one process it reads and writes the state itself.
+//!
+//! Why a separate file: one endpoint is one job, apart from the matrix (engine.rs).
+
+use crate::chain::{chain_module, rack_out, Ret, CHAIN};
+use crate::failover::Select;
+use crate::inputs::{hw_inputs, Hw, In};
+use crate::{lock, state, Coms, LINES, RATE};
+use serde_json::{json, Value};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use wbs_mxl::MxlFlow;
+use wbs_rackio::{Reader, MAX_BLOCK};
+
+/// The kinds of endpoint, as their receiver slots name them (line1 …, pnl1 …, stn1 …). Why: the plan of a split Tap
+/// names the workers by these kinds (host/racks.toml).
+pub const ENDPOINT_KINDS: [&str; 3] = ["line", "pnl", "stn"];
+
+/// Gives the flow id of the endpoint `slot`'s receive: wbs-coms-<slot>rx. Why: the endpoint writes it, the matrix
+/// reads it.
+pub fn rx_flow(slot: &str) -> String {
+    crate::flow_id(&format!("{slot}rx"))
+}
+
+/// Gives the label of the endpoint `slot`'s receive flow. Why: the router and the signal map show it.
+fn rx_label(slot: &str) -> String {
+    let n: String = slot.chars().filter(|c| c.is_ascii_digit()).collect();
+    match slot.trim_end_matches(|c: char| c.is_ascii_digit()) {
+        "stn" => format!("M7886 Announcer {n} Receive"),
+        "pnl" => format!("M7880 Panel {n} Receive"),
+        _ => format!("M494 Line {n} Receive"),
+    }
+}
+
+/// Starts each endpoint that runs in this process, as a thread: all 24 in one process, none that a worker process of
+/// a split Tap runs. Why: engine.rs calls it at the start, so each endpoint runs one time.
+pub(crate) fn start_local() {
+    for kind in ENDPOINT_KINDS {
+        for n in 1..=LINES as u32 {
+            if wbs_plugin::process::worker_elsewhere(env!("CARGO_PKG_NAME"), kind, n) {
+                continue;
+            }
+            std::thread::Builder::new().name(format!("coms-{kind}{n}")).spawn(move || run(kind, n)).ok();
+        }
+    }
+}
+
+/// Gives the endpoint `slot`'s part of the state (GET /api/coms/endpoint?slot=): its receiver.
+/// Why: a worker process reads it each 1 s.
+pub(crate) fn status(slot: &str) -> Value {
+    let g = lock(state());
+    json!({"slot": slot, "rx": g.rx.get(slot).cloned().unwrap_or_default()})
+}
+
+/// Takes a report of the endpoint (POST /api/coms/endpoint {slot, label?, error?, ab?, chain_live?}) into the state.
+/// Why: GET /api/coms shows the label, the errors, the A/B leg and the chain of each endpoint as before.
+pub(crate) fn apply(g: &mut Coms, v: &Value) {
+    let Some(slot) = v["slot"].as_str() else { return };
+    if let Some(l) = v["label"].as_str() {
+        if l.is_empty() {
+            g.labels.remove(slot);
+        } else {
+            g.labels.insert(slot.to_string(), l.to_string());
+        }
+    }
+    if let Some(e) = v["error"].as_str() {
+        if e.is_empty() {
+            g.ep_errors.remove(slot);
+        } else {
+            g.ep_errors.insert(slot.to_string(), e.to_string());
+        }
+    }
+    match v["ab"].as_str() {
+        Some("A") => {
+            g.ab.insert(slot.to_string(), "A");
+        }
+        Some("B") => {
+            g.ab.insert(slot.to_string(), "B");
+        }
+        Some("DEAD") => {
+            g.ab.insert(slot.to_string(), "DEAD");
+        }
+        Some(_) => {
+            g.ab.remove(slot);
+        }
+        None => {}
+    }
+    if let (Some(n), Some(live)) = (slot.strip_prefix("stn").and_then(|n| n.parse::<usize>().ok()), v["chain_live"].as_bool()) {
+        if (1..=LINES).contains(&n) {
+            g.stn[n - 1].chain_live = live;
+        }
+    }
+}
+
+/// Gives the receiver of `slot`: from the state (this process holds it) or from the COMS process (a worker process).
+/// Why: see the file comment.
+fn wanted(slot: &str) -> Option<String> {
+    if wbs_plugin::process::worker().is_none() {
+        return Some(lock(state()).rx.get(slot).cloned().unwrap_or_default());
+    }
+    let r = wbs_plugin::route_get("/api/coms/endpoint", &format!("slot={slot}"))?;
+    let v = wbs_plugin::params::reply_value(&r)?;
+    v["rx"].as_str().map(String::from)
+}
+
+/// Sends a report: into the state, or to the COMS process. Why: see `apply`.
+fn report(v: &Value) {
+    if wbs_plugin::process::worker().is_none() {
+        apply(&mut lock(state()), v);
+    } else {
+        let _ = wbs_plugin::route_post("/api/coms/endpoint", &v.to_string());
+    }
+}
+
+/// Runs the endpoint `kind` number `n` until the Tap stops. Why: see the file comment.
+pub fn run(kind: &str, n: u32) {
+    let slot = format!("{kind}{n}");
+    let turret = kind == "stn";
+    let out: Arc<MxlFlow> = crate::engine::open(&format!("{slot}rx"), &rx_label(&slot), 1);
+    // A turret's raw mic goes out to its chain, and the end of the chain comes back.
+    let send: Option<Arc<MxlFlow>> = turret.then(|| crate::engine::open(&format!("stnin{n}"), &format!("M7886 Announcer {n} Mic Send"), 1));
+    let mut ret: Option<Ret> = turret.then(|| Ret::new(rack_out(&chain_module(n as usize, CHAIN.len() - 1))));
+    let mut rx = In::default();
+    let mut sel = Select::new(&slot);
+    let mut buf: [Vec<f64>; 2] = [Vec::new(), Vec::new()];
+    let dropouts = wbs_rackio::dropouts::counter("coms");
+    let mut clock = Instant::now();
+    let mut tries = Instant::now() - Duration::from_secs(10);
+    // The last report, sent again only when it changes (and each 10 s, for a COMS process that restarted).
+    let mut said = Value::Null;
+    let mut said_at = Instant::now();
+    let (mut label, mut error) = (String::new(), String::new());
+    let mut live = false;
+    loop {
+        std::thread::sleep(Duration::from_millis(5));
+        dropouts.tick(Duration::from_millis(50));
+        if wbs_rackio::demand::wait_awake() {
+            dropouts.rest();
+            clock = Instant::now();
+            for i in [&mut rx, &mut sel.backup] {
+                if let Some(r) = &i.r {
+                    i.cursor = r.head().unwrap_or(i.cursor);
+                }
+            }
+        }
+        // Open the receiver again when it changes, and each second.
+        if tries.elapsed() >= Duration::from_secs(1) {
+            tries = Instant::now();
+            if let Some(want) = wanted(&slot) {
+                if rx.src != want {
+                    rx = In { src: want.clone(), ..In::default() };
+                    label.clear();
+                    error.clear();
+                }
+                if let Some(dev) = want.strip_prefix("hw:") {
+                    if rx.hw.is_none() {
+                        match Hw::open(dev) {
+                            Some(h) => {
+                                rx.hw = Some(h);
+                                error.clear();
+                            }
+                            None => error = format!("{slot}: {dev}: no parec"),
+                        }
+                    }
+                    label = hw_inputs().iter().find(|x| x["id"] == want.as_str()).and_then(|x| x["label"].as_str().map(String::from)).unwrap_or_else(|| dev.to_string());
+                } else if !want.is_empty() && rx.r.is_none() {
+                    match Reader::open(&want) {
+                        Some(r) => {
+                            rx.cursor = r.head().unwrap_or(0);
+                            error = if r.rate() != RATE { format!("{slot}: {} Hz (COMS runs at {RATE})", r.rate()) } else { String::new() };
+                            label = r.label();
+                            rx.r = Some(r);
+                        }
+                        None => error = format!("{slot}: {want} not found"),
+                    }
+                } else if want.is_empty() {
+                    error.clear();
+                }
+            }
+            if let Some(x) = ret.as_mut().filter(|x| x.r.is_none()) {
+                if let Some(r) = Reader::open(&x.src) {
+                    x.cursor = r.head().unwrap_or(0);
+                    x.r = Some(r);
+                }
+            }
+            if sel.backup.r.is_none() {
+                if let Some(r) = Reader::open(&sel.backup.src) {
+                    sel.backup.cursor = r.head().unwrap_or(0);
+                    sel.backup.r = Some(r);
+                }
+            }
+        }
+        let k = ((clock.elapsed().as_secs_f64() * RATE as f64) as usize).min(MAX_BLOCK);
+        if k == 0 {
+            continue;
+        }
+        clock += Duration::from_secs_f64(k as f64 / RATE as f64);
+        rx.take_into(k, false, &mut buf);
+        let dt = k as f64 * 1000.0 / RATE as f64;
+        let leg: Option<&'static str> = sel.pick(&rx, &mut buf[0], dt, Instant::now()).map(|l| l.name());
+        if let (Some(s), Some(x)) = (&send, ret.as_mut()) {
+            wbs_mxl::write_planar(s, std::slice::from_ref(&buf[0]));
+            live = false;
+            if x.alive() {
+                if let Some(wet) = x.take(k) {
+                    buf[0] = wet;
+                    live = true;
+                }
+            }
+        }
+        wbs_mxl::write_planar(&out, std::slice::from_ref(&buf[0]));
+        let now = json!({"slot": slot, "label": label, "error": error, "ab": leg.unwrap_or(""), "chain_live": turret.then_some(live)});
+        if now != said || said_at.elapsed() >= Duration::from_secs(10) {
+            report(&now);
+            said = now;
+            said_at = Instant::now();
+        }
+    }
+}

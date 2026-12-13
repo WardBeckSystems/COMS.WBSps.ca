@@ -69,6 +69,7 @@ contract).
 |---|---|
 | `rust/src/lib.rs` | The names of the matrix, the rack's state, `GET`/`POST /api/coms` and the devices list |
 | `rust/src/engine.rs` | The 48 kHz engine: the M451, the matrix, the turrets, the IFBs and the output flows |
+| `rust/src/endpoint.rs` | The 24 endpoints (LINE 1-8, PANEL 1-8, TURRET 1-8): each one's receiver, A/B failover and turret mic chain, written to `wbs-coms-<slot>rx`. In a split Tap (`WBS_PROCESSES=racks`) each is its own process (`ward-beck-turret-3`, `ward-beck-panel-1`, `ward-beck-line-8`); in one process each is a thread `coms-<slot>`. Why: user, 2026-12-13: "Each turret and each panel ... should be a process". The matrix stays in one process: each mix needs all sources. |
 | `rust/src/inputs.rs` | The receivers: an MXL flow or a sound card input (parec) |
 | `rust/src/ndi_line.rs` | The NDI LINE preset: a line out on NDI TX n and back on NDI RX n, over `/api/ndi` |
 | `rust/src/chain.rs` | The turrets' processing chains: their modules, their wiring over `/api/racks`, their output |

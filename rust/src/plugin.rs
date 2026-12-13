@@ -27,6 +27,8 @@ impl Plugin for ComsPlugin {
     fn get(&self, path: &str, _query: &str) -> Option<RouteResult> {
         match path {
             "/api/coms" => Some(Ok(json_reply(&crate::status()))),
+            // An endpoint's receiver (endpoint.rs): its own process reads it each 1 s.
+            "/api/coms/endpoint" => Some(Ok(json_reply(&crate::endpoint::status(&wbs_plugin::reply::qs_first(_query, "slot").unwrap_or_default())))),
             _ => None,
         }
     }
@@ -35,6 +37,12 @@ impl Plugin for ComsPlugin {
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
         match path {
             "/api/coms" => Some(loads_obj(body).and_then(|d| crate::post(&d)).map(|v| json_reply(&v))),
+            // An endpoint's report (endpoint.rs): its label, error, A/B leg and chain.
+            "/api/coms/endpoint" => {
+                let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+                crate::endpoint::apply(&mut wbs_rackio::lock(crate::state()), &v);
+                Some(Ok(wbs_plugin::Reply::Empty(204)))
+            }
             _ => None,
         }
     }
@@ -45,6 +53,17 @@ impl Plugin for ComsPlugin {
 ///
 /// Why: the host calls it at the start. The engine starts when the MXL engine is up.
 pub fn plug() {
+    // A worker process of a split Tap runs one endpoint only (a line, a panel or a turret, endpoint.rs): no route, no
+    // parameter, no matrix. The COMS process has them.
+    if let Some((kind, n)) = wbs_plugin::process::worker() {
+        if crate::ENDPOINT_KINDS.contains(&kind) {
+            wbs_plugin::spawn_named(&format!("coms-{kind}{n}"), move || {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                crate::run_endpoint(kind, n);
+            });
+        }
+        return;
+    }
     wbs_plugin::register(&ComsPlugin);
     wbs_plugin::path::provide(hop);
     wbs_plugin::params::declare(params());
@@ -89,6 +108,16 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
             if live { "after its GATE, EQ and COMPRESSOR" } else { "the raw receive (the chain does not run)" }
         ));
         return Some(idle_if_unfed(h));
+    }
+    // The receive of a line, a panel or a turret, as its endpoint makes it (endpoint.rs): wbs-coms-<slot>rx.
+    if let Some((kind, n)) = dst.strip_suffix("RX").and_then(crate::panel) {
+        let slot = format!("{}{n}", kind.to_ascii_lowercase());
+        let what = match kind {
+            "STN" => format!("M7886 Announcer {n} Receive: its mic (A/B failover), after its GATE, EQ and COMPRESSOR when they run"),
+            "PNL" => format!("M7880 Panel {n} Receive (A/B failover)"),
+            _ => format!("M494 Line {n} Receive (A/B failover)"),
+        };
+        return Some(idle_if_unfed(Hop::new().flow(rx(&slot)).step(what)));
     }
     if let Some(n) = dst.strip_prefix("IFB").and_then(|n| n.parse::<usize>().ok()) {
         let f = &st["ifb"][n - 1];
