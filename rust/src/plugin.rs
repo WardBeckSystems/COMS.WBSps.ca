@@ -1,21 +1,29 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The COMS rack plugs in /api/coms.
+//! The plugin of the COMS rack for the Tap host: the route /api/coms, the signal path of each COMS output, and the
+//! parameters.
+//!
+//! Why a separate file: the plugin contract (wbs_plugin) is one job, apart from the engine. lib.rs exports `plug`,
+//! and the Tap host calls it.
 
 use wbs_plugin::reply::loads_obj;
 use wbs_plugin::{json_reply, Plugin, RouteResult};
 
+/// The COMS plugin. Why: the host registers one object for each plugin.
 struct ComsPlugin;
 
 impl Plugin for ComsPlugin {
     wbs_plugin::endpoints!();
+    /// The name of the plugin. Why: the host lists plugins by name.
     fn name(&self) -> &'static str {
         "coms"
     }
 
+    /// Gives the devices of the rack. Why: GET /api/plugins.
     fn devices(&self) -> Vec<wbs_plugin::Device> {
         crate::devices()
     }
 
+    /// Serves GET /api/coms. Why: the face polls it.
     fn get(&self, path: &str, _query: &str) -> Option<RouteResult> {
         match path {
             "/api/coms" => Some(Ok(json_reply(&crate::status()))),
@@ -23,6 +31,7 @@ impl Plugin for ComsPlugin {
         }
     }
 
+    /// Serves POST /api/coms. Why: the face, IS-07, IS-12 and LOGIC change the rack through it.
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
         match path {
             "/api/coms" => Some(loads_obj(body).and_then(|d| crate::post(&d)).map(|v| json_reply(&v))),
@@ -31,31 +40,36 @@ impl Plugin for ComsPlugin {
     }
 }
 
-/// Plug the COMS engine into the host.
+/// Plugs the COMS engine into the host: the route, the signal path, the parameters, and the start of the engine
+/// after 3 s.
+///
+/// Why: the host calls it at the start. The engine starts when the MXL engine is up.
 pub fn plug() {
     wbs_plugin::register(&ComsPlugin);
     wbs_plugin::path::provide(hop);
     wbs_plugin::params::declare(params());
-    // the COMS engine receives again once the MXL engine is up
+    // The COMS engine starts to receive when the MXL engine is up.
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(3));
         crate::start();
     });
 }
 
-/// The signal path of an intercom output (wbs_plugin::path): the matrix crosspoints onto it, or the IFB's program and
-/// its interrupt.
+/// Gives the signal path of an intercom output (wbs_plugin::path): the matrix crosspoints onto it, or the IFB's
+/// program and its interrupt.
+///
+/// Why: the XTM shows where the audio of each flow comes from.
 fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
     use wbs_plugin::path::Hop;
     let dst = flow.strip_prefix("wbs-coms-")?.to_ascii_uppercase();
     let st = crate::status();
     let rx = |k: &str| st["rx"][k]["flow"].as_str().unwrap_or("").to_string();
-    // a matrix source: what feeds it
+    // A matrix source: what feeds it.
     let source = |h: Hop, s: &str| -> Hop {
         match s {
             "TALK" => h.flow(rx("op")).flow(rx("prod")),
             "PROGRAM" => h.flow(rx("program")),
-            // a line's, a panel's or a turret's own receive (line<n>, pnl<n>, stn<n>)
+            // The own receive of a line, a panel or a turret (line<n>, pnl<n>, stn<n>).
             s if crate::panel(s).is_some() => h.flow(rx(&s.to_ascii_lowercase())),
             s => h.flow(crate::ROUTER.iter().find(|(k, _)| *k == s).map(|(_, f)| *f).unwrap_or("")),
         }
@@ -101,9 +115,10 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
     Some(h.step(format!("Intercom matrix onto {dst}: {what}, summed")))
 }
 
-/// Every parameter of the rack, for the registry (wbs_plugin::params: IS-07, IS-12, the API card, LOGIC): the M451
-/// (coms/talkback/…), every MATRIX crosspoint (coms/xp/<src>/<dst>/on|level), the IFBs (coms/ifb/<n>/…), the turrets
-/// (coms/stn/<n>/…) and every receiver's input (coms/rx/<slot>).
+/// Gives each parameter of the rack: the M451 (coms/talkback/…), each MATRIX crosspoint (coms/xp/<src>/<dst>/on|level),
+/// the IFBs (coms/ifb/<n>/…), the turrets (coms/stn/<n>/…) and the input of each receiver (coms/rx/<slot>).
+///
+/// Why: the registry (wbs_plugin::params) gives them to IS-07, IS-12, the API card and LOGIC.
 pub fn params() -> Vec<wbs_plugin::params::Param> {
     use wbs_plugin::params::Param;
     const M: &str = "coms";
@@ -151,6 +166,7 @@ pub fn params() -> Vec<wbs_plugin::params::Param> {
     v
 }
 
+/// Tests the parameters. Why: each parameter must read a value of GET, and its POST body must parse.
 #[cfg(test)]
 mod tests {
     #[test]

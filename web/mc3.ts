@@ -1,17 +1,22 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * MICROCOM III in the INTERCOM rack (user, 2026-12-05: "the Microcom software emulation … the software from the
- * microcom 3 … I would like that repository to be tied to this … AND the intercom emulator running in rust as a module
- * behind the scenes"): the MicroCOM III Assignment Software of the Microcom-Simulator repo (submodule
- * Microcom-Simulator/, src/mc3), its 80 × 25 screen on a four-module face.
+ * MICROCOM III in the INTERCOM rack: the MicroCOM III Assignment Software of the Microcom-Simulator repository
+ * (submodule Microcom-Simulator/, src/mc3), with its 80 × 25 screen on a face four modules wide.
  *
- * Its matrix engine (150 productions × 64 ports, production n venue n: every place's panels always there) runs in the Ward-Beck Audio Tap (Microcom-Simulator rust/, /api/microcom): the
- * WebSocket the software expects carried over the Tap's HTTP (open / send / poll / close). Without the Tap the
- * simulator's own engine runs in this browser (a SharedWorker, saved in IndexedDB), so the screen always works. The
- * software's status panel says which ("Matrix Engine: Ward-Beck Audio Tap" / "this browser").
+ * The user asked for it (user, 2026-12-05: "the Microcom software emulation … the software from the microcom 3 … I
+ * would like that repository to be tied to this … AND the intercom emulator running in rust as a module behind the
+ * scenes").
  *
- * Started the first time the module shows; the canvas is one element, moved into the module whenever the rack is drawn
- * again.
+ * Its matrix engine (150 productions × 64 ports; production n is venue n, so the panels of each place are always
+ * there) runs in the Ward-Beck Audio Tap (Microcom-Simulator rust/, /api/microcom). The Tap carries the WebSocket
+ * that the software expects over its HTTP (mc3-socket.ts). Without the Tap, the simulator's own engine runs in this
+ * browser (a SharedWorker, saved in IndexedDB), so that the screen always works. The status panel of the software
+ * tells which ("Matrix Engine: Ward-Beck Audio Tap" / "this browser").
+ *
+ * The software starts the first time the module shows. The canvas is one element, and it moves into the module each
+ * time the rack is drawn again.
+ *
+ * Why a separate file: the MICROCOM screen and its venues are one job, apart from the COMS faces. index.ts uses it.
  */
 
 import { App } from '../Microcom-Simulator/src/mc3/core/app';
@@ -20,104 +25,22 @@ import { CanvasRenderer } from '../Microcom-Simulator/src/mc3/canvas';
 import { keyOf } from '../Microcom-Simulator/src/mc3/webkeys';
 import { openEngineSocket } from '../Microcom-Simulator/src/local/socket';
 import { VENUES, masterControl } from '../Microcom-Simulator/src/local/venues';
+import { tapHasEngine, TapSocket } from './mc3-socket';
 
-const DAEMON = 'http://localhost:8467';
-const API = `${DAEMON}/api/microcom`;
-
-const CONNECTING = 0, OPEN = 1, CLOSING = 2, CLOSED = 3;
-
-/** The engine's WebSocket, over the Tap's HTTP: open → hello + snapshot; each send answers with its reply and what
- *  waited; a poll every 150 ms drains the broadcasts. */
-class TapSocket implements WsLike {
-  readyState = CONNECTING;
-  onopen: ((ev: unknown) => void) | null = null;
-  onmessage: ((ev: { data: unknown }) => void) | null = null;
-  onclose: ((ev: unknown) => void) | null = null;
-  onerror: ((ev: unknown) => void) | null = null;
-  private id = 0;
-  private timer: ReturnType<typeof setTimeout> | null = null;
-
-  constructor() {
-    void this.call('open', {}).then((r) => {
-      if (!r || typeof r.id !== 'number') return this.fail();
-      this.id = r.id;
-      this.readyState = OPEN;
-      this.onopen?.({});
-      this.deliver(r.msgs);
-      this.poll();
-    });
-  }
-
-  private async call(op: string, body: Record<string, unknown> | null): Promise<Record<string, any> | null> {
-    try {
-      const r = body === null
-        ? await fetch(`${API}/${op}?id=${this.id}`, { cache: 'no-store' })
-        : await fetch(`${API}/${op}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      return r.ok ? await r.json() : null;
-    } catch {
-      return null;
-    }
-  }
-
-  private deliver(msgs: unknown): void {
-    if (!Array.isArray(msgs)) return;
-    for (const m of msgs) if (this.readyState === OPEN) this.onmessage?.({ data: JSON.stringify(m) });
-  }
-
-  private poll(): void {
-    this.timer = setTimeout(async () => {
-      if (this.readyState !== OPEN) return;
-      const r = await this.call('poll', null);
-      if (!r) return this.fail();
-      this.deliver(r.msgs);
-      this.poll();
-    }, 150);
-  }
-
-  send(data: string): void {
-    if (this.readyState !== OPEN) return;
-    let msg: unknown;
-    try { msg = JSON.parse(data); } catch { return; }
-    void this.call('send', { id: this.id, data: msg }).then((r) => (r ? this.deliver(r.msgs) : this.fail()));
-  }
-
-  private fail(): void {
-    if (this.readyState === CLOSED) return;
-    this.readyState = CLOSED;
-    if (this.timer) clearTimeout(this.timer);
-    this.onerror?.({});
-    this.onclose?.({});
-  }
-
-  close(): void {
-    if (this.readyState >= CLOSING) return;
-    if (this.id) void this.call('close', { id: this.id });
-    this.fail();
-  }
-}
-
-/** Where the matrix engine runs: the Tap's, or this browser's. Asked once, when the screen first shows; the software
- *  says which on its own status panel ("Matrix Engine:"). */
+/**
+ * Where the matrix engine runs: in the Tap or in this browser. Why: it is asked once, when the screen first shows;
+ * the software tells it on its status panel ("Matrix Engine:").
+ */
 let engine: 'tap' | 'browser' = 'browser';
 
-async function tapHasEngine(): Promise<boolean> {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 1500);
-  try {
-    const r = await fetch(API, { cache: 'no-store', signal: ctl.signal });
-    return r.ok && !!(await r.json())?.ok;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(t);
-  }
-}
-
+/** The one canvas of the screen. Why: it moves from module to module and keeps its state. */
 let canvas: HTMLCanvasElement | null = null;
+/** The renderer of the screen on the canvas. Why: fit() sizes it. */
 let renderer: CanvasRenderer | null = null;
+/** True when the software runs. Why: it starts only once. */
 let started = false;
 
-/** The screen: one canvas for the page, keyboard to the software while it has focus. */
+/** Gives the one canvas of the page. Why: the keyboard goes to the software while the canvas has focus. */
 function screenCanvas(): HTMLCanvasElement {
   if (canvas) return canvas;
   const c = document.createElement('canvas');
@@ -128,6 +51,10 @@ function screenCanvas(): HTMLCanvasElement {
   return c;
 }
 
+/**
+ * Starts the software on the canvas once: the production from the last visit, printing as a download, the keys and
+ * paste to the software, then the engine (the Tap's or this browser's). Why: the screen starts when it first shows.
+ */
 function start(c: HTMLCanvasElement): void {
   if (started) return;
   started = true;
@@ -156,7 +83,7 @@ function start(c: HTMLCanvasElement): void {
     lastProd = app.ws.current;
     try { localStorage.setItem('mc3.prod', String(lastProd + 1)); } catch { /* private window */ }
   });
-  // the keys go to the software, not to the XTM's own shortcuts, while the screen has focus
+  // While the screen has focus, the keys go to the software, not to the XTM's own shortcuts.
   c.addEventListener('keydown', (e) => {
     const k = keyOf(e);
     if (k === null) return;
@@ -179,11 +106,11 @@ function start(c: HTMLCanvasElement): void {
   });
 }
 
-/** Size the screen's pixels to its glass (the canvas then fills it). */
+/** Sizes the pixels of the screen to its glass (the canvas then fills it). Why: sharp letters at each size. */
 function fit(): void {
   const c = canvas, glass = c?.parentElement;
   if (!c || !renderer || !glass) return;
-  // the rack's CSS zoom (--rack-z) counted, so the letters are drawn at the size they show
+  // Count the rack's CSS zoom (--rack-z), so that the letters are drawn at the size that they show.
   const z = (glass as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
   const w = glass.clientWidth * z, h = glass.clientHeight * z;
   if (!w || !h) return;
@@ -192,9 +119,14 @@ function fit(): void {
   c.style.height = '100%';
 }
 
+/** Watches the glass that holds the screen. Why: the software starts when it first shows. */
 let seen: IntersectionObserver | null = null;
+/** Watches the size of the glass. Why: the screen fits again when it changes. */
 let sized: ResizeObserver | null = null;
-/** Put the screen into a module's glass (`[data-mc3]`); the software starts the first time it shows. */
+/**
+ * Puts the screen into a module's glass (`[data-mc3]`). The software starts the first time it shows. Why: index.ts
+ * calls it each time it draws the rack.
+ */
 export function mountMc3(glass: HTMLElement): void {
   const c = screenCanvas();
   if (c.parentElement === glass) return;
@@ -209,24 +141,33 @@ export function mountMc3(glass: HTMLElement): void {
   sized.observe(glass);
 }
 
-/** A place's intercom show (Placements.WBSps.ca, each placement's `intercom`; tools/intercom-shows.mjs). */
+/**
+ * The intercom show of a place (Placements.WBSps.ca, the `intercom` of each placement; tools/intercom-shows.mjs).
+ * Why: the type of that data.
+ */
 export interface IntercomShow {
+  /** The name of the show. Why: the screen shows it. */
   show: string;
-  /** "1" … "32": [mnemonic, role]: 1-24 the key panels, 25-32 the talent on IFB */
+  /** "1" … "32": [mnemonic, role]. 1-24 are the key panels, 25-32 the talent on IFB. */
   ports: Record<string, [string, string]>;
-  /** a panel's mnemonic → the mnemonics its talk-listen keys reach, in key order */
+  /** The mnemonic of a panel → the mnemonics that its talk-listen keys reach, in key order. */
   keys: Record<string, string[]>;
 }
 
-/** The production a place is (the venues' matrix: production n venue n, data/venues.json), or -1. */
+/**
+ * Gives the production of a place (production n is venue n, data/venues.json), or -1. Why: a picked place goes to its
+ * production.
+ */
 export function productionOf(rack: string, key: string): number {
   return VENUES.findIndex((v) => v.rack === rack && v.key === key);
 }
 
 /**
- * The place picked shows its own production on the screen (user, 2026-12-12: "all the panels for all the events and
- * the turrets always defined in the space"): every place is a production of its own, so nothing is loaded or written,
- * the screen goes there (the next time it starts, or at once while it runs). Resolves to what it did.
+ * Shows the production of the picked place on the screen. Each place is a production of its own, so nothing is
+ * loaded or written: the screen goes there (the next time it starts, or at once while it runs). Gives what it did.
+ *
+ * Why: the user asked for it (user, 2026-12-12: "all the panels for all the events and the turrets always defined in
+ * the space").
  */
 export function showVenue(rack: string, key: string): string {
   const f = productionOf(rack, key);
@@ -235,12 +176,18 @@ export function showVenue(rack: string, key: string): string {
   return `${VENUES[f]!.name} is production ${f + 1}`;
 }
 
-/** The venue MASTER CONTROL controls (as last picked here; the engine keeps it in its facMeta `controls`). */
+/**
+ * Gives the venue that MASTER CONTROL controls (as last picked here; the engine keeps it in its facMeta `controls`).
+ * Why: the picker shows it.
+ */
 export function mcrVenue(): number {
   try { return Math.max(0, Number(localStorage.getItem('mc3.mcr') ?? '0') || 0); } catch { return 0; }
 }
 
-/** The VENUE picker on the module: every venue, by its rack (a <select>, the rack draws it as a dot-matrix screen). */
+/**
+ * Gives the VENUE picker of the module: each venue, by its rack (a <select>; the rack draws it as a dot-matrix
+ * screen). Why: MASTER CONTROL picks a venue.
+ */
 export function venuePickerHtml(): string {
   if (masterControl() === null) return '';
   const cur = mcrVenue();
@@ -252,9 +199,10 @@ export function venuePickerHtml(): string {
 }
 
 /**
- * MASTER CONTROL picks the venue it controls (user, 2026-12-12: "the operator should be able to change venues for
- * control"): its panel's extended keys go to that production's panels and talent, through the engine the screen
- * uses. Resolves to what it did, or why not.
+ * Sets the venue that MASTER CONTROL controls: the extended keys of its panel go to the panels and the talent of that
+ * production, through the engine that the screen uses. Gives what it did, or the reason when it cannot.
+ *
+ * Why: the user asked for it (user, 2026-12-12: "the operator should be able to change venues for control").
  */
 export async function setMcrVenue(f: number): Promise<string> {
   try { localStorage.setItem('mc3.mcr', String(f)); } catch { /* private window */ }

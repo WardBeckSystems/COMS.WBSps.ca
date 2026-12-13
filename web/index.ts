@@ -1,50 +1,58 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The COMS rack (user, 2026-12-04: "a whole rack called COMS … the M451, the talkback, the headphone interrupt, the bus
- * slating, the coms line, the transmit, the receiver, the party bus … like talk busses … an operator mic … a push
- * button that routes to all of them … these crosspoints and send levels should be adjustable … 32ME, that ilk screen";
- * four talk buses and four coms lines; 2026-12-04: "make it 8 coms lines"). The COMS rack: the M451, eight M494s, the
- * MATRIX. The two IFBs are drawn in the Monitoring rack (user, 2026-12-04: "these belong in the monitoring section"):
- * the same view, `part: 'ifb'`, mounted there by the host.
+ * The COMS rack: the XTM's INTERCOM tab.
  *
- *   M451 TALKBACK  (1977) OPERATOR and PRODUCER mics, each heard while its TALK key is in; THRESHOLD (the 5:1
- *                  compressor), LEVEL; SLATE (the 25 Hz slating oscillator); the routing keys TB 1 … 4, PARTY, ALL.
- *   M494 LINE ×8   a coms line: what comes back (its receiver), TALK (the M451 down the line), CUE (PROGRAM down the
- *                  line), PARTY (on the party bus, hearing it less its own voice), the TALK and CUE send levels.
- *   M7880 PNL ×8   the wide line panel (PANELS tabs; POP OUT at …/M494.<n>), keys as the M494's on its own PNL n.
+ * The user asked for it (user, 2026-12-04: "a whole rack called COMS … the M451, the talkback, the headphone
+ * interrupt, the bus slating, the coms line, the transmit, the receiver, the party bus … like talk busses … an
+ * operator mic … a push button that routes to all of them … these crosspoints and send levels should be adjustable …
+ * 32ME, that ilk screen"). It started with four talk buses and four coms lines (2026-12-04: "make it 8 coms lines").
+ * The COMS rack has the M451, eight M494s and the MATRIX. The IFBs show in the Monitoring rack (user, 2026-12-04:
+ * "these belong in the monitoring section"): the same view with `part: 'ifb'`, which the host mounts there.
  *
- * Every panel its own endpoint (user, 2026-12-09: "the intercom matrix should be much larger", "the announcer turrets
- * and the panels and the intercoms are all different panels", "8 announce turrets, then 8 panels then 8 module
- * panels"): LINE n (M494), PNL n (M7880) and STN n (M7886) each have their own receiver (line<n> / pnl<n> / stn<n>,
- * picked at its RX lamp), their own row and column on the MATRIX and their own transmit (wbs-coms-line<n> /
- * wbs-coms-pnl<n> / the turret's wbs-coms-stn<n>). A panel's keys work its own crosspoints: the M494's to the other
- * LINEs, the M7880's to the other PNLs (cross-kind on the MATRIX); the lines and panels each have their own CUE input.
- *   IFB ×2         (in the Monitoring rack) the headphone interrupt: a program receiver, the bus that interrupts it, how far it goes DOWN.
- *   M7886 ×8       ANNOUNCER TURRET (user, 2026-12-06: "These are Announcer Turrets", "new number"; "this should be a turret as well, I would like a rack of these in the intercoms",
- *                  "4 modules wide that can pop out") STN n: the speaker grille, MIC ON / OFF (its mic, receiver
- *                  stn<n>, latched), TALKBACK (momentary: open while held), SPEAKER LEVEL and HEADSET L / R (what it
- *                  hears, its own STN n mix, on wbs-coms-stn<n>). Its own tab; POP OUT under its bottom screw puts it
- *                  alone in a window at ward-beck.ca/M7886.<n>.
- *   CHAIN ×8       beside each turret its mic's processing (user, 2026-12-10: "Right beside each announcer turret I would like
- *                  an EQ and Compressor and GATE. So turret then channel of processing for the microphone", "each turret
- *                  needs this rack setup so now 8 racks"): M467.<40+n> gate → M462B.<40+n> EQ → M466.<40+n> compressor (its
- *                  M466M meter beside it; the gate first: user, 2026-12-10), the insert racks' own faces and DSP (src/modules/insert-rack.ts,
- *                  hosted in this bay: InsertHost). The TAP wires them (COMS rust wire_chains) and hears STN n's mic
- *                  through them; each module's IN key is its bypass. Turret n starts a rack of its own: 4 + 4 modules.
- *   M755 ×8        TALLY beside each turret (user, 2026-12-10: "the module beside the turret should be the TALLY module …
- *                  a BIG LIGHT that turns on when the mic turns on … a FLICK button square one that flicks the tally
- *                  light"; "green when the mic is on, the light is white when off … and yellow when talking back"; 2026-12-12: "MIC on
- *                  is RED... mic off is green"): the
- *                  archive's M755 1-Lamp Driver Module (1971), one big lamp, and FLICK (blinks it while held, three
- *                  blinks at least). Its lamps are IS-07 tallies like every other (NMOS-IS-07 tally.ts).
- *   MATRIX ×2      the 32ME's kind of screen, five modules wide each, a whole rack together: every source × destination
- *                  (32 × 41), the rows split over the two (TALK · PROGRAM · LINES · PANELS, then TURRETS · ROUTER), the
- *                  columns grouped (TALK BUSES · LINES · PANELS · TURRETS · PARTY · IFB · AUX); lit when on, its send
- *                  level in it (click: on / off; wheel or drag: level; double-click: 0 dB). PROGRAM's receiver under it.
+ * The modules:
+ * - M451 TALKBACK (1977): the OPERATOR and PRODUCER mics, each heard while its TALK key is in; THRESHOLD (the 5:1
+ *   compressor), LEVEL; SLATE (the 25 Hz slating oscillator); the routing keys TB 1 … 4, PARTY, ALL.
+ * - M494 LINE ×8: a coms line: what comes back (its receiver), TALK (the M451 down the line), CUE (PROGRAM down the
+ *   line), PARTY (on the party bus, which it hears minus its own voice), the TALK and CUE send levels.
+ * - M7880 PNL ×8: the wide line panel (PANELS tabs; POP OUT at …/M494.<n>), with the keys of the M494 on its own PNL
+ *   n.
+ * - IFB (in the Monitoring rack): the headphone interrupt: a program receiver, the inputs that interrupt it, and how
+ *   far it goes DOWN.
+ * - M7886 ×8: the ANNOUNCER TURRET, STN n (user, 2026-12-06: "These are Announcer Turrets", "new number"; "this
+ *   should be a turret as well, I would like a rack of these in the intercoms", "4 modules wide that can pop out"):
+ *   the speaker grille, MIC ON / OFF (its mic, receiver stn<n>, latched), TALKBACK (open while held), SPEAKER LEVEL
+ *   and HEADSET L / R (what it hears: its own STN n mix, on wbs-coms-stn<n>). It has its own tab. POP OUT under its
+ *   bottom screw puts it alone in a window at ward-beck.ca/M7886.<n>.
+ * - CHAIN ×8: the processing of the mic beside each turret (user, 2026-12-10: "Right beside each announcer turret I
+ *   would like an EQ and Compressor and GATE. So turret then channel of processing for the microphone", "each turret
+ *   needs this rack setup so now 8 racks"): M467.<40+n> gate → M462B.<40+n> EQ → M466.<40+n> compressor, with its
+ *   M466M meter beside it (the gate first: user, 2026-12-10). These are the insert racks' own faces and DSP
+ *   (src/modules/insert-rack.ts, in this bay: InsertHost). The Tap wires them (COMS rust wire_chains) and hears the
+ *   mic of STN n through them. The IN key of each module is its bypass. Turret n starts a rack of its own: 4 + 4
+ *   modules.
+ * - M755 ×8: the TALLY beside each turret (user, 2026-12-10: "the module beside the turret should be the TALLY
+ *   module … a BIG LIGHT that turns on when the mic turns on … a FLICK button square one that flicks the tally
+ *   light"; 2026-12-12: "MIC on is RED... mic off is green"): the archive's M755 1-Lamp Driver Module (1971), one
+ *   big lamp, and FLICK (it blinks the lamp while held, three blinks at least). Its lamps are IS-07 tallies
+ *   (NMOS-IS-07 tally.ts).
+ * - MATRIX ×2: the 32ME's kind of screen, five modules wide each, a whole rack together: each source × destination.
+ *   The rows go over the two (TALK · PROGRAM · LINES · PANELS, then TURRETS · ROUTER); the columns are in groups
+ *   (TALK BUSES · LINES · PANELS · TURRETS · PARTY · IFB · AUX · ZONE). A crosspoint is lit when on, with its send
+ *   level in it (click: on / off; wheel or drag: level; double-click: 0 dB). PROGRAM's receiver is under it.
  *
- * The TAP does the audio (apps/inserts coms.rs → /api/coms); the talk buses, line transmits, the party bus and the
- * IFBs are MXL flows (wbs-coms-tb1 …), there for the router and every receiver. Without the TAP the modules are
- * drawn in colour, nothing lit, and the receivers say 'no TAP'.
+ * Each panel is its own endpoint (user, 2026-12-09: "the intercom matrix should be much larger", "the announcer
+ * turrets and the panels and the intercoms are all different panels", "8 announce turrets, then 8 panels then 8
+ * module panels"). LINE n (M494), PNL n (M7880) and STN n (M7886) each have their own receiver (line<n> / pnl<n> /
+ * stn<n>, picked at its RX lamp), their own row and column on the MATRIX, and their own transmit. The keys of a
+ * panel work its own crosspoints: the M494's to the other LINEs, the M7880's to the other PNLs. The lines and panels
+ * each have their own CUE input.
+ *
+ * The Tap does the audio (COMS.WBSps.ca/rust → /api/coms). The talk buses, the line transmits, the party bus and the
+ * IFBs are MXL flows (wbs-coms-tb1 …) for the router and each receiver. Without the Tap, the modules show in colour
+ * with nothing lit, and the receivers say 'no TAP'.
+ *
+ * Files: index.ts (the faces and the view), coms.ts (the client of /api/coms), names.ts (the names), test-points.ts
+ * (the TEST VU points), mc3.ts and mc3-socket.ts (MICROCOM III), coms.css.
  */
 
 import { swapPiece } from '../../src/app/rack-ratio';
@@ -63,71 +71,36 @@ import { openDotKeyboard, type DotKeyboard } from '../../src/views/xtm/lib/dot-k
 import { editTape, maskingTape, tapeBusy, tapeStore } from '../../src/modules/masking-tape';
 import { mountMc3, setMcrVenue, venuePickerHtml } from './mc3';
 import { PANEL, popOutPanel, panelOut, onPanels, panelUrl } from '../../src/app/lower-unit-switcher';
-import { M462B } from '../../Filters.WBSps.ca/web/M462B';
-import { M466 } from '../../Compressor.WBSps.ca/web/M466';
-import { m466m } from '../../Compressor.WBSps.ca/web/M466M';
-import { M467 } from '../../Compressor.WBSps.ca/web/M467';
+import { M462B, M466, m466m, M467 } from '../../src/modules/insert-faces';
 import type { InsertFace } from '../../src/modules/insert-rack';
-
-const esc = (v: unknown): string =>
-  String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-const BUSES = ['TB1', 'TB2', 'TB3', 'TB4', 'PARTY'];
-/** The lines' names (user, 2026-12-04: "name the channels of the intercom … the matrix points"): typed on the
- *  M494's top screen (dot-keyboard.ts), kept in this browser, shown on its screen, the keys' strips, the IFB
- *  lists and the matrix. No name: LINE n. */
-const NAMES_KEY = 'xtm.coms.names';
-const names: Record<string, string> = (() => { try { return JSON.parse(localStorage.getItem(NAMES_KEY) ?? '{}') ?? {}; } catch { return {}; } })();
-const setName = (d: string, v: string) => {
-  if (v) names[d] = v; else delete names[d];
-  try { localStorage.setItem(NAMES_KEY, JSON.stringify(names)); } catch { /* private window: this visit only */ }
-};
-const nice = (d: string) => names[d] ?? zoneName(d) ?? d.replace(/^(TB|LINE|PNL|STN|IFB|AUX|ZONE)(\d+)$/, '$1 $2');
-/** the place's zone names as loudspeakers.ts keeps them */
-const zonesNow = (): string | null => { try { return localStorage.getItem('xtm.coms.zones'); } catch { return null; } };
-/** a ZONE key named as its M495 (the place's zone: MAINS, PRESS …), kept by loudspeakers.ts in xtm.coms.zones */
-const zoneName = (d: string): string | undefined => {
-  const m = /^ZONE(\d+)$/.exec(d);
-  if (!m) return undefined;
-  try { return (JSON.parse(localStorage.getItem('xtm.coms.zones') || '[]') as string[])[+m[1]! - 1]; } catch { return undefined; }
-};
-/** what a destination is, for its title: each kind of panel its module, an AUX the faders' bus */
-const KIND_MODEL: Record<string, string> = { LINE: 'M7887 line', PNL: 'M7880 panel', STN: 'M7886 turret' };
-const kindOf = (d: string): [Kind, number] | null => { const m = /^(LINE|PNL|STN)(\d)$/.exec(d); return m ? [m[1] as Kind, +m[2]!] : null; };
-const whatIs = (d: string) => (kindOf(d) ? ` · ${KIND_MODEL[kindOf(d)![0]]} ${kindOf(d)![1]}` : /^AUX\d$/.test(d) ? ' · the faders\' AUX bus (before its M479)' : /^IFB\d$/.test(d) ? ' · straight into the IFB (its program ducks)' : /^ZONE\d+$/.test(d) ? ' · talk to this loudspeaker zone (its M495: the programme dips)' : '');
-/** the router's transmitters on the matrix, by the names the router gives them (WebRouter SHORT_OUT) */
-const ROUTER_NAME: Record<string, string> = { 'MXL67-1': 'Repeater', 'MXL67-2': '1 kHz', 'MXL67-3': '400 Hz', 'MXL67-4': 'Bit Spitter', 'MXL67-5': 'Network', 'MXL67-6': 'MoIP' };
-/** The MATRIX's rows in sections (the M451's two, then each kind of panel, the router), split over its two halves after
- *  the panels (user, 2026-12-09: "8 announce turrets, then 8 panels then 8 module panels") */
-const SRC_GROUPS: [string, string[]][] = [['', ['TALK', 'PROGRAM']],
-  ...KINDS.map((k): [string, string[]] => [{ LINE: 'LINES · M7887', PNL: 'PANELS · M7880', STN: 'TURRETS · M7886' }[k], LINES.map((n) => `${k}${n}`)]),
-  ['ROUTER', SOURCES.filter((x) => x.startsWith('MXL67'))]];
-/** … and its columns, grouped under a header row */
-const DEST_GROUPS: [string, string[]][] = [['TB', DESTS.filter((d) => d.startsWith('TB'))],
-  ...KINDS.map((k): [string, string[]] => [{ LINE: 'LINES', PNL: 'PANELS', STN: 'TURRETS' }[k], LINES.map((n) => `${k}${n}`)]),
-  ['PTY', ['PARTY']], ['IFB', DESTS.filter((d) => d.startsWith('IFB'))], ['AUX', DESTS.filter((d) => d.startsWith('AUX'))],
-  ['ZONE', DESTS.filter((d) => d.startsWith('ZONE'))]];
-/** the first column of each group: a rule down its left */
-const GROUP_START = new Set(DEST_GROUPS.map(([, ds]) => ds[0]!));
-const dB = (v: number) => (v <= -59.9 ? '−∞' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(Math.abs(v) < 10 && v % 1 ? 1 : 0)}`);
+import { BUSES, dB, DEST_GROUPS, esc, GROUP_START, names, nice, ROUTER_NAME, setName, SRC_GROUPS, whatIs, zonesNow } from './names';
+import { setTest, testChoices, testDbfs, testName, testOn } from './test-points';
 
 /* The keys (user, 2026-12-04: "in the coms I would like buttons like this … like swooped pyramids … one per talk
  * down … so each M494 has 8 like each module … and has a little screen that displays the input … same as xtm but
- * red"): the intercom key panel's square keys, black (the module's own pair white), faces like swooped pyramids,
- * the lamp IN the key (lit while it is down); their names in a red dot-matrix strip (the XTM's 5x7 display, red),
- * the column numbers on a yellow strip under them. */
+ * red"): the square keys of the intercom key panel, black (the module's own pair white), with faces like swooped
+ * pyramids and the lamp IN the key (lit while it is down). Their names are in a red dot-matrix strip (the XTM's 5x7
+ * display, red), and the column numbers are on a yellow strip under them. */
 
-/** Panel millimetres → a box over the panel (every COMS face is 40.64 wide, 128 … 4). */
+/** The size of a COMS face in mm: 40.64 wide, from 128 to 4 high. Why: `box` places each screen on the panel. */
 const W = 40.64, TOP = 128, SPAN = 124;
-/** the panel's width the screens are placed on: one module, or the lone panel's five (WIDE) */
+/**
+ * The width of the panel that the screens go on: one module, or the five of a panel alone (WIDE), or the turret's
+ * four. Why: render() sets it before it draws each face.
+ */
 let faceW = W;
+/** Gives the CSS of a box over the panel from panel mm. Why: the screens and strips sit on the panel art. */
 const box = (x0: number, y0: number, x1: number, y1: number) =>
   `left:${((x0 / faceW) * 100).toFixed(2)}%;top:${(((TOP - y0) / SPAN) * 100).toFixed(2)}%;width:${(((x1 - x0) / faceW) * 100).toFixed(2)}%;height:${(((y0 - y1) / SPAN) * 100).toFixed(2)}%`;
-/** Text the 5x7 font has (upper case; the rest a blank). */
+/** Gives text that the 5x7 font has (upper case; a blank for the rest). Why: the dot-matrix screens. */
 const dmText = (t: string) => [...t.toUpperCase().replace(/[—–]/g, '-')].map((c) => (FONT_5X7[c] ? c : ' ')).join('');
-/** A dot-matrix window: `cells` names side by side (one per column), or one line of text. Red, or yellow for a
- *  user's label (user, 2026-12-05: "IF IT's YELLOW dot matrix it is a user label"). */
+/**
+ * Gives a dot-matrix window: `cells` names side by side (one per column), or one line of text. Red, or yellow for a
+ * label of the user (user, 2026-12-05: "IF IT's YELLOW dot matrix it is a user label"). Why: each name and value on
+ * the COMS faces.
+ */
 export function screen(x0: number, y0: number, x1: number, y1: number, cells: string[], title = '', width = 0, ink: 'red' | 'yellow' = 'red', rows: 1 | 2 = 1): string {
-  // every cell as wide as `width` characters (the windows of a kind keep one size of letter)
+  // Each cell is `width` characters wide (the windows of a kind keep one size of letter).
   // one line of dots across the whole window: each cell centred in its `chars`, a space between cells, so the unlit
   // dots show in the blank space too (user, 2026-12-09: "the off dot matrix should display the blank space")
   const chars = rows === 2 ? Math.max(width, 1) : Math.max(width, 1, ...cells.map((c) => c.length));
@@ -149,8 +122,10 @@ export function screen(x0: number, y0: number, x1: number, y1: number, cells: st
   const dots = lines.map((line, r) => renderDotMatrix(line, 1.6, 1 + r * 9, 1, ink === 'yellow' ? DM_YELLOW : '#ff3b2f', ink === 'yellow' ? '#2a2304' : '#2a0907')).join('');
   return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title || cells.join(' · '))}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
-/** A dot-matrix window of two lines (user, 2026-12-06: "I think we can afford 2 lines of 8"): `text` broken after
- *  `per` characters (at a space when there is one). */
+/**
+ * Gives a dot-matrix window of two lines: `text` broken after `per` characters (at a space when there is one). Why:
+ * the user asked for it (user, 2026-12-06: "I think we can afford 2 lines of 8").
+ */
 function screen2(x0: number, y0: number, x1: number, y1: number, text: string, title: string, per = 8, ink: 'red' | 'yellow' = 'yellow'): string {
   const t = dmText(text).trim();
   let cut = t.length > per ? t.lastIndexOf(' ', per) : t.length;
@@ -161,18 +136,25 @@ function screen2(x0: number, y0: number, x1: number, y1: number, text: string, t
   const dots = rows.map((r, i) => renderDotMatrix(r.padEnd(per, ' '), (cw - per * 6.2) / 2 + 1.6, 1 + i * 9, 1, on, off)).join('');
   return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title)}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
-/** The strips' labels and their tape (user, 2026-12-06: "red orange yellow and the colours"; 2026-12-07: "randomly
- *  torn piece of MASKING TAPE", "COLOURS", "TEXT", "a pencil"): by strip cell, kept in this browser
- *  (the XTM's src/modules/masking-tape.ts). */
+/**
+ * The labels and tape of the strips, by strip cell, kept in this browser (src/modules/masking-tape.ts). Why: the
+ * user asked for it (user, 2026-12-06: "red orange yellow and the colours"; 2026-12-07: "randomly torn piece of
+ * MASKING TAPE", "COLOURS", "TEXT", "a pencil").
+ */
 const tapes = tapeStore('xtm.coms');
-/** A strip under a bank of keys: a piece of masking tape per column, its number or the label written on it (a
- *  click: write, colour or draw on it). */
+/**
+ * Gives a strip under a bank of keys: a piece of masking tape for each column, with its number or the label written
+ * on it (a click: write, colour or draw on it). Why: the user names the keys.
+ */
 const numbers = (x0: number, y0: number, x1: number, y1: number, nums: string[], id = '') =>
   `<div class="coms-nums" style="${box(x0, y0, x1, y1)}">${nums.map((n, i) =>
     maskingTape(id ? tapes : null, id ? `${id}.${i}` : '', n, { cls: 'coms-tape', seed: `${id || box(x0, y0, x1, y1)}.${i}` })).join('')}</div>`;
-/** Put the extras (screens, strips) on a panel. */
+/** Puts the extras (screens, strips) on a panel. Why: panelHtml draws only the panel. */
 const onPanel = (html: string, extra: string) => html.replace(/<\/div>$/, `${extra}</div>`);
-/** The panel's push buttons as intercom keys: square, the facets, the lamp in the key (not in a lower key). */
+/**
+ * Makes the panel's push buttons intercom keys: square, with the facets and the lamp in the key (not in a lower
+ * key). Why: the intercom key look.
+ */
 const keyify = (html: string, lower: (key: string) => boolean = () => false) =>
   html.replace(/<button type="button" class="ir-p ir-push ir-push-(\w+)([^"]*)" ([^>]*)><\/button>/g, (_m, col: string, act: string, rest: string) => {
     const key = /data-ir-key="([^"]+)"/.exec(rest)?.[1] ?? '';
@@ -180,19 +162,26 @@ const keyify = (html: string, lower: (key: string) => boolean = () => false) =>
     return `<button type="button" class="ir-p ir-push ir-push-${col}${act} coms-key coms-key-${col === 'white' ? 'white' : 'black'}${lo ? ' coms-key-lo' : ''}" ${rest}>${lo ? '' : '<i class="coms-led"></i>'}</button>`;
   });
 
-/** A key with its name in a red window beside it, the lamp in the key. */
+/** Gives a key with its name in a red window beside it and the lamp in the key. Why: the M451's rows. */
 const keyRow = (key: string, label: string, y: number, colour: 'red' | 'white' | 'black', value?: number): PanelItem[] => [
   { kind: 'push', key, label, at: [8, y], d: 7.5, colour: colour === 'white' ? 'white' : 'black', value },
 ];
+/** Gives the red name window of a key row. Why: the M451's rows. */
 const rowScreen = (label: string, y: number) => screen(14, y + 2.6, 37.6, y - 2.6, [label], '', 8);
+/** Gives a level knob of a COMS face. Why: all COMS knobs have one look. */
 const knob = (key: string, label: string, y: number, min: number, max: number, scale: [number, string][], unit = 'dB'): PanelKnob => ({
   kind: 'knob', key, label, at: [20.3, y], d: 10, min, max, step: 0.5, unit, scale, fmt: (v) => `${dB(v)} dB`,
 });
 
+/** The M451's THRESHOLD knob (the compressor). Why: M451_PANEL. */
 const THRESHOLD = knob('threshold_db', 'THRESHOLD', 88, -40, 0, [[-40, '−40'], [-20, '−20'], [0, '0']]);
+/** The M451's LEVEL knob. Why: M451_PANEL. */
 const LEVEL = knob('level_db', 'LEVEL', 64, -20, 10, [[-20, '−20'], [0, '0'], [10, '+10']]);
+/** The x of the three columns of keys, in mm. Why: the banks of keys. */
 const COL3 = [8.4, 20.3, 32.2];
+/** The routing keys of the M451. Why: each is a crosspoint of the talk; ALL is each bus at once. */
 const M451_ROUTES = ['TB1', 'TB2', 'TB3', 'TB4', 'PARTY', 'ALL'] as const;
+/** The M451 TALKBACK panel. Why: the first module of the rack. */
 const M451_PANEL: Panel = {
   w: 40.64, top: 128, bottom: 4,
   items: [
@@ -202,36 +191,55 @@ const M451_PANEL: Panel = {
     { kind: 'led', label: 'compressing', at: [35, 94], colour: 'amber', meter: 'gr' },
     LEVEL, { kind: 'text', at: [20.3, 54.5], s: 'LEVEL', size: 2.2 },
     ...keyRow('slate', 'SLATE', 46, 'black'),
-    // the routing keys, one per talk bus: each a crosspoint of the talk; ALL (white): every bus at once
+    // The routing keys, one for each talk bus: each is a crosspoint of the talk. ALL (white): each bus at once.
     ...M451_ROUTES.map((k, i): PanelItem => ({ kind: 'push', key: `to_${k}`, label: `TALK to ${k}`, at: [COL3[i % 3]!, i < 3 ? 30 : 13], d: 7.5, colour: k === 'ALL' ? 'white' : 'black' })),
   ],
 };
+/** The screens of the M451. Why: the names of its rows. */
 const M451_EXTRA = rowScreen('OPERATOR', 120) + rowScreen('PRODUCER', 109) + rowScreen('SLATE', 46)
   + screen(2.5, 40.5, 38.1, 33.5, ['TB1', 'TB2', 'TB3'], '', 4, 'red', 2) + screen(2.5, 23.5, 38.1, 16.5, ['TB4', 'PRTY', 'ALL'], '', 4, 'red', 2);
 
-/** A coms line (the M494), a key panel: its input on a little screen at the top; under it TALK and CUE LEVEL, CUE
- *  (PROGRAM down the line), the RX and TX lamps over the knobs' left edges, names to their right (user, 2026-12-04: "cue and levels and indicators above";
- *  2026-12-10: "the bul should be to the left edge of the pot"); then three rows of three (user, 2026-12-04: "3 rows of 3"): one
- *  cell per coms line, the ninth ALL (every other line at once), each a split pair: the upper key (its lamp in it) TALKs to that line (this line → it), the
- *  lower LISTENs (it → this line); its own column the white pair: PARTY (this line on the party bus) over TALK (the
- *  M451 down this line), at the bottom. */
+/** Gives a send-level knob of a line (−∞ … +10 dB). Why: the TALK and CUE levels, and the turret's levels. */
 const lineKnob = (key: string, label: string, y: number) => knob(key, label, y, -60, 10, [[-60, '−∞'], [-20, '−20'], [0, '0'], [10, '+10']]);
-/** the banks 10 % larger (user, 2026-12-08: "all 10 % larger": keys, name screens, number tapes), about each bank's
- *  centre, the rows a little further apart to keep their gaps */
+/**
+ * The scale of the banks (10 % larger) and its centre. Why: the user asked for it (user, 2026-12-08: "all 10 %
+ * larger": keys, name screens, number tapes). The rows go a little further apart to keep their gaps.
+ */
 const BS = 1.1, BC = 20.32;
+/** The x of the three columns of the larger banks. Why: the M494's keys. */
 const BANK_X = COL3.map((x) => BC + (x - BC) * BS);
+/** The size of a key of a bank. Why: the M494's keys. */
 const BANK_D = 7.2 * BS;
-/** the strips' half width (2.3 … 38.4 before), from the panel's middle */
+/** The half width of the strips (2.3 … 38.4 before), from the middle of the panel. Why: the strips of the banks. */
 const BANK_HW = 18.05 * BS;
-/** the rows of three, by centre: names strip top, upper key, lower key, number strip */
-// the bottom row down to kiss the bottom screw, the middle one between, so a silk line fits under each strip of tape
-// (user, 2026-12-09: "the bottom row can kiss the screw", "a silk screen white line splitting the masking tape from
-// the top display")
+/**
+ * The rows of three, by centre: names strip top, upper key, lower key, number strip.
+ *
+ * Why: the bottom row goes down to touch the bottom screw, and the middle row goes between, so that a silk line fits
+ * under each strip of tape (user, 2026-12-09: "the bottom row can kiss the screw", "a silk screen white line
+ * splitting the masking tape from the top display").
+ */
 const BANKS = [71, 43, 15].map((c) => ({ names: c + 9.3 * BS, up: c + 1.7 * BS, lo: c - 5.9 * BS, nums: c - 9.9 * BS }));
-/** the cells, line order, three a row; the ninth: ALL */
+/** The cells, in line order, three in a row; the ninth is ALL. Why: the M494's banks. */
 const CELLS = [...LINES, 'ALL'] as const;
-/** the levels and CUE above the rows; the lamps over the knobs' left edges */
+/**
+ * The y of the levels and CUE above the rows, and of the lamps over the left edges of the knobs. Why: the M494's
+ * top.
+ */
 const KNOB_Y = 106, CUE_Y = 89, LAMP_Y = 115.5;
+/**
+ * Gives the panel of a coms line (the M494), a key panel.
+ *
+ * Its input is on a small screen at the top. Under it are TALK and CUE LEVEL, CUE (PROGRAM down the line), and the
+ * RX and TX lamps over the left edges of the knobs with their names to the right (user, 2026-12-04: "cue and levels
+ * and indicators above"; 2026-12-10: "the bul should be to the left edge of the pot"). Then three rows of three
+ * (user, 2026-12-04: "3 rows of 3"): one cell for each coms line, the ninth ALL (each other line at once). Each cell
+ * is a split pair: the upper key (its lamp in it) TALKs to that line (this line → it); the lower key LISTENs (it →
+ * this line). Its own column has the white pair at the bottom: PARTY (this line on the party bus) over TALK (the
+ * M451 down this line).
+ *
+ * Why: each M494 is the face of one line.
+ */
 const m494Panel = (n: number): Panel => ({
   w: 40.64, top: 128, bottom: 4,
   items: [
@@ -249,23 +257,29 @@ const m494Panel = (n: number): Panel => ({
     { ...lineKnob('talk_db', 'TALK LEVEL', KNOB_Y), at: [10.6, KNOB_Y], d: 8 }, { kind: 'text', at: [10.6, KNOB_Y - 9.5], s: 'TALK', size: 2.1 },
     { ...lineKnob('cue_db', 'CUE LEVEL', KNOB_Y), at: [30, KNOB_Y], d: 8 }, { kind: 'text', at: [30, KNOB_Y - 9.5], s: 'CUE', size: 2.1 },
     { kind: 'push', key: 'cue', label: 'CUE: PROGRAM down this line', at: [8, CUE_Y], d: 7.5, colour: 'black' },
-    // each lamp at its pot's left edge, its name to the right (user, 2026-12-10: "the rx light should be on the left and
-    // the tx and rx to the right of the bul", "the bul should be to the left edge of the pot")
+    // Each lamp is at the left edge of its pot, and its name is to the right (user, 2026-12-10: "the rx light should be
+    // on the left and the tx and rx to the right of the bul", "the bul should be to the left edge of the pot").
     { kind: 'led', label: 'receiving', at: [8.9, LAMP_Y], colour: 'green', meter: 'rx' }, { kind: 'text', at: [13.4, LAMP_Y - 0.6], s: 'RX', size: 1.8 },
     { kind: 'led', label: 'transmitting', at: [28.3, LAMP_Y], colour: 'red', meter: 'tx' }, { kind: 'text', at: [32.8, LAMP_Y - 0.6], s: 'TX', size: 1.8 },
   ],
 });
+/** The eight M494 panels. Why: made once. */
 const M494_PANELS = LINES.map((n) => m494Panel(n));
 
 /**
- * A line alone at its own address (PANEL): the M7880 (user, 2026-12-06), five modules wide, everything twice the size (user, 2026-12-06: "when the
- * intercom is in full screen mode... the buttons should be 2X in size spread across M494-1 2 3 4 5 modules"): the name
- * across the top, the levels, lamps and CUE under it, then the nine cells in one row, a names screen and a yellow strip
- * per three as on the module.
+ * The M7880: a line alone at its own address (PANEL), five modules wide, each part twice the size (user, 2026-12-06:
+ * "when the intercom is in full screen mode... the buttons should be 2X in size spread across M494-1 2 3 4 5
+ * modules"). Why: its width in modules and in mm.
  */
 const WIDE = 5, WW = W * WIDE;
+/** The width of one of the nine cells in one row, and the centre of cell i. Why: the M7880's keys. */
 const WCELL = WW / 9, wx = (i: number) => WCELL * (i + 0.5);
+/** The y of the M7880's row: names, upper key, lower key, numbers. Why: the M7880's keys. */
 const WB = { names: 73, up: 57, lo: 41, nums: 28 };
+/**
+ * Gives the M7880 panel of line n: the name across the top, the levels, lamps and CUE under it, then the nine cells
+ * in one row. Why: a panel alone in its window.
+ */
 const m494Wide = (n: number): Panel => ({
   w: WW, top: 128, bottom: 4,
   items: [
@@ -287,7 +301,12 @@ const m494Wide = (n: number): Panel => ({
     { kind: 'push', key: 'cue', label: 'CUE: PROGRAM (or its own CUE input) to this panel', at: [116, 100], d: 15, colour: 'black' },
   ],
 });
+/** The eight M7880 panels. Why: made once. */
 const M494_WIDE = LINES.map((n) => m494Wide(n));
+/**
+ * Gives the screens and strips of the M7880: a names screen and a yellow strip for each three cells, as on the
+ * module. Why: onPanel adds them.
+ */
 const m494WideExtra = (n: number) => {
   const rx = coms.s.rx[`pnl${n}` as RxSlot];
   const input = coms.online ? (rx?.label || rx?.flow || '-') : 'NO TAP';
@@ -297,25 +316,31 @@ const m494WideExtra = (n: number) => {
     + [0, 1, 2].map((k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3), x0 = WCELL * 3 * k + 1.2, x1 = WCELL * 3 * (k + 1) - 1.2;
       return screen(x0, WB.names + 6.2, x1, WB.names - 7.4, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName('PNL', m))), '', 4, 'red', 2)
-        // the tape three lines tall (user, 2026-12-09: "masking tape should be 3 lines"): room to write who is on the key
-        // (the tapes stay where they were written: keyed LINE<n>, the M7880's since it was LINE n's)
+        // The tape is three lines tall (user, 2026-12-09: "masking tape should be 3 lines"): room to write who is on
+        // the
+        // key. The tapes stay where they were written: keyed LINE<n> (the M7880's since it was LINE n's).
         + numbers(x0, WB.nums + 3, x1, WB.nums - 15, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`).replace('class="coms-nums"', 'class="coms-nums coms-nums3"');
     }).join('')
     + cueScreen('PNL', n, 127, 105, 200, 95)
     + rxHit('PNL', n, 35, 124, 51, 108);
 };
 /**
- * The M7886 announcer turret (the panel in the 1994 TV broadcast intercom photos): four modules wide, the speaker grille top
- * left, MIC over its ON key, OFF and TALKBACK under them, the three levels along the foot, the WBS badge bottom right.
+ * The M7886 announcer turret (the panel in the photos of the 1994 TV broadcast intercom): four modules wide. Why:
+ * its width in mm.
  */
 const SW = W * 4;
+/** Gives a level knob along the foot of the turret. Why: SPEAKER and HEADSET L / R. */
 const STN_KNOB = (key: string, label: string, x: number): PanelItem => ({ ...lineKnob(key, label, 34), at: [x, 34], d: 15 });
+/**
+ * The M7886 panel: the speaker grille top left, MIC over its ON key, OFF and TALKBACK under them, the three levels
+ * along the foot, the WBS badge bottom right. Why: the turret face.
+ */
 const STN_PANEL: Panel = {
   w: SW, top: 128, bottom: 4,
   items: [
     { kind: 'text', at: [118, 113], s: 'MIC', size: 3.4 },
     { kind: 'push', key: 'mic_on', label: 'MIC ON: the turret talks (its own STN row on the MATRIX)', at: [118, 100], d: 15, colour: 'white' },
-    // its own mic's input, a click on the RX lamp (user, 2026-12-09: each panel its own receive)
+    // The input of its own mic: a click on the RX lamp (user, 2026-12-09: each panel has its own receive).
     { kind: 'led', label: 'receiving', at: [145, 113], colour: 'green', meter: 'rx' }, { kind: 'text', at: [140.2, 112.1], s: 'RX', size: 2.6 },
     { kind: 'text', at: [118, 88.5], s: 'ON', size: 3.4 },
     { kind: 'push', key: 'mic_off', label: 'MIC OFF', at: [118, 72], d: 15, colour: 'black' },
@@ -328,7 +353,10 @@ const STN_PANEL: Panel = {
     { kind: 'text', at: [59, 14], s: 'HEADSET', size: 3 },
   ],
 };
-/** The M755 TALLY beside turret n: one big lamp (green: mic off, RED: mic on, on air; yellow: TALKBACK held) and FLICK. */
+/**
+ * The M755 TALLY beside turret n: one big lamp (green: mic off; RED: mic on, on air; yellow: TALKBACK held) and
+ * FLICK. Why: the user asked for a tally beside each turret.
+ */
 const TALLY_PANEL: Panel = {
   w: W, top: 128, bottom: 4,
   items: [
@@ -336,11 +364,15 @@ const TALLY_PANEL: Panel = {
     { kind: 'text', at: [W / 2, 28.5], s: 'FLICK', size: 3.4 },
   ],
 };
-/** the big lamp: mic on lights it red (user, 2026-12-12: "MIC on is RED... mic off is green"), TALKBACK yellow over it; unlit it shows green */
+/**
+ * Gives the big lamp of the tally: mic on lights it red (user, 2026-12-12: "MIC on is RED... mic off is green"),
+ * TALKBACK yellow over it; unlit it shows green. Why: onPanel adds it.
+ */
 const tallyExtra = (n: number) =>
   `<div class="coms-tally" data-ir-lamp="mic" style="${box(4.3, 118, 36.3, 54)}" title="${esc(`TALLY: announcer ${n}'s mic (red on, yellow talkback, green off)`)}"><i class="coms-tally-tb" data-ir-lamp="tb"></i></div>`;
-/** FLICK: the tally blinks while the key is held, three blinks at least */
+/** The shortest flick, in ms: three blinks. Why: a short press still shows. */
 const FLICK_MIN_MS = 900;
+/** Blinks the tally while the FLICK key is held, three blinks at least. Why: the FLICK key; it needs no Tap. */
 function flick(lamp: HTMLElement | null, held?: Promise<void>): void {
   if (!lamp) return;
   lamp.classList.add('coms-flick');
@@ -348,51 +380,72 @@ function flick(lamp: HTMLElement | null, held?: Promise<void>): void {
   void (held ?? Promise.resolve()).then(() => setTimeout(() => lamp.classList.remove('coms-flick'), Math.max(0, FLICK_MIN_MS - (performance.now() - t0))));
 }
 
-/** the grille, the turret's name (yellow: a user's label), its RX pick and the badge */
+/**
+ * Gives the extras of the turret: the grille, its name (yellow: a label of the user), its RX pick and the badge.
+ * Why: onPanel adds them.
+ */
 const stnExtra = (n: number) => {
   const name = names[`STN${n}`] ?? ''; // the turret's own name (not the line's, nor the M7880's)
   return `<div class="coms-grille" style="${box(9, 118, 93, 50)}" aria-hidden="true"></div>`
-    // yellow = the user's label: click it to name the turret (user, 2026-12-09: "if its yellow you can change the name"),
-    // its own name (STN n), not its line's
+    // Yellow = the label of the user: click it to name the turret (user, 2026-12-09: "if its yellow you can change the
+    // name"). It is its own name (STN n), not the name of its line.
     + screen2(100, 127, 160, 118, name || `TURRET ${n}`, `M7886 turret ${n}${name ? `: ${name}` : ''} (click: name it)`, 8)
       .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="STN${n}" data-coms-max="16" role="button" tabindex="0"`)
     + rxHit('STN', n, 138, 117.5, 152, 105)
-    // a piece of masking tape four rows tall over the badge (user, 2026-12-10: "the turret needs a 4 row piece of tape as well")
+    // A piece of masking tape four rows tall over the badge (user, 2026-12-10: "the turret needs a 4 row piece of tape
+    // as well").
     + numbers(92, 54, 157, 22, [''], `STN${n}.tape`).replace('class="coms-nums"', 'class="coms-nums coms-nums4"')
     + `<div class="coms-badge" style="${box(131, 17, 157, 9)}" aria-label="Ward-Beck Systems"><svg class="coms-badge-wbs" viewBox="0 0 74 22" aria-hidden="true"><path d="${WBS_LOGO_PATH}" fill="currentColor" fill-rule="evenodd"/></svg>`
-    // the MXL theme wears the MXL logo (user, 2026-12-10: "in the turrets all MXL logos")
+    // The MXL theme shows the MXL logo (user, 2026-12-10: "in the turrets all MXL logos").
     + `<svg class="coms-badge-mxl" viewBox="0 0 74 22" aria-hidden="true"><rect x="1.5" y="1.5" width="71" height="19" rx="2" fill="none" stroke="currentColor" stroke-width="2.4"/><text x="37" y="16.6" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="900" letter-spacing="1" fill="currentColor">MXL</text></svg></div>`; // the logo, not lettering (user, 2026-12-09: "these need logos")
 };
 
-/** each kind's receiver and CUE input (LINE n: line<n>, cue<n>; PNL n: pnl<n>, pnlcue<n>; STN n: stn<n>, no CUE) */
+/** Gives the receiver of a panel (LINE n: line<n>; PNL n: pnl<n>; STN n: stn<n>). Why: the RX picks. */
 const rxSlot = (k: Kind, n: number) => `${k.toLowerCase()}${n}` as RxSlot;
+/** Gives the CUE input of a panel (LINE n: cue<n>; PNL n: pnlcue<n>; the turrets have no CUE). Why: the CUE picks. */
 const cueSlot = (k: Kind, n: number) => (k === 'PNL' ? `pnlcue${n}` : `cue${n}`) as RxSlot;
-/** what each kind is called on a list's title */
+/** The word for each kind on the title of a list. Why: the RX lists. */
 const KIND_WORD: Record<Kind, string> = { LINE: 'LINE', PNL: 'PANEL', STN: 'TURRET' };
-/** What a line's or panel's CUE sends (user, 2026-12-06: "the CUE is the input for this user's panel"): its own input, else PROGRAM. */
+/**
+ * Gives what the CUE of a line or panel sends: its own input, else PROGRAM (user, 2026-12-06: "the CUE is the input
+ * for this user's panel"). Why: the CUE screen.
+ */
 const cueName = (k: Kind, n: number) => {
   const c = coms.s.rx[cueSlot(k, n)];
   return c?.flow ? (c.label || c.flow) : 'PROGRAM';
 };
-/** The CUE screen: what CUE sends; a click, the list of inputs (a drop-down at the CUE in place of the RECEIVERS drawer). */
+/**
+ * Gives the CUE screen: what CUE sends. A click opens the list of inputs (a drop-down at the CUE, in place of the
+ * RECEIVERS drawer). Why: each line and panel picks its CUE.
+ */
 const cueScreen = (k: Kind, n: number, x0: number, y0: number, x1: number, y1: number, width = 8) =>
   screen(x0, y0, x1, y1, [cueName(k, n).slice(0, width)], `CUE sends ${cueName(k, n)} (click: choose its input)`, width)
     .replace('class="coms-screen"', `class="coms-screen coms-pick" data-coms-pick="${cueSlot(k, n)}" role="button" tabindex="0"`);
-/** Over the RX lamp and its name: a click, the list of what this panel receives (user, 2026-12-06: "this needs an input …
- *  it could be the sound card … or anything as a tx input"); each panel its own (LINE n, PNL n, STN n). */
+/**
+ * Gives the click area over the RX lamp and its name: a click opens the list of what this panel receives (user,
+ * 2026-12-06: "this needs an input … it could be the sound card … or anything as a tx input"). Each panel has its
+ * own (LINE n, PNL n, STN n). Why: the RX pick.
+ */
 const rxHit = (k: Kind, n: number, x0: number, y0: number, x1: number, y1: number) => {
   const rx = coms.s.rx[rxSlot(k, n)];
   return `<div class="coms-pick coms-rx-hit" data-coms-pick="${rxSlot(k, n)}" role="button" tabindex="0" style="${box(x0, y0, x1, y1)}" title="${esc(`RX: ${KIND_WORD[k]} ${n} receives ${rx?.flow ? (rx.label || rx.flow) : 'nothing'} (click: choose its input)`)}"></div>`;
 };
-/** every panel of its kind but this one, as crosspoint names */
+/**
+ * Gives each panel of its kind but this one, as crosspoint names. Why: the keys of a panel reach the others of its
+ * kind.
+ */
 const others = (k: Kind, n: number) => LINES.filter((m) => m !== n).map((m) => `${k}${m}`);
-/** A panel's name on a key: its name, else what it receives, short; else its number. */
+/**
+ * Gives the name of a panel on a key: its name, else what it receives (short), else its number. Why: the name
+ * screens of the banks.
+ */
 const shortName = (k: Kind, m: number) => {
   const l = names[`${k}${m}`] ?? coms.s.rx[rxSlot(k, m)]?.label ?? '';
-  // up to 8 letters, two rows of 4 on the key (screen rows 2)
+  // Max. 8 letters: two rows of 4 on the key (screen rows 2).
   const t = dmText(l).trim().replace(/\s+/g, ' ');
   return t ? t.slice(0, 9) : `${k[0]}${m}`;
 };
+/** Gives the screens and strips of the M494. Why: onPanel adds them. */
 const m494Extra = (n: number) => {
   const rx = coms.s.rx[`line${n}` as RxSlot];
   const input = coms.online ? (rx?.label || rx?.flow || '-') : 'NO TAP';
@@ -403,20 +456,25 @@ const m494Extra = (n: number) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3);
       return screen(BC - BANK_HW, b.names + 3.2 * BS, BC + BANK_HW, b.names - 3.6 * BS, ms.map((m) => (m === n ? 'PRTY' : m === 'ALL' ? 'ALL' : shortName('LINE', m))), '', 4, 'red', 2)
         + numbers(BC - BANK_HW, b.nums + 1.4 * BS, BC + BANK_HW, b.nums - 1.6 * BS, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`)
-        // the silk line between this row's tape and the next row's screen, 80 % wide
+        // The silk line between the tape of this row and the screen of the next row, 80 % wide.
         + (BANKS[k + 1] ? `<i class="coms-silk" style="${box(BC - BANK_HW * 0.8, (b.nums - 1.6 * BS + BANKS[k + 1].names + 3.2 * BS) / 2 + 0.15, BC + BANK_HW * 0.8, (b.nums - 1.6 * BS + BANKS[k + 1].names + 3.2 * BS) / 2 - 0.15)}"></i>` : '');
     }).join('')
     + cueScreen('LINE', n, 14, CUE_Y + 2.6, 37.6, CUE_Y - 2.6)
     + rxHit('LINE', n, 6.4, 120, 15.4, 109);
 };
 
-/** The headphone interrupt (user, 2026-12-04: "this needs 5 inputs for interrupt order … this is a gate that opens …
- *  interrupt order not just interrupt from"): INTERRUPT ORDER, five inputs, each a gate (its lamp lit while open), the
- *  first open one in the order heard; each a red screen, a click or a right click assigns it. Then how far the
- *  program goes DOWN, the INTERRUPT lamp. */
+/** The number of inputs of an IFB's INTERRUPT ORDER. Why: the Tap's IFB_ORDER. */
 const IFB_ORDER = 5;
+/** The IFB's DOWN knob: how far the program goes down. Why: IFB_PANEL. */
 const DEPTH = knob('depth_db', 'DOWN', 48, -40, 0, [[-40, '−40'], [-24, '−24'], [-12, '−12'], [0, '0']]);
+/** Gives the y of interrupt input j. Why: IFB_PANEL. */
 const orderY = (j: number) => 115 - j * 10;
+/**
+ * The headphone interrupt (user, 2026-12-04: "this needs 5 inputs for interrupt order … this is a gate that opens …
+ * interrupt order not just interrupt from"): the INTERRUPT ORDER, five inputs, each a gate (its lamp lit while
+ * open); the first open one in the order is heard. Each is a red screen; a click or a right click sets it. Then how
+ * far the program goes DOWN, and the INTERRUPT lamp. Why: the IFB face.
+ */
 const IFB_PANEL: Panel = {
   w: 40.64, top: 128, bottom: 4,
   items: [
@@ -426,20 +484,30 @@ const IFB_PANEL: Panel = {
       { kind: 'led', label: `gate ${j + 1} open`, at: [9.2, orderY(j)], colour: 'green', meter: `open${j}` },
     ]).flat(),
     DEPTH, { kind: 'text', at: [20.3, 38.5], s: 'PROGRAM DOWN', size: 2.1 },
-    // INTERRUPT a big square lamp, like the M490's CH ON (user, 2026-12-04: "interrupt larger square with radius button")
+    // INTERRUPT is a big square lamp, like the M490's CH ON (user, 2026-12-04: "interrupt larger square with radius
+    // button").
     { kind: 'led', label: 'interrupting', at: [20.3, 22], colour: 'amber', meter: 'keyed', size: 11, square: true }, { kind: 'text', at: [20.3, 13.5], s: 'INTERRUPT', size: 2.1 },
-    // the RETURN (user, 2026-12-08: "Each IFB needs a return"): lit while the talent's talkback comes back
+    // The RETURN (user, 2026-12-08: "Each IFB needs a return"): lit while the talkback of the talent comes back.
     { kind: 'led', label: 'return', at: [35.5, 22], colour: 'green', meter: 'ret' }, { kind: 'text', at: [35.5, 17.5], s: 'RET', size: 1.8 },
   ],
 };
-/** An interrupt input's name for its screen: TB 1, PARTY, LINE 3, the router's names. */
+/**
+ * Gives the name of an interrupt input for its screen: TB 1, PARTY, LINE 3, the router's names. Why: the order
+ * screens.
+ */
 const inputName = (v: string) => (!v ? '-' : ROUTER_NAME[v] ?? (v === 'TALK' ? 'TALK' : v === 'PROGRAM' ? 'PROGRAM' : nice(v)));
-/** An IFB's order; from a TAP before the order, its one bus first and the other buses after. */
+/**
+ * Gives the order of an IFB. From a Tap before the order: its one bus first and the other buses after. Why: the
+ * order screens.
+ */
 const orderOf = (n: number): string[] => {
   const f = coms.s.ifb[n - 1];
   return f?.order ?? (f ? [f.bus, ...BUSES.filter((b) => b !== f.bus)] : []);
 };
-/** The five screens, each assignable (data-coms-order="n:j"), the one heard glowing. */
+/**
+ * Gives the five order screens, each one that can be set (data-coms-order="n:j"); the one that is heard glows. Why:
+ * IFB_PANEL's extras.
+ */
 const ifbOrder = (n: number) => {
   const f = coms.s.ifb[n - 1];
   const order = orderOf(n);
@@ -450,7 +518,10 @@ const ifbOrder = (n: number) => {
       .replace('class="coms-screen"', `class="coms-screen coms-order${f?.live === j + 1 ? ' coms-live' : ''}" data-coms-order="${n}:${j}" role="button" tabindex="0" aria-haspopup="listbox"`);
   }).join('');
 };
-/** What an interrupt can be: the buses, the M451's talk and the program, the lines, the router's transmitters. */
+/**
+ * Gives what an interrupt can be: the buses, the M451's talk and the program, the lines, the router's transmitters.
+ * Why: the list of an order screen.
+ */
 const orderChoices = (): DotChoice[] => {
   const all = coms.s.ifb_inputs?.length ? coms.s.ifb_inputs : [...BUSES, ...SOURCES];
   return [{ value: '', label: '- none -' }, ...all.map((v): DotChoice => ({
@@ -459,61 +530,37 @@ const orderChoices = (): DotChoice[] => {
   }))];
 };
 
-/** TEST VU (user, 2026-12-05: "a test vu meters"): two modules of two edgewise VUs (the M466M / M467 movement), each
- *  on any point of the intercom: a bus, a line's RX (what comes back) or TX (what goes down it), the M451's talk, the
- *  program, the router's transmitters, the IFBs. The red screen over each says what it reads; a click picks
- *  (kept in this browser). 0 VU = −18 dBFS (docs/METERS.md). */
-const TEST_KEY = 'xtm.coms.testvu';
-const testOn: string[] = (() => {
-  const d = ['dst:TB1', 'dst:TB2', 'dst:TB3', 'dst:TB4'];
-  try { const v = JSON.parse(localStorage.getItem(TEST_KEY) ?? 'null'); return Array.isArray(v) && v.length === 4 ? v : d; } catch { return d; }
-})();
-const setTest = (i: number, v: string) => {
-  testOn[i] = v;
-  try { localStorage.setItem(TEST_KEY, JSON.stringify(testOn)); } catch { /* private window: this visit only */ }
-};
-/** what a test point reads, dBFS */
-const testDbfs = (v: string): number => {
-  const [k, n] = [v.slice(0, 3), v.slice(4)];
-  if (k === 'src') return coms.s.src_dbfs[n] ?? -120;
-  if (k === 'dst') return coms.s.dst_dbfs[n] ?? -120;
-  if (k === 'ifb') return coms.s.ifb[+n - 1]?.dbfs ?? -120;
-  return -120;
-};
-const testName = (v: string): string => {
-  const [k, n] = [v.slice(0, 3), v.slice(4)];
-  if (k === 'ifb') return `IFB ${n}`;
-  if (kindOf(n)) return `${nice(n).slice(0, 6)} ${k === 'src' ? 'RX' : 'TX'}`;
-  return ROUTER_NAME[n] ?? nice(n);
-};
-const testChoices = (): DotChoice[] => [
-  ...BUSES.map((b): DotChoice => ({ value: `dst:${b}`, label: testName(`dst:${b}`), group: 'BUSES' })),
-  ...KINDS.flatMap((k) => LINES.flatMap((n): DotChoice[] => [{ value: `src:${k}${n}`, label: testName(`src:${k}${n}`), group: KIND_GROUP[k] }, { value: `dst:${k}${n}`, label: testName(`dst:${k}${n}`), group: KIND_GROUP[k] }])),
-  { value: 'src:TALK', label: 'TALK', group: 'M451' }, { value: 'src:PROGRAM', label: 'PROGRAM', group: 'M451' },
-  ...IFBS.map((n): DotChoice => ({ value: `ifb:${n}`, label: `IFB ${n}`, group: 'IFB' })),
-  ...SOURCES.filter((x) => x in ROUTER_NAME).map((x): DotChoice => ({ value: `src:${x}`, label: ROUTER_NAME[x]!, group: 'ROUTER' })),
-];
-const KIND_GROUP: Record<Kind, string> = { LINE: 'INTERCOM LINES', PNL: 'PANELS', STN: 'TURRETS' };
+/** The x of the two VUs of a TEST VU module. Why: testPanel and testExtra. */
 const TEST_X = [11, 29.6];
-/** each VU the M467's size on screen (user, 2026-12-05: "these vertical meters should always be the same size as the
- *  M467"): its 22 × 80 mm on a 55.49 mm panel, scaled to this 40.64 mm one; under the screen that names it */
+/**
+ * The size of each VU: the M467's 22 × 80 mm on a 55.49 mm panel, scaled to this 40.64 mm one; under the screen that
+ * names it. Why: the user asked for it (user, 2026-12-05: "these vertical meters should always be the same size as
+ * the M467").
+ */
 const M467_VU = vuSize(40.64);
-/** module m's two VUs read test points 2m and 2m + 1 (the second module's are VU 3 and 4, not 1 and 2 again) */
+/**
+ * Gives TEST VU module m: its two VUs read test points 2m and 2m + 1 (the second module's are VU 3 and 4, not 1 and
+ * 2 again). Why: the TEST VU face.
+ */
 const testPanel = (m: number): Panel => ({
   w: 40.64, top: 128, bottom: 4,
   items: TEST_X.map((x, j): PanelItem => ({ kind: 'vu', at: [x, 116 - M467_VU[1] / 2], w: M467_VU[0], h: M467_VU[1], meter: `test${m * 2 + j}` })),
 });
+/** Gives the screens of TEST VU module m: what each VU reads. Why: onPanel adds them. */
 const testExtra = (m: number) => TEST_X.map((x, j) => {
   const i = m * 2 + j;
-  // the two names stacked, each a full-width line of 16 across the 1.6" face (user, 2026-12-10: "USE THE SPACE";
-  // "stack these and make the dot matrix full width"): the left VU's at the top, the right's at the bottom (user,
-  // 2026-12-12: "stack one at the top and one at the bottom")
+  // The two names are stacked, each a full-width line of 16 across the 1.6" face (user, 2026-12-10: "USE THE SPACE";
+  // "stack these and make the dot matrix full width"): the left VU's at the top, the right VU's at the bottom (user,
+  // 2026-12-12: "stack one at the top and one at the bottom").
   const [y0, y1] = j ? [9.8, 6] : [125.6, 121.8];
   return screen(1.4, y0, 39.24, y1, [testName(testOn[i]!)], `VU ${i + 1}: ${testName(testOn[i]!)} (click: pick what it reads)`, 16, 'red', 1)
     .replace('class="coms-screen"', `class="coms-screen coms-test" data-coms-test="${i}" role="button" tabindex="0" aria-haspopup="listbox"`);
 }).join('');
 
-/** A knob's value and what turning it sends, by module and key. */
+/**
+ * Gives a knob, its value and what a turn sends, by module and key. Why: drag, wheel and turn work on each knob the
+ * same way.
+ */
 function knobOf(mod: string, key: string): { k: PanelKnob; get: () => number; set: (v: number) => void } | null {
   const s = coms.s;
   if (mod === 'M451' && key === 'threshold_db') return { k: THRESHOLD, get: () => s.threshold_db, set: (v) => coms.set({ threshold_db: v }) };
@@ -533,13 +580,19 @@ function knobOf(mod: string, key: string): { k: PanelKnob; get: () => number; se
   return null;
 }
 
-/** Turret n's mic chain (the TAP's COMS chain_module): gate, EQ, compressor and its meter; ids M467.<40+n> … */
+/**
+ * Gives the mic chain of turret n (the Tap's COMS chain_module): gate, EQ, compressor and its meter; ids M467.<40+n>
+ * … Why: each turret's InsertRack.
+ */
 const chainFaces = (n: number): InsertFace[] => [
   { ...M467, id: `M467.${40 + n}` }, { ...M462B, id: `M462B.${40 + n}` }, { ...M466, id: `M466.${40 + n}` }, m466m(`M466.${40 + n}`),
 ];
-/** an event on a turret's chain: its own rack (InsertRack) handles it, not the INTERCOM */
-/** A part's top-level elements (a turret's part is the turret and its TALLY), as markup; known parts remembered. */
+/** The top-level elements of each part that was split. Why: `pieces` remembers them. */
 const pieceMemo = new Map<string, string[]>();
+/**
+ * Gives the top-level elements of a part as markup (a turret's part is the turret and its TALLY). Why: mount() swaps
+ * each part whole.
+ */
 const pieces = (h: string): string[] => {
   let p = pieceMemo.get(h);
   if (!p) {
@@ -551,33 +604,56 @@ const pieces = (h: string): string[] => {
   }
   return p;
 };
+/** Tells if an event is on a turret's chain. Why: its own rack (InsertRack) handles it, not the INTERCOM. */
 const onChain = (e: Event | Element): boolean => !!((e instanceof Element ? e : e.target) as Element | null)?.closest?.('.coms-chain');
 
-/** Which modules a view draws: the COMS rack (M451, lines, MATRIX), or the two IFBs (the Monitoring rack's). */
+/**
+ * The modules that a view draws: the COMS rack (M451, lines, MATRIX), or the IFBs (in the Monitoring rack). Why: one
+ * view serves both racks.
+ */
 export interface ComsViewOptions { part?: 'coms' | 'ifb' }
 
+/**
+ * The view of the COMS rack (or of the IFBs): it draws the modules, follows the Tap, and sends the user's changes.
+ * Why: src/app.ts mounts it on the INTERCOM tab and in the Monitoring rack.
+ */
 export class ComsView {
+  /** True while a knob or a level is in the hand. Why: render() does not replace that element. */
   private dragging = false;
-  /** what the lamps last drew from: the client's answer count, the rack's element */
+  /** The client's reply count that the lamps last drew from. Why: paint() runs only when it changes. */
   private stamp = -1;
+  /** The rack element that the lamps last drew on. Why: paint() runs again after the rack is drawn again. */
   private drawn: Element | null = null;
-  /** each turret's mic chain: its own element (display: contents) kept across draws, its rack driving it */
+  /**
+   * The mic chain of each turret: its own element (display: contents), kept across draws, with its rack driving it.
+   * Why: the chains keep their state.
+   */
   private chains: HTMLElement[] = [];
-  /** the turrets whose chain shows a module's deep settings: the turret makes way for them (its rack's first place) */
+  /**
+   * The turrets whose chain shows the deep settings of a module. Why: the turret makes way for them (the first place
+   * of its rack).
+   */
   private deepChain = new Set<number>();
-  /** each turret as last drawn (kept while its chain's deep settings stand in its place) */
+  /** Each turret as last drawn. Why: it is kept while the deep settings of its chain stand in its place. */
   private stnParts: string[] = [];
+  /** Makes the view on an element. Why: build() then draws it. */
   constructor(private el: HTMLElement, private opts: ComsViewOptions = {}) {}
 
+  /**
+   * Wires the view: lazy polls and draws while it shows, the chains of the turrets, the clicks, keys, picks, drags
+   * and wheel, the API hover and the frame loop. Why: the host calls it once.
+   */
   build(): this {
     installKnobDefs();
-    // lazy: polled and drawn only while on screen (the IFBs' element is display: contents, it has no box: its rack's bay is watched)
+    // Lazy: poll and draw only while on screen. The IFBs' element is display: contents and has no box, so watch the bay
+    // of its rack.
     const seen = (this.opts.part === 'ifb' ? this.el.parentElement : null) ?? this.el;
-    // drawn when on screen, else once when next shown (#66: a hidden INTERCOM redrew on every poll of the racks)
+    // Draw when on screen, else once when it next shows (#66: a hidden INTERCOM drew again on each poll of the racks).
     let owed = false;
     const due = () => { if (isShown(seen)) this.render(); else owed = true; };
-    // on show: what it owes, or anything it was not drawn with (a redraw skipped under a label being written or a knob
-    // in the hand owes nothing; the place's zone names may have come then)
+    // On show: draw what it owes, or when it was not drawn with the current zone names. (A draw that was skipped under
+    // a
+    // label being written or a knob in the hand owes nothing; the zone names of the place can have come then.)
     onShown(seen, (on) => { if (on && (owed || this.zonesDrawn !== zonesNow())) { owed = false; this.render(); } });
     coms.onChange(due);
     onPanels(due); // a line moved out to its own window, or back
@@ -585,7 +661,7 @@ export class ComsView {
     racks.onChange(due); // the flows the receivers offer
     addEventListener('xtm-coms-zones', due); // the place's loudspeaker zones named (the MATRIX's ZONE columns)
     racks.watch(seen);
-    // the turrets' chains (not in the Monitoring rack's IFBs, nor a lone panel's window)
+    // The chains of the turrets (not in the IFBs of the Monitoring rack, and not in the window of a panel alone).
     if (this.opts.part !== 'ifb' && !PANEL) {
       this.chains = LINES.map((n) => {
         const c = document.createElement('div');
@@ -599,7 +675,8 @@ export class ComsView {
     this.render();
     this.el.addEventListener('click', (e) => {
       if (onChain(e)) return;
-      // under the bottom screw (user, 2026-12-06: "click the screw to 'Get to the bottom of that'"): the line alone in its own window
+      // under the bottom screw (user, 2026-12-06: "click the screw to 'Get to the bottom of that'"): the line alone in
+      // its own window
       const po = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-popout]');
       if (po) { e.preventDefault(); popOutPanel(po.dataset.comsPopout!, coms.online); return; }
       if (!this.tape(e) && !this.order(e) && !this.test(e) && !this.rename(e) && !this.pickInput(e)) this.click(e); });
@@ -627,7 +704,8 @@ export class ComsView {
     this.el.addEventListener('pointerdown', (e) => { if (!onChain(e)) this.drag(e); });
     this.el.addEventListener('wheel', (e) => { if (!onChain(e)) this.wheel(e); }, { passive: false });
     registerApiHover((el) => this.apiOf(el));
-    // lazy: a frame loop only while on screen, and it draws only when the TAP said something new (or the rack was drawn again)
+    // lazy: a frame loop only while on screen, and it draws only when the TAP said something new (or the rack was drawn
+    // again)
     shownFrames(seen, () => {
       this.vanes();
       if (coms.stamp === this.stamp && this.el.firstElementChild === this.drawn) return;
@@ -638,6 +716,10 @@ export class ComsView {
     return this;
   }
 
+  /**
+   * Gives the receiver pick of a slot: a <select> of the flows (not the COMS outputs), with a lost flow kept. Why:
+   * each receiver drawer.
+   */
   private pick(slot: RxSlot, name: string): string {
     const cur = coms.s.rx[slot]?.flow ?? '', lbl = coms.s.rx[slot]?.label ?? '';
     const { attr, opts } = flowOptions('coms', (x) => x.id.startsWith('wbs-coms-'), cur, { title: (x) => `${x.domain} · ${x.channels} ch · ${x.rate / 1000} kHz` });
@@ -645,6 +727,10 @@ export class ComsView {
     return `<select class="ir-rx-pick"${attr} data-coms-rx="${slot}"${slot.startsWith('ifb') ? ' data-dm-rows="2"' : ''} aria-label="${esc(`${name} receives`)}"${coms.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it runs the INTERCOM"'}><option value="">${coms.online ? `${name} —` : 'no TAP'}</option>${lost}${opts}</select>`;
   }
 
+  /**
+   * Gives one module in its slot: the receivers in the bottom screw's drawer (or, for an IFB in the Monitoring rack,
+   * on its face), the face, POP OUT and MOVED. Why: each module of the rack.
+   */
   private slot(hat: string, mod: string, model: string, does: string, face: string, units = 1): string {
     // without the TAP: drawn in colour all the same, nothing lit (user, 2026-12-04); the receivers say 'no TAP'
     const dim = coms.online ? '' : ' ir-idle';
@@ -670,7 +756,10 @@ export class ComsView {
       </section></div>`;
   }
 
-  /** The CUE screen or the RX lamp clicked: the list of inputs, the sound cards first, then every MXL flow; picked, it is set. */
+  /**
+   * Handles a click on the CUE screen or the RX lamp: it opens the list of inputs (the sound cards first, then each
+   * MXL flow) and sets the pick. Gives true when it handled the event. Why: each panel picks its inputs.
+   */
   private pickInput(e: Event): boolean {
     const sc = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-pick]');
     if (!sc) return false;
@@ -695,8 +784,10 @@ export class ComsView {
     return true;
   }
 
-  /** A line's top screen clicked: the keyboard to name it. */
-  /** A strip's tape clicked: written, coloured or drawn on in place (src/modules/masking-tape.ts). */
+  /**
+   * Handles a click on the tape of a strip: write, colour or draw on it in place (src/modules/masking-tape.ts).
+   * Gives true when it handled the event. Why: the user labels the keys.
+   */
   private tape(e: Event): boolean {
     const t = (e.target as HTMLElement).closest<HTMLElement>('.coms-tape[data-mtape]');
     if (!t) return false;
@@ -706,14 +797,18 @@ export class ComsView {
     return true;
   }
 
+  /**
+   * Handles a click on a yellow name screen: the dot keyboard names the endpoint. Gives true when it handled the
+   * event. Why: yellow = a label of the user.
+   */
   private rename(e: Event): boolean {
     const sc = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-name]');
     if (!sc) return false;
     e.preventDefault();
     e.stopPropagation();
     const max = sc.dataset.comsMax ? +sc.dataset.comsMax : PANEL === `M494.${sc.dataset.comsName!.slice(4)}` ? 16 : 10;
-    // each kind its own names (LINE n the M494, PNL n the M7880, STN n the M7886); the neighbours of the same kind a
-    // Ctrl+← / → (or Ctrl+Enter) away
+    // Each kind has its own names (LINE n the M494, PNL n the M7880, STN n the M7886). Ctrl+← / → (or Ctrl+Enter) goes
+    // to the next of the same kind.
     const [, kind = 'LINE'] = /^([A-Z]+)\d+$/.exec(sc.dataset.comsName!) ?? [];
     const what: Record<string, string> = { LINE: 'LINE', PNL: 'M7880 PANEL', STN: 'M7886 TURRET' };
     const kb = (d: string): DotKeyboard => ({ title: `${what[kind] ?? kind} ${d.slice(kind.length)}`, value: names[d] ?? '', max,
@@ -724,7 +819,10 @@ export class ComsView {
     return true;
   }
 
-  /** An INTERRUPT ORDER screen clicked or right clicked: the list of what it can be; picked, it is set. */
+  /**
+   * Handles a click or right click on an INTERRUPT ORDER screen: it opens the list of what the input can be and sets
+   * the pick. Gives true when it handled the event. Why: the IFB's order.
+   */
   private order(e: Event): boolean {
     const sc = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-order]');
     if (!sc) return false;
@@ -737,7 +835,10 @@ export class ComsView {
     return true;
   }
 
-  /** A TEST VU's screen clicked: the list of what it can read. */
+  /**
+   * Handles a click on a TEST VU's screen: it opens the list of what the VU can read. Gives true when it handled the
+   * event. Why: the TEST VU picks.
+   */
   private test(e: Event): boolean {
     const sc = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-test]');
     if (!sc) return false;
@@ -749,7 +850,9 @@ export class ComsView {
     return true;
   }
 
-  /** The TEST VUs' vanes, every frame (their own ballistics; at rest without the TAP). */
+  /**
+   * Moves the vanes of the TEST VUs each frame (their own ballistics; at rest without the Tap). Why: the frame loop.
+   */
   private vanes(): void {
     this.el.querySelectorAll<HTMLElement>('[data-ir-vu^="test"]').forEach((v) => {
       const i = +v.dataset.irVu!.slice(4), db = coms.online ? testDbfs(testOn[i]!) + 18 : -30;
@@ -758,8 +861,12 @@ export class ComsView {
     });
   }
 
-  /** the zone names it was last drawn with (zonesNow) */
+  /** The zone names of the last draw (zonesNow). Why: the view draws again when they change. */
   private zonesDrawn: string | null = null;
+  /**
+   * Draws the modules again from the state, unless a label is being written or a knob is in the hand. Why: on each
+   * change of shape.
+   */
   private render(): void {
     if (tapeBusy(this.el)) return;
     if (this.dragging) return; // the knob in the hand keeps its element
@@ -886,26 +993,31 @@ export class ComsView {
     }
   }
 
-  /** A turret whose chain shows a module's deep settings makes way for them (they stand in its rack's first place);
-   *  the element stays, its tab (data-rack-page) with it, so TURRETS still names that tab. */
+  /**
+   * Hides each turret whose chain shows the deep settings of a module (they stand in the first place of its rack).
+   * The element stays with its tab (data-rack-page), so TURRETS still names that tab. Why: the deep settings need
+   * the space.
+   */
   private hideTurrets(): void {
     LINES.forEach((n) => [`M7886.${n}`, `M755.${n}`].forEach((m) => this.el.querySelector(`[data-coms="${m}"]`)?.closest('.ir-slot')?.classList.toggle('coms-deep-hide', this.deepChain.has(n))));
   }
 
-  /** What each module last drew, in order. */
+  /** What each module last drew, in order. Why: mount() swaps only the changed ones. */
   private parts: string[] = [];
   /**
-   * Put the modules up, swapping only the ones that changed (user, 2026-12-05: "every time I click a button on the
-   * intercom the intercom matrix pops in and redraws itself"): a whole new bay came in without the rack's
-   * .rack-spill (the MATRIX on the next tab) and showed until the rack fitted again. A swapped module keeps its
-   * place on its tab; the rack's blank panels stay.
+   * Puts the modules up, and swaps only the ones that changed.
+   *
+   * Why: the user asked for it (user, 2026-12-05: "every time I click a button on the intercom the intercom matrix
+   * pops in and redraws itself"). A whole new bay came in without the rack's .rack-spill (the MATRIX on the next
+   * tab) and showed until the rack fitted again. A swapped module keeps its place on its tab, and the blank panels
+   * of the rack stay.
    */
   private mount(parts: string[]): void {
-    this.els = null; // paint() looks its lamps and bars up again
+    this.els = null; // paint() finds its lamps and bars again.
     const ifb = this.opts.part === 'ifb';
     const host = ifb ? this.el : this.el.firstElementChild;
     const kids = host ? Array.from(host.children).filter((c) => !c.classList.contains('rack-blank')) : [];
-    // a part can be more than one module (a turret and its TALLY): its elements counted, each part swapped whole
+    // A part can be more than one module (a turret and its TALLY): count its elements, and swap each part whole.
     const els = parts.map(pieces);
     if (!host || (!ifb && !host.classList.contains('coms-bay')) || this.parts.length !== parts.length
       || kids.length !== els.reduce((a, e) => a + e.length, 0) || els.some((e, i) => pieces(this.parts[i]!).length !== e.length)) {
@@ -921,13 +1033,14 @@ export class ComsView {
       const old = kids.slice(from, from + n);
       const t = document.createElement('template');
       t.innerHTML = h;
-      // each in the old one's place in the fitted rack, not a change of the rack (no fit follows)
+      // Each goes in the place of the old one in the fitted rack. This is not a change of the rack (no fit follows).
       Array.from(t.content.children).forEach((nu, k) => swapPiece(old[k]!, nu));
-      this.drawn = null; // its lamps painted again
+      this.drawn = null; // Paint its lamps again.
     });
     this.parts = parts;
   }
 
+  /** Handles a click on a key, a crosspoint, a screw or a jump. Why: the keys and the matrix. */
   private click(e: Event): void {
     if (rxScrewClick(e)) return;
     const j = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-jump]');
@@ -935,7 +1048,8 @@ export class ComsView {
       // the INTERCOM's tab by the address (lower-unit-switcher.ts: #coms, #coms-2; the skin after the /)
       const skin = location.hash.slice(1).split('/')[1];
       const page = +j.dataset.comsJump!;
-      // the rack it is in turns its tab, top or bottom (user, 2026-12-06: "in APK mode, matrix and panels toggles should
+      // the rack it is in turns its tab, top or bottom (user, 2026-12-06: "in APK mode, matrix and panels toggles
+      // should
       // work on the top rack or bottom rack"): the switcher takes it when the view is on a rack of its own
       const ev = new CustomEvent('xtm-view-page', { cancelable: true, detail: { view: 'coms', page: page - 1 } });
       if (!window.dispatchEvent(ev)) return;
@@ -954,7 +1068,8 @@ export class ComsView {
     } else if (mod.startsWith('M7886.')) {
       const n = +mod.slice(6);
       if (key === 'mic_on' || key === 'mic_off') coms.set({ stn: { n, mic: key === 'mic_on' } });
-      // TALKBACK is momentary: a pointer holds it (drag()), the keyboard while Space / Enter is down (the keydown below)
+      // TALKBACK is momentary: a pointer holds it (drag()), the keyboard while Space / Enter is down (the keydown
+      // below)
     } else if (mod.startsWith('M755.')) {
       // FLICK from the keyboard (a pointer flicks on pointerdown, drag())
       if (key === 'flick' && (e as MouseEvent).detail === 0) flick(t.closest('.coms-mod')?.querySelector<HTMLElement>('.coms-tally') ?? null);
@@ -977,7 +1092,7 @@ export class ComsView {
     this.render();
   }
 
-  /** a crosspoint's level, a step of `d` dB */
+  /** Changes the level of a crosspoint by `d` dB (and sets it on). Why: the wheel on the matrix. */
   private nudge(x: HTMLElement, d: number): void {
     const cur = coms.xp(x.dataset.src!, x.dataset.dst!);
     const db = Math.max(-60, Math.min(10, Math.round((cur.db + d) * 2) / 2));
@@ -986,6 +1101,7 @@ export class ComsView {
     x.classList.add('connected');
   }
 
+  /** Turns a knob to position t (0 … 1) and sends the value in 0.5 dB steps. Why: drag and wheel on a knob. */
   private turn(knob: HTMLElement, t: number): void {
     const k = knobOf(knob.dataset.irMod!, knob.dataset.irKey!);
     if (!k) return;
@@ -996,6 +1112,10 @@ export class ComsView {
     knob.title = `${k.k.label} ${dB(v)} dB`;
   }
 
+  /**
+   * Handles a pointer down: FLICK, TALKBACK and other held keys, and the drag of a knob or of a crosspoint's level.
+   * Why: the keys that are held and the knobs.
+   */
   private drag(e: PointerEvent): void {
     // a TALLY's FLICK: the lamp blinks while held (it needs no TAP)
     const fk = (e.target as HTMLElement).closest<HTMLElement>('button[data-ir-key="flick"][data-ir-mod^="M755."]');
@@ -1052,6 +1172,7 @@ export class ComsView {
     el.addEventListener('pointercancel', up, { once: true });
   }
 
+  /** Handles the wheel on a knob or a crosspoint. Why: a fine change of level. */
   private wheel(e: WheelEvent): void {
     if (!coms.online) return;
     const x = (e.target as HTMLElement).closest<HTMLElement>('[data-xp]');
@@ -1063,7 +1184,7 @@ export class ComsView {
     if (k) this.turn(knob!, toT(k.k, k.get()) + (e.deltaY < 0 ? 0.03 : -0.03));
   }
 
-  /** Each frame the tab shows: the lamps and the bars. */
+  /** Paints the lamps and the bars each frame that the tab shows. Why: the meters and keys follow the Tap. */
   private paint(): void {
     const s = coms.s, on = coms.online;
     const hot = (db: number | undefined) => (db ?? -120) > -50;
@@ -1092,8 +1213,12 @@ export class ComsView {
     for (const { e, key } of els.dst) bar(e, s.dst_dbfs[key]);
   }
 
-  /** The lamps and bars paint() writes, looked up once per mount (not ten times a second); dropped when a module is swapped. */
+  /**
+   * The lamps and bars that paint() writes, found once for each mount (not ten times a second), and cleared when a
+   * module is swapped. Why: speed.
+   */
   private els: { lamps: { e: HTMLElement; mod: string; key: string }[]; src: { e: HTMLElement; key: string }[]; dst: { e: HTMLElement; key: string }[] } | null = null;
+  /** Finds the lamps and bars that paint() writes. Why: `els`. */
   private paintEls(): NonNullable<ComsView['els']> {
     if (this.els && this.els.lamps.every((l) => l.e.isConnected)) return this.els;
     const lamps: { e: HTMLElement; mod: string; key: string }[] = [];
@@ -1106,7 +1231,10 @@ export class ComsView {
     return (this.els = { lamps, src: bars('[data-src-bar]', 'srcBar'), dst: bars('[data-dst-bar]', 'dstBar') });
   }
 
-  /** What a COMS control is on the Audio Tap, for the card a resting pointer opens (src/app/api-hover.ts). */
+  /**
+   * Gives what a COMS control is on the Audio Tap, for the card that a resting pointer opens (src/app/api-hover.ts).
+   * Why: each control shows its API.
+   */
   private apiOf(el: Element): ApiTarget | null {
     if (!this.el.contains(el) || onChain(el)) return null;
     const h = el as HTMLElement;

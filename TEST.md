@@ -1,38 +1,51 @@
 # Test: INTERCOM (COMS)
 
-The talk buses: M451 talkback, eight M7887 coms lines, the IFBs, the MATRIX, two test VUs and MICROCOM III.
+The talk buses: the M451 talkback, eight M7887 coms lines, eight M7880 panels, eight M7886 turrets with their chains
+and tallies, the IFBs, the MATRIX, two test VUs and MICROCOM III.
 
-## Automated
+## Automated test
 
-From the XTM ([XTM.WBSps.ca](https://github.com/WardBeckSystems/XTM.WBSps.ca), where this repo is a submodule):
+Run this command in the XTM ([XTM.WBSps.ca](https://github.com/WardBeckSystems/XTM.WBSps.ca), where this repository
+is a submodule):
 
 ```sh
 node tools/module-test.mjs COMS.WBSps.ca
 ```
 
-It runs what [test/module-test.json](test/module-test.json) lists:
+The command uses [test/module-test.json](test/module-test.json). It checks these items:
 
-- links: every link in this repo's Markdown and HTML resolves, files tracked by git, `#anchors` on their headings
-- rust: `cargo test` of `wbs-coms` in the Audio Tap's checkout
-- browser: the XTM built and opened headless, INTERCOM pressed: at least 10 modules; M451, M7887, MATRIX shown; no part spilling out of a module, no script error
-- browser: the XTM built and opened headless, MONITORING → IFB pressed: at least 8 modules; IFB 1, IFB 8 shown; no part spilling out of a module, no script error
-- api (when the Tap answers on :8467, GET only): `/api/coms`, `/api/microcom` answer 200 JSON with the listed keys
+| Check | What it checks |
+|---|---|
+| Links | Each link in the Markdown and HTML of this repository goes to a file that git tracks, and each `#anchor` to a heading |
+| `cargo test -p wbs-coms` | The crosspoints and the keys (no feedback through a COMS output). The IFB interrupt order. The devices list. Eight IFBs, each with a return. The M7880 and M7886 keys. Each panel its own endpoint. The mix-minus of each kind, and the own CUE inputs. The chain of each turret. The load of an old save. Each parameter reads a value and its body parses. |
+| The XTM, headless, on INTERCOM | At least 10 modules; M451, M7887 and MATRIX show; no part goes out of a module; no script error |
+| The XTM, headless, on MONITORING → IFB | At least 8 modules; IFB 1 and IFB 8 show; no part goes out of a module; no script error |
+| `GET /api/coms`, `GET /api/microcom` (only when the Tap answers on :8467) | 200 JSON with the listed keys |
 
-Exit 0: every part passed or was skipped. A failure says why under the summary table; the screenshot is in the scratch folder.
+Exit 0: each part passed or was skipped. A failure tells why under the summary table; the screenshot is in the
+scratch folder.
 
-## By hand
+## Test by hand
 
 Start the Audio Tap (`http://localhost:8467`) and open the XTM.
 
-1. Open INTERCOM. Pick the OPERATOR mic on the M451; hold TB 1: the operator is heard on talkback bus 1 (its bar moves), ALL sends to every bus.
-2. Press SLATE: the 25 Hz slate tone goes out 20 dB under nominal.
-3. On an M7887 click the red screen, type a name on the dot keyboard, Enter: the name shows on its strips, the IFB lists and the MATRIX.
-4. Press TALK to another line's cell: the RX / TX lamps light; LISTEN hears it.
-5. On the MATRIX click a cell: on / off; wheel: its level; double-click: 0 dB.
-6. Open MONITORING → IFB. Assign an INTERRUPT ORDER input; talk on it: the gate lamp and INTERRUPT light and the program dips.
-7. On the second tab click MICROCOM III and type (Alt+1 … Alt+0 = F1 … F10); the status panel says which Matrix Engine runs.
+1. Open INTERCOM. Pick the OPERATOR mic on the M451. Hold TB 1: make sure that the operator is heard on talkback
+   bus 1 (its bar moves). ALL sends to each bus.
+2. Push SLATE: make sure that the 25 Hz slate tone goes out 20 dB under nominal.
+3. On an M7887, click the red screen, type a name on the dot keyboard and push Enter. Make sure that the name shows
+   on its strips, the IFB lists and the MATRIX.
+4. Push TALK in the cell of another line: make sure that the RX / TX lamps come on. LISTEN hears it.
+5. On the MATRIX, click a cell: on / off. Wheel: its level. Double-click: 0 dB.
+6. Open MONITORING → IFB. Set an INTERRUPT ORDER input and talk on it. Make sure that the gate lamp and INTERRUPT
+   come on and that the program goes down.
+7. On a TURRETS tab, push MIC ON: make sure that the M755 lamp is red. Hold TALKBACK: the lamp is yellow.
+8. On the second tab, click MICROCOM III and type (Alt+1 … Alt+0 = F1 … F10). The status panel tells which Matrix
+   Engine runs.
+
+Last test by hand: none recorded.
 
 ## Links
 
-[.github/workflows/links.yml](.github/workflows/links.yml) checks every Markdown link on each push, pull request and weekly
-(two at a time; a 429 counts as fine). Outside links from here: add `--external` to the command above.
+[.github/workflows/links.yml](.github/workflows/links.yml) checks each Markdown link on each push, on each pull
+request and each week (two at a time; a 429 counts as a pass). For the links to other sites, add `--external` to the
+command above.

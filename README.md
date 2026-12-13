@@ -1,43 +1,80 @@
 # COMS.WBSps.ca
 
-The COMS rack of the Ward-Beck XTM, shown as **INTERCOM** (the footer's INPUTS drop-up): the talk buses. An operator
-mic, the keys that route it, the coms lines, the headphone interrupts and the party bus, every crosspoint and send
-level adjustable.
+The COMS rack of the Ward-Beck XTM, shown as **INTERCOM** (the footer's INPUTS drop-up): the talk buses. It has an
+operator mic, the keys that route it, the coms lines, the panels, the announcer turrets, the headphone interrupts and
+the party bus. Each crosspoint and send level can be adjusted.
+
+## Controls
 
 | Module | |
 |---|---|
 | **M451 Talkback** (1977) | OPERATOR and PRODUCER mics (MXL receivers), each heard only while its key is in (the M451's muting switches); THRESHOLD of its 5:1 compressor (1 ms attack, 1 s release), LEVEL; SLATE, the 25 Hz slating oscillator 20 dB under nominal; the routing keys TB 1 … 4, PARTY, and ALL (every bus at once) |
 | **M7887 Coms Line** ×8 | a coms line's (its own model no., not the console's M494; still addressed …/M494.n) receiver (what comes back) and transmitter (`wbs-coms-line1` …). The red screen at the top shows its name, else what it receives; a click names it on the QWERTY dot keyboard (T9 offers the lines' names and what they receive; kept in this browser; the name goes on its strips, the IFB lists and the MATRIX). Under it TALK and CUE LEVEL (the RX and TX lamps at their top right) and CUE (PROGRAM down the line); below, the intercom keys in three rows of three, a cell per coms line and the ninth ALL (every other line at once): the upper key TALK to that line, the lower LISTEN to it, the line's own cell white (PARTY above, TALK: the M451 down the line, below). Each row has a red name strip above and a yellow number strip under; a click on a yellow cell writes your own label there (Enter keeps it, Escape leaves it; kept in this browser) |
-| **IFB** ×2 | the headphone interrupt, drawn in the Monitoring rack after the M475As (`ComsView(el, { part: 'ifb' })`): a PROGRAM receiver; INTERRUPT ORDER, five inputs, each a red screen (click or right click assigns it: the buses, TALK, PROGRAM, the lines, the router's MXL67s) with a gate lamp lit while it is open, the first open one heard; how far the program goes DOWN while it talks (down in 10 ms, back in 0.5 s); the INTERRUPT lamp. Out as `wbs-coms-ifb1` / `2`, two channels |
-| **MATRIX** (three wide) | the router's own crosspoint buttons: sources TALK, PROGRAM, LINE 1 … 8 and, under ROUTER, the router's transmitters MXL67-1 … 6 down; destinations TB 1 … 4, LINE 1 … 8, PARTY across; a lit cell is on, its send level in it. Click: on / off; wheel or drag: the level; double-click: 0 dB. PROGRAM's (cue) receiver under it |
+| **M7880 Panel** ×8 | PANELS tabs: the wide line panel, PNL n, five modules wide, each part twice the size; its own receiver (`pnl<n>`), CUE input (`pnlcue<n>`) and transmit (`wbs-coms-pnl<n>`), with the keys of the M7887 on its own PNL n |
+| **M755 Tally** ×8 | beside each turret: one big lamp (green: mic off; red: mic on; yellow: TALKBACK held) and FLICK (it blinks the lamp while held, three blinks at least). Its lamps are IS-07 tallies |
+| **IFB** ×8 | the headphone interrupt, drawn in the Monitoring rack after the M475As (`ComsView(el, { part: 'ifb' })`): a PROGRAM receiver; INTERRUPT ORDER, five inputs, each a red screen (click or right click assigns it: the buses, TALK, PROGRAM, the lines, the router's MXL67s) with a gate lamp lit while it is open, the first open one heard; how far the program goes DOWN while it talks (down in 10 ms, back in 0.5 s); the INTERRUPT lamp; a RETURN receiver (`ret<n>`, the talent's talkback) with its lamp. Out as `wbs-coms-ifb1` … `8`, two channels |
+| **MATRIX** ×2 (five wide each) | the 32ME's kind of screen: sources TALK, PROGRAM, LINE 1 … 8, PNL 1 … 8, STN 1 … 8 and, under ROUTER, the router's transmitters MXL67-1 … 6 down; destinations TB 1 … 4, LINE 1 … 8, PNL 1 … 8, STN 1 … 8, PARTY, IFB 1 … 8, AUX 1 … 4, ZONE 1 … 16 across, in groups; a lit cell is on, its send level in it. Click: on / off; wheel or drag: the level; double-click: 0 dB. PROGRAM's (cue) receiver under it |
 | **VU** ×2, Test Meters | two edgewise VUs each (the M466M / M467 movement), on any point of the intercom: a bus, a line's RX (what comes back) or TX (what goes down it), TALK, PROGRAM, the IFBs, the router's transmitters. The red screen over each says what it reads; a click picks (kept in this browser). 0 VU = −18 dBFS |
-| **M7886 Announcer Turret** ×8, each with its mic chain | TURRETS tabs, a rack per turret: the turret (four wide; MIC ON / OFF, TALKBACK, SPEAKER and HEADSET levels, its mic picked at the RX lamp) then its mic's processing, the insert racks' own modules and DSP: **M462B** EQ → **M466** compressor (its **M466M** meter beside it) → **M467** gate, ids `M462B.41` / `M466.41` / `M467.41` for TURRET 1 … `.48` for TURRET 8 (user, 2026-12-10: "turret then channel of processing for the microphone"). The Tap wires them by itself (`wire_chains`: the turret's raw mic out on `wbs-coms-stnin<n>`, each module fed by the one before, `/api/racks`; a module already receiving something is left alone) and hears the turret's mic from the M467's output (`wbs-rack-m467-4n`) while the chain runs, dry while it does not; each module's IN key is its bypass. `GET /api/coms` `stn[i].chain`, `stn[i].chain_live` |
-| **MICROCOM III** (four wide) | the MicroCOM III Assignment Software of [Microcom-Simulator](https://github.com/WardBeckSystems/Microcom-Simulator) (submodule `Microcom-Simulator/`, `src/mc3`) on its 80 × 25 screen; click it to type (Alt+1 … Alt+0 = F1 … F10). Its matrix engine (32 productions × 64 ports) runs in the Tap ([Microcom-Simulator](https://github.com/WardBeckSystems/Microcom-Simulator) `rust/`, `/api/microcom`: the software's WebSocket carried over HTTP, open / send / poll / close); without the Tap the simulator's own engine runs in this browser. The software's status panel says which ("Matrix Engine:") |
+| **M7886 Announcer Turret** ×8, each with its mic chain | TURRETS tabs, a rack per turret: the turret (four wide; MIC ON / OFF, TALKBACK, SPEAKER and HEADSET levels, its mic picked at the RX lamp) then its mic's processing, the insert racks' own modules and DSP: **M467** gate → **M462B** EQ → **M466** compressor (its **M466M** meter beside it), ids `M467.41` / `M462B.41` / `M466.41` for TURRET 1 … `.48` for TURRET 8 (user, 2026-12-10: "turret then channel of processing for the microphone"). The Tap wires them by itself (`wire_chains`: the turret's raw mic out on `wbs-coms-stnin<n>`, each module fed by the one before, `/api/racks`; a module already receiving something is left alone) and hears the turret's mic from the M466's output (`wbs-rack-m466-4n`) while the chain runs, dry while it does not; each module's IN key is its bypass. `GET /api/coms` `stn[i].chain`, `stn[i].chain_live` |
+| **MICROCOM III** (four wide) | the MicroCOM III Assignment Software of [Microcom-Simulator](https://github.com/WardBeckSystems/Microcom-Simulator) (submodule `Microcom-Simulator/`, `src/mc3`) on its 80 × 25 screen; click it to type (Alt+1 … Alt+0 = F1 … F10). Its matrix engine (150 productions × 64 ports, production n is venue n) runs in the Tap ([Microcom-Simulator](https://github.com/WardBeckSystems/Microcom-Simulator) `rust/`, `/api/microcom`: the software's WebSocket carried over HTTP, open / send / poll / close); without the Tap the simulator's own engine runs in this browser. The software's status panel says which ("Matrix Engine:") |
 
-Every bus is an MXL flow (`wbs-coms-tb1` … `tb4`, `wbs-coms-party`), there for the router and every receiver. The
-[Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) does the audio
-(`rust/`, `GET` / `POST /api/coms`); rest the pointer on any key, knob or cell for its API call.
-Without the Tap the modules are drawn in colour, nothing lit. Polled and drawn only while on screen.
+Each bus is an MXL flow (`wbs-coms-tb1` … `tb4`, `wbs-coms-party`) for the router and each receiver. The
+[Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) does the audio (`rust/`). Rest the
+pointer on a key, knob or cell to see its API call. Without the Tap, the modules show in colour with nothing lit. The
+face polls and draws only while it is on screen.
 
 The second tab: ← PANELS, the MATRIX, the two VUs and MICROCOM III, ten modules.
 
-`web/index.ts` draws and drives the rack (the panel parts are the XTM's `src/modules/insert-rack.ts`, the screens and
-keyboard its `src/views/xtm/lib/` dot matrix), `web/coms.ts` polls the TAP, `web/mc3.ts` runs MICROCOM III, `web/coms.css` the MATRIX, the strips and the screen.
 Clone with `--recursive` (or `git submodule update --init`) for `Microcom-Simulator/`.
 
-## Parameters
+## API
 
-Every setting of the rack is declared in the Tap's parameter registry (`rust/src/plugin.rs` `params()`, `GET /api/params?module=coms`): `coms/talkback/op`, `coms/xp/talk/tb1/on`, `coms/ifb/2/order/1`, `coms/stn/3/mic`: about 2,700, every MATRIX crosspoint included. Each is an NMOS IS-07 tally and an IS-12 object of the same path, and the XTM's API card names it.
-
-## Layout
-
-The face and the engine go together, one repo:
-
-| | |
+| Call | Fields |
 |---|---|
-| `web/` | the XTM face, mounted in [XTM.WBSps.ca](https://github.com/WardBeckSystems/XTM.WBSps.ca) as `COMS.WBSps.ca/` |
-| `rust/` | the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) plugin (crate `wbs-coms`, `/api/coms`), mounted in the Tap as `modules/COMS.WBSps.ca/` and built in its workspace (it plugs into the Tap's `plugin/` contract) |
+| `GET /api/coms` | Everything: the receivers, the keys, the crosspoints, the levels, the meters, the flows |
+| `POST /api/coms` | `{rx: {op\|prod\|program\|line1…8\|pnl1…8\|stn1…8\|ifb1…8\|cue1…8\|pnlcue1…8\|ret1…8: flow}}` · `{op_talk\|prod_talk\|slate: bool}` · `{threshold_db: -40…0}` · `{level_db: -20…10}` · `{xp: {src, dst, on?, db?: -60…10}}` · `{all: bool}` · `{ifb: {n: 1…8, order?: [5 inputs], slot?: 1…5, input?, depth_db?: -40…0}}` · `{stn: {n: 1…8, mic?, talkback?, spk_db?\|hs_l_db?\|hs_r_db?: -60…10}}` |
 
-Test procedure and link check: [TEST.md](TEST.md).
+The Tap keeps the settings in `coms.json` beside its log.
+
+### Parameters
+
+Each setting of the rack is in the Tap's parameter registry (`rust/src/plugin.rs` `params()`,
+`GET /api/params?module=coms`): `coms/talkback/op`, `coms/xp/talk/tb1/on`, `coms/ifb/2/order/1`, `coms/stn/3/mic`:
+about 2,700, with each MATRIX crosspoint. Each is an NMOS IS-07 tally and an IS-12 object with the same path, and the
+XTM's API card names it.
+
+## Files
+
+The face and the engine are in one repository. `web/` is the XTM face, mounted in
+[XTM.WBSps.ca](https://github.com/WardBeckSystems/XTM.WBSps.ca) as `COMS.WBSps.ca/`. `rust/` is the
+[Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) plugin (crate `wbs-coms`, `/api/coms`),
+mounted in the Tap as `modules/COMS.WBSps.ca/` and built in its workspace (it plugs into the Tap's `plugin/`
+contract).
+
+| File | Job |
+|---|---|
+| `rust/src/lib.rs` | The names of the matrix, the rack's state, `GET`/`POST /api/coms` and the devices list |
+| `rust/src/engine.rs` | The 48 kHz engine: the M451, the matrix, the turrets, the IFBs and the output flows |
+| `rust/src/inputs.rs` | The receivers: an MXL flow or a sound card input (parec) |
+| `rust/src/chain.rs` | The turrets' processing chains: their modules, their wiring over `/api/racks`, their output |
+| `rust/src/store.rs` | The settings in `coms.json`, and the load of an old layout |
+| `rust/src/plugin.rs` | The plugin for the Tap host: the route, the signal path and the parameters |
+| `rust/build.rs` | Writes the plugin's endpoint catalogue |
+| `web/index.ts` | The face: the modules of the rack, their clicks and their lamps |
+| `web/coms.ts` | The face's state: the poll of `GET /api/coms` and the `POST`s |
+| `web/names.ts` | The names on the faces: the user's names, the zone names, the matrix groups |
+| `web/test-points.ts` | The points that the TEST VUs read |
+| `web/mc3.ts` | MICROCOM III: the screen and the venues |
+| `web/mc3-socket.ts` | The WebSocket of the MICROCOM engine over the Tap's HTTP |
+| `web/coms.css` | The face's styles: the MATRIX, the strips and the screen |
+| `test/module-test.json` | The checks for `tools/module-test.mjs` (see [TEST.md](TEST.md)) |
+
+The panel parts come from the XTM's `src/modules/insert-rack.ts`; the screens and the keyboard from its
+`src/views/xtm/lib/` dot matrix; the chain faces (M462B, M466, M466M, M467) through the shell's
+`src/modules/insert-faces.ts`.
+
+## Licence
+
+Licensed under the Apache License 2.0 (see LICENSE and NOTICE). © 2016 Tony Kuzub, contributor and maintainer.
 
 Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
