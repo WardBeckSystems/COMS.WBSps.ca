@@ -153,20 +153,6 @@ export function screen(x0: number, y0: number, x1: number, y1: number, cells: st
   return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title || cells.join(' · '))}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
 /**
- * Gives a dot-matrix window of two lines: `text` broken after `per` characters (at a space when there is one). Why:
- * the user asked for it (user, 2026-12-06: "I think we can afford 2 lines of 8").
- */
-function screen2(x0: number, y0: number, x1: number, y1: number, text: string, title: string, per = 8, ink: 'red' | 'yellow' = 'yellow'): string {
-  const t = dmText(text).trim();
-  let cut = t.length > per ? t.lastIndexOf(' ', per) : t.length;
-  if (cut <= 0) cut = Math.min(per, t.length);
-  const rows = [t.slice(0, cut).trim(), t.slice(cut).trim().slice(0, per)];
-  const vbh = 21, vbw = windowVbw(x0, y0, x1, y1, vbh, per * 6.2 + 2);
-  const on = ink === 'yellow' ? DM_YELLOW : '#ff3b2f', off = ink === 'yellow' ? '#2a2304' : '#1b1a1a';
-  const dots = rows.map((r, i) => spreadLine(r.padEnd(per, ' '), vbw, 1 + i * 10.5, on, off)).join('');
-  return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title)}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
-}
-/**
  * Gives a yellow (or red) window of one line, up to `per` characters, its letters two rows tall: the turret's name
  * (user, 2026-12-13: "this should be one line 16 chars 2 tall"). Why: a name of sixteen read as one line, not spread
  * over two.
@@ -437,7 +423,9 @@ const m494WideExtra = (n: number) => {
   const rx = coms.s.rx[`pnl${n}` as RxSlot];
   const input = coms.online ? (rx?.label || rx?.flow || '-') : 'NO TAP';
   const name = names[`PNL${n}`]; // the M7880 panel's own name (user, 2026-12-09: "the announcer turrets and the panels and the intercoms are all different panels")
-  return screen2(100, 127, 200, 113, name ?? input, `PANEL ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 8)
+  // one line of eight letters the window's whole height (it was two small rows), as the turret's name; nothing
+  // received shows PANEL n, not a lone dash (user, 2026-12-13: "ditto here big letters")
+  return screen(100, 127, 200, 113, [name ?? (input === '-' ? `PANEL ${n}` : input)], `PANEL ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 8, 'yellow')
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="PNL${n}" data-coms-max="16" role="button" tabindex="0"`)
     + [0, 1, 2].map((k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3), x0 = WCELL * 3 * k + 1.2, x1 = WCELL * 3 * (k + 1) - 1.2;
@@ -585,7 +573,8 @@ const topExtra = (n: number) => {
   const rx = coms.s.rx[`line${n}` as RxSlot];
   const input = coms.online ? (rx?.label || rx?.flow || '-') : 'NO TAP';
   const name = names[`LINE${n}`];
-  return screen(2.5, 125.5, 38.1, 120.5, [(name ?? input).slice(0, 10)], `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 10, 'yellow')
+  // LINE n when nothing is received, not a lone dash (user, 2026-12-13: "ditto here big letters")
+  return screen(2.5, 125.5, 38.1, 120.5, [(name ?? (input === '-' ? `LINE ${n}` : input)).slice(0, 10)], `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 10, 'yellow')
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
     + cueScreen('LINE', n, 14, CUE_Y + 2.6, 37.6, CUE_Y - 2.6)
     + rxHit('LINE', n, 6.4, 120, 15.4, 109);
@@ -595,7 +584,8 @@ const m494Extra = (n: number) => {
   const rx = coms.s.rx[`line${n}` as RxSlot];
   const input = coms.online ? (rx?.label || rx?.flow || '-') : 'NO TAP';
   const name = names[`LINE${n}`];
-  return screen(2.5, 125.5, 38.1, 120.5, [(name ?? input).slice(0, 10)], `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 10, 'yellow')
+  // LINE n when nothing is received, not a lone dash (user, 2026-12-13: "ditto here big letters")
+  return screen(2.5, 125.5, 38.1, 120.5, [(name ?? (input === '-' ? `LINE ${n}` : input)).slice(0, 10)], `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 10, 'yellow')
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
     // the page shown: its names screen (a tap steps to the next page), and its tape (the labels follow the page: the
     // tape of cell i is kept as LINE<n>.<page>.<j>, as when the pages were rows)
