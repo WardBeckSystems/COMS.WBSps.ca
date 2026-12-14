@@ -160,6 +160,19 @@ function screen2(x0: number, y0: number, x1: number, y1: number, text: string, t
   return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title)}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
 /**
+ * Gives a yellow (or red) window of one line, up to `per` characters, its letters two rows tall: the turret's name
+ * (user, 2026-12-13: "this should be one line 16 chars 2 tall"). Why: a name of sixteen read as one line, not spread
+ * over two.
+ */
+function screenTall(x0: number, y0: number, x1: number, y1: number, text: string, title: string, per = 16, ink: 'red' | 'yellow' = 'yellow'): string {
+  const t = dmText(text).trim().slice(0, per);
+  const vbh = 19.5, vbw = windowVbw(x0, y0, x1, y1, vbh, per * 6.2 + 2);
+  const on = ink === 'yellow' ? DM_YELLOW : '#ff3b2f', off = ink === 'yellow' ? '#2a2304' : '#1b1a1a';
+  const pitch = Math.max(6.2, (vbw - 2) / per), x = (vbw - pitch * per) / 2 + 1.6;
+  const dots = [...t.padEnd(per, ' ')].map((c, i) => renderDotMatrix(c, x + i * pitch, 1, 1, on, off, DM_TALL * 2, DM_R)).join('');
+  return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title)}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
+}
+/**
  * The labels and tape of the strips, by strip cell, kept in this browser (src/modules/masking-tape.ts). Why: the
  * user asked for it (user, 2026-12-06: "red orange yellow and the colours"; 2026-12-07: "randomly torn piece of
  * MASKING TAPE", "COLOURS", "TEXT", "a pencil").
@@ -502,7 +515,7 @@ const stnExtra = (n: number) => {
   return `<div class="coms-grille" style="${box(9, 118, 93, 50)}" aria-hidden="true"></div>`
     // Yellow = the label of the user: click it to name the turret (user, 2026-12-09: "if its yellow you can change the
     // name"). It is its own name (STN n), not the name of its line.
-    + screen2(100, 127, 160, 118, name || `TURRET ${n}`, `M7886 turret ${n}${name ? `: ${name}` : ''} (click: name it)`, 8)
+    + screenTall(100, 127, 160, 118, name || `TURRET ${n}`, `M7886 turret ${n}${name ? `: ${name}` : ''} (click: name it)`, 16)
       .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="STN${n}" data-coms-max="16" role="button" tabindex="0"`)
     + rxHit('STN', n, 138, 117.5, 152, 105)
     // A piece of masking tape four rows tall over the badge (user, 2026-12-10: "the turret needs a 4 row piece of tape
