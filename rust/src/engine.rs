@@ -110,6 +110,8 @@ fn worker() {
     let dropouts = wbs_rackio::dropouts::counter("coms");
     let mut clock = Instant::now();
     let mut tries = Instant::now() - Duration::from_secs(10);
+    // The next router / endpoint return to try to open (see REOPENS).
+    let mut cursor = 0usize;
     let (mut env, mut phase) = (0.0f64, 0.0f64);
     let (atk, rel) = (1.0 - (-1.0 / (0.001 * RATE as f64)).exp(), 1.0 - (-1.0 / (1.0 * RATE as f64)).exp());
     loop {
@@ -165,10 +167,21 @@ fn worker() {
                     }
                 }
                 g.errors = errs;
-                for i in rtr.iter_mut().chain(ep.iter_mut()).filter(|i| i.r.is_none()) {
-                    if let Some(r) = Reader::open(&i.src) {
-                        i.r = Some(r);
-                        i.restart();
+                // The router and endpoint returns not open yet: at most REOPENS of them a second, in turn. Why: an
+                // asleep endpoint (#38: it starts on its first want) never makes its flow, and each miss scans every
+                // MXL domain; 24 misses a second in this real-time thread got it killed by RLIMIT_RTTIME (SIGKILL).
+                const REOPENS: usize = 2;
+                let missing: Vec<usize> = rtr.iter().chain(ep.iter()).enumerate().filter(|(_, i)| i.r.is_none()).map(|(n, _)| n).collect();
+                if !missing.is_empty() {
+                    let start = missing.iter().position(|&n| n >= cursor).unwrap_or(0);
+                    for k in 0..REOPENS.min(missing.len()) {
+                        let n = missing[(start + k) % missing.len()];
+                        cursor = n + 1;
+                        let i = if n < rtr.len() { &mut rtr[n] } else { &mut ep[n - rtr.len()] };
+                        if let Some(r) = Reader::open(&i.src) {
+                            i.r = Some(r);
+                            i.restart();
+                        }
                     }
                 }
             }
