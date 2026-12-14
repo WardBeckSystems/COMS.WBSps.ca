@@ -104,20 +104,26 @@ const dmText = (t: string) => [...t.toUpperCase().replace(/[—–]/g, '-')].map
  * west"). The window is often wider than the text at its own spacing, so each character gets a wider place; the dots
  * keep their size. `vbw` is the width of the view box that has the shape of the window.
  */
-function spreadLine(line: string, vbw: number, y: number, on: string, off: string): string {
+function spreadLine(line: string, vbw: number, y: number, on: string | ((i: number) => [string, string]), off = ''): string {
   const pitch = Math.max(6.2, (vbw - 2) / Math.max(1, line.length));
   const x0 = (vbw - pitch * line.length) / 2 + 1.6;
-  return [...line].map((c, i) => renderDotMatrix(c, x0 + i * pitch, y, 1, on, off, DM_TALL, DM_R)).join('');
+  const ink = typeof on === 'function' ? on : () => [on, off] as [string, string];
+  return [...line].map((c, i) => { const [a, b] = ink(i); return renderDotMatrix(c, x0 + i * pitch, y, 1, a, b, DM_TALL, DM_R); }).join('');
 }
+/** The ink of a COMS screen. */
+type Ink = 'red' | 'yellow' | 'green';
+/** Gives the lit and unlit colours of an ink. */
+const inkDots = (ink: Ink): [string, string] => ink === 'yellow' ? [DM_YELLOW, '#2a2304'] : ink === 'green' ? [DM_GREEN, '#0f1a12'] : ['#ff3b2f', '#1b1a1a'];
 /** Gives the width of a view box with the shape of a window of `x0…x1` by `y0…y1` and the height `vbh`. Why: spreadLine fills that width. */
 const windowVbw = (x0: number, y0: number, x1: number, y1: number, vbh: number, least: number): number =>
   Math.max(least, vbh * Math.abs(x1 - x0) / Math.max(0.1, Math.abs(y1 - y0)));
 /**
  * Gives a dot-matrix window: `cells` names side by side (one per column), or one line of text. Red, or yellow for a
- * label of the user (user, 2026-12-05: "IF IT's YELLOW dot matrix it is a user label"). Why: each name and value on
- * the COMS faces.
+ * label of the user (user, 2026-12-05: "IF IT's YELLOW dot matrix it is a user label"). `ink` is one ink for the
+ * whole window or one for each cell: only the name of an open key goes green (user, 2026-12-13, "P4 PRTY P6" all green
+ * with PRTY alone lit: if it glows it goes). Why: each name and value on the COMS faces.
  */
-export function screen(x0: number, y0: number, x1: number, y1: number, cells: string[], title = '', width = 0, ink: 'red' | 'yellow' | 'green' = 'red', rows: 1 | 2 = 1): string {
+export function screen(x0: number, y0: number, x1: number, y1: number, cells: string[], title = '', width = 0, ink: Ink | Ink[] = 'red', rows: 1 | 2 = 1): string {
   // Each cell is `width` characters wide (the windows of a kind keep one size of letter).
   // one line of dots across the whole window: each cell centred in its `chars`, a space between cells, so the unlit
   // dots show in the blank space too (user, 2026-12-09: "the off dot matrix should display the blank space")
@@ -141,8 +147,9 @@ export function screen(x0: number, y0: number, x1: number, y1: number, cells: st
   const vbh = 10.5 * rows, vbw = windowVbw(x0, y0, x1, y1, vbh, lines[0].length * 6.2 + 2);
   // green: a TALK key under it is open (user, 2026-12-13: "when the user has a talkback key open it should change the
   // colour of the dots to green")
-  const on = ink === 'yellow' ? DM_YELLOW : ink === 'green' ? DM_GREEN : '#ff3b2f', off = ink === 'yellow' ? '#2a2304' : ink === 'green' ? '#0f1a12' : '#1b1a1a';
-  const dots = lines.map((line, r) => spreadLine(line, vbw, 1 + r * 10.5, on, off)).join('');
+  // the ink of the cell under character i (a cell is `chars` letters and a space)
+  const inkAt = (i: number): [string, string] => inkDots(Array.isArray(ink) ? ink[Math.min(ink.length - 1, Math.floor(i / (chars + 1)))] ?? 'red' : ink);
+  const dots = lines.map((line, r) => spreadLine(line, vbw, 1 + r * 10.5, inkAt)).join('');
   return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title || cells.join(' · '))}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
 /**
@@ -321,6 +328,8 @@ const cellTalking = (k: Kind, n: number, i: number): boolean => {
 };
 /** Gives the ink of the names screen over cells `is`: green while one of their TALK keys is open, else red. */
 const talkInk = (k: Kind, n: number, is: number[]): 'red' | 'green' => (is.some((i) => cellTalking(k, n, i)) ? 'green' : 'red');
+/** Gives the ink of each name over cells `is`: green only over an open TALK key (user, 2026-12-13: only the selected one). */
+const talkInks = (k: Kind, n: number, is: number[]): ('red' | 'green')[] => is.map((i) => (cellTalking(k, n, i) ? 'green' : 'red'));
 /** Gives what cell i is, in words (its default when not assigned). Why: the titles and the list of the pick. */
 const cellWhat = (k: Kind, n: number, i: number): string => {
   const m = CELLS[i]!, a = keyTarget(`${k}${n}`, i);
@@ -432,7 +441,7 @@ const m494WideExtra = (n: number) => {
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="PNL${n}" data-coms-max="16" role="button" tabindex="0"`)
     + [0, 1, 2].map((k) => {
       const ms = CELLS.slice(k * 3, k * 3 + 3), x0 = WCELL * 3 * k + 1.2, x1 = WCELL * 3 * (k + 1) - 1.2;
-      return screen(x0, WB.names + 6.2, x1, WB.names - 7.4, [0, 1, 2].map((j) => cellLabel('PNL', n, k * 3 + j)), '', 4, talkInk('PNL', n, [0, 1, 2].map((j) => k * 3 + j)), 2)
+      return screen(x0, WB.names + 6.2, x1, WB.names - 7.4, [0, 1, 2].map((j) => cellLabel('PNL', n, k * 3 + j)), '', 4, talkInks('PNL', n, [0, 1, 2].map((j) => k * 3 + j)), 2)
         + assignHits('PNL', n, k, x0, WB.names + 6.2, x1, WB.names - 7.4)
         // The tape is three lines tall (user, 2026-12-09: "masking tape should be 3 lines"): room to write who is on
         // the
@@ -590,7 +599,7 @@ const m494Extra = (n: number) => {
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
     // the page shown: its names screen (a tap steps to the next page), and its tape (the labels follow the page: the
     // tape of cell i is kept as LINE<n>.<page>.<j>, as when the pages were rows)
-    + ((k) => screen(BC - PAGE_HW, PG.names0, BC + PAGE_HW, PG.names1, [0, 1, 2].map((j) => cellLabel('LINE', n, k * 3 + j)), '', 4, talkInk('LINE', n, [0, 1, 2].map((j) => k * 3 + j)), 2)
+    + ((k) => screen(BC - PAGE_HW, PG.names0, BC + PAGE_HW, PG.names1, [0, 1, 2].map((j) => cellLabel('LINE', n, k * 3 + j)), '', 4, talkInks('LINE', n, [0, 1, 2].map((j) => k * 3 + j)), 2)
       + assignHits('LINE', n, k, BC - PAGE_HW, PG.names0, BC + PAGE_HW, PG.names1, true)
       + numbers(BC - PAGE_HW, PG.nums0, BC + PAGE_HW, PG.nums1, CELLS.slice(k * 3, k * 3 + 3).map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`)
         .replace('class="coms-nums"', 'class="coms-nums coms-nums3"'))(keyPage(`LINE${n}`))
