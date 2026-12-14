@@ -93,6 +93,13 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
 /* no glow: shrunk, a glow smears the dots into a red haze; brighter instead (user, 2026-12-12: "when the dots gets
    shrunk... they should get less glowy and brighter") */
 .coms-mod .coms-screen svg { display: block; width: 100%; height: 100%; filter: brightness(1.25) saturate(1.1); }
+
+/* Full-size letters (screenTall): the svg as tall as the screen and as wide as its text; a longer name scrolls to its
+   end and back, a shorter one sits in the middle (user, 2026-12-13: "never scale it down") */
+.coms-mod .coms-screen.coms-full { display: flex; align-items: stretch; justify-content: safe center; overflow: hidden; container-type: inline-size; }
+.coms-mod .coms-screen.coms-full svg { width: auto; height: 100%; flex: none; animation: coms-full-run 8s ease-in-out infinite alternate; }
+@keyframes coms-full-run { 0%, 15% { transform: translateX(0); } 85%, 100% { transform: translateX(min(0px, calc(100cqw - 100%))); } }
+@media (prefers-reduced-motion: reduce) { .coms-mod .coms-screen.coms-full svg { animation: none; } }
 .coms-mod .coms-yellow.coms-name:is(:hover, :focus-visible) { outline-color: rgba(255, 210, 31, 0.55); }
 /* the strip numbering the columns: a torn piece of masking tape per column (src/modules/masking-tape.ts) */
 .coms-mod .coms-nums {

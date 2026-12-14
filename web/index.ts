@@ -159,12 +159,13 @@ export function screen(x0: number, y0: number, x1: number, y1: number, cells: st
  * over two.
  */
 function screenTall(x0: number, y0: number, x1: number, y1: number, text: string, title: string, per = 16, ink: 'red' | 'yellow' = 'yellow'): string {
-  const t = dmText(text).trim().slice(0, per);
-  const vbh = 19.5, vbw = windowVbw(x0, y0, x1, y1, vbh, per * 6.2 + 2);
+  // Letters at full height always: the view box is as wide as the text, the svg as tall as the window, and a name
+  // longer than the window scrolls instead of shrinking (user, 2026-12-13: "TURRET 8" squeezed; "never scale it down")
+  const t = dmText(text).trim().slice(0, per) || ' ';
+  const vbh = 19.5, pitch = 12.4, vbw = t.length * pitch + 1.6; // dots 2 apart both ways: letters not squeezed
   const on = ink === 'yellow' ? DM_YELLOW : '#ff3b2f', off = ink === 'yellow' ? '#2a2304' : '#1b1a1a';
-  const pitch = Math.max(6.2, (vbw - 2) / per), x = (vbw - pitch * per) / 2 + 1.6;
-  const dots = [...t.padEnd(per, ' ')].map((c, i) => renderDotMatrix(c, x + i * pitch, 1, 1, on, off, DM_TALL * 2, DM_R)).join('');
-  return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title)}"><svg viewBox="0 0 ${vbw} ${vbh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
+  const dots = [...t].map((c, i) => renderDotMatrix(c, 2 + i * pitch, 1, 2, on, off, DM_TALL, DM_R)).join('');
+  return `<div class="coms-screen coms-full${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(x0, y0, x1, y1)}" title="${esc(title)}"><svg viewBox="0 0 ${vbw.toFixed(1)} ${vbh}" aria-hidden="true">${dots}</svg></div>`;
 }
 /**
  * The labels and tape of the strips, by strip cell, kept in this browser (src/modules/masking-tape.ts). Why: the
