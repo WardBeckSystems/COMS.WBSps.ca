@@ -74,6 +74,7 @@ import { mountMc3, setMcrVenue, venuePickerHtml } from './mc3';
 import { PANEL, popOutPanel, panelOut, onPanels, panelUrl } from '../../src/app/lower-unit-switcher';
 import { M462B, M466, m466m, M467, inY } from '../../src/modules/insert-faces';
 import type { InsertFace } from '../../src/modules/insert-rack';
+import { knobDragT, wheelT } from '../../src/modules/knob-drag';
 import { BUSES, dB, DEST_GROUPS, esc, GROUP_START, kindOf, names, nice, ROUTER_NAME, setName, SRC_GROUPS, whatIs, zonesNow } from './names';
 import { hiddenLive, keyPage, keyTarget, keyTargets, pageStep, PER_PAGE, setKeyPage, setKeyTarget } from './keys';
 import { onState } from '../../src/state/statebase';
@@ -1527,18 +1528,22 @@ export class ComsView {
     }
     const x = (e.target as HTMLElement).closest<HTMLElement>('[data-xp]');
     const knob = (e.target as HTMLElement).closest<HTMLElement>('.ir-knob[data-ir-mod]');
-    const el = x ?? knob;
+    const k = !x && knob ? knobOf(knob.dataset.irMod!, knob.dataset.irKey!) : null;
+    if (knob && k) {
+      // The drag law (src/modules/knob-drag.ts): up / down, 200 px for the sweep; a tap changes nothing.
+      knobDragT(e, knob, k.k, toT(k.k, k.get()), (t) => { this.dragging = true; this.turn(knob, t); }, (moved) => { this.dragging = false; if (moved) this.render(); });
+      return;
+    }
+    const el = x;
     if (!el) return;
     const y0 = e.clientY;
     let moved = false;
-    const k = knob ? knobOf(knob.dataset.irMod!, knob.dataset.irKey!) : null;
-    const start = k ? toT(k.k, k.get()) : coms.xp(x!.dataset.src!, x!.dataset.dst!).db;
+    const start = coms.xp(x!.dataset.src!, x!.dataset.dst!).db;
     let last = start;
     const move = (m: PointerEvent) => {
       if (!moved && Math.abs(y0 - m.clientY) < 3) return;
       if (!moved) { moved = true; this.dragging = true; el.setPointerCapture(e.pointerId); }
-      if (knob) this.turn(knob, start + (y0 - m.clientY) / 160);
-      else { const db = start + (y0 - m.clientY) / 4; if (Math.abs(db - last) >= 0.5) { this.nudge(x!, db - coms.xp(x!.dataset.src!, x!.dataset.dst!).db); last = db; } }
+      const db = start + (y0 - m.clientY) / 4; if (Math.abs(db - last) >= 0.5) { this.nudge(x!, db - coms.xp(x!.dataset.src!, x!.dataset.dst!).db); last = db; }
     };
     const up = () => {
       el.removeEventListener('pointermove', move);
@@ -1563,7 +1568,8 @@ export class ComsView {
     e.preventDefault();
     if (x) { this.nudge(x, e.deltaY < 0 ? 1 : -1); return; }
     const k = knobOf(knob!.dataset.irMod!, knob!.dataset.irKey!);
-    if (k) this.turn(knob!, toT(k.k, k.get()) + (e.deltaY < 0 ? 0.03 : -0.03));
+    const d = k ? wheelT(e, k.k) : 0;
+    if (k && d) this.turn(knob!, toT(k.k, k.get()) + d);
   }
 
   /** Paints the lamps and the bars each frame that the tab shows. Why: the meters and keys follow the Tap. */
