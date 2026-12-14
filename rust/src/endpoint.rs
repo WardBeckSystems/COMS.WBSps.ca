@@ -6,7 +6,7 @@
 //! User, 2026-12-13: "Each turret and each panel and each NMOS and each control should be a process there", "I would
 //! like one PID per thread". The matrix stays one worker (engine.rs): a mix needs every source in one place.
 //!
-//! What one endpoint does, each 5 ms:
+//! What one endpoint does, each 5 ms (an endpoint with no receiver rests: one pass each 80 ms, Tap #38):
 //! - It reads its receiver (an MXL flow or a sound card input), as the engine did before.
 //! - It picks the PCM receive (A) or its WebRTC backup leg (B) when the PCM stops (failover.rs, XTM.WBSps.ca#91).
 //! - A turret sends that raw mic to its chain (wbs-coms-stnin<n>: GATE → EQ → COMPRESSOR) and takes the chain's output
@@ -30,7 +30,7 @@ use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use wbs_mxl::MxlFlow;
-use wbs_rackio::{Reader, MAX_BLOCK};
+use wbs_rackio::{IdleWait, Reader, MAX_BLOCK};
 
 /// The kinds of endpoint, as their receiver slots name them (line1 …, pnl1 …, stn1 …). Why: the plan of a split Tap
 /// names the workers by these kinds (host/racks.toml).
@@ -186,6 +186,21 @@ fn report(v: &Value, link: Option<&Link>) -> bool {
     }
 }
 
+/// The pass of an endpoint with a receiver: 5 ms, as before. Why: the matrix reads each endpoint on a 5 ms clock.
+const ACTIVE_WAKE: Duration = Duration::from_millis(5);
+/// The pass of an endpoint with no receiver: one block of silence each 80 ms (under MAX_BLOCK, 100 ms, so the readers
+/// downstream do not skip ahead), as a resting rack module (racks worker.rs) and a resting place (venues mix.rs).
+const REST_WAKE: Duration = Duration::from_millis(80);
+
+/// Tells if an endpoint rests: no receiver of its own is open (no MXL reader, no sound card), no WebRTC backup leg is
+/// open, and the chain return of a turret carries nothing that has to be followed closely.
+///
+/// Why: 24 endpoints on a 5 ms loop took approx. 25 % of one core with nothing routed (Ward-Beck-Audio-Tap#38). With
+/// no receiver the endpoint writes silence: once each 80 ms is enough to keep its flow and the turret's chain clocked.
+fn resting(rx: &In, sel: &Select) -> bool {
+    rx.r.is_none() && rx.hw.is_none() && sel.backup.r.is_none()
+}
+
 /// Runs the endpoint `kind` number `n` until the Tap stops. Why: see the file comment.
 pub fn run(kind: &str, n: u32) {
     // Real-time first: a 1 ms loop must not wait behind the load (Ward-Beck-Audio-Tap#34).
@@ -210,8 +225,40 @@ pub fn run(kind: &str, n: u32) {
     let mut said_at = Instant::now();
     let (mut label, mut error) = (String::new(), String::new());
     let mut live = false;
+    // The wait for the receiver's next commit (Tap #30): an endpoint whose source writes late, or rests, waits for
+    // it (at most 20 ms more) instead of padding its block with silence each 5 ms.
+    let mut idle = IdleWait::new(Duration::ZERO);
+    let mut seen = 0u32;
+    let mut was_resting = false;
     loop {
-        std::thread::sleep(Duration::from_millis(5));
+        let rest = resting(&rx, &sel);
+        if rest {
+            // Nothing to follow: sleep one rest pass. The 1 s look at the receiver below still runs each pass.
+            dropouts.rest();
+            std::thread::sleep(REST_WAKE);
+        } else {
+            let since = clock.elapsed();
+            if since < ACTIVE_WAKE {
+                std::thread::sleep(ACTIVE_WAKE - since);
+            }
+            // A MXL receiver that did not write since the last pass: wait for its commit (20 ms at the most).
+            if let Some(r) = rx.r.as_ref() {
+                if idle.seen() == seen {
+                    idle.wait(seen, r);
+                }
+            }
+        }
+        if was_resting && !rest {
+            // Awake again: the chain return was read in rest-sized blocks; read it from its head, so that the mic
+            // does not stay up to one rest pass late.
+            if let Some(x) = ret.as_mut() {
+                if let Some(h) = x.r.as_ref().and_then(Reader::head) {
+                    x.cursor = h;
+                }
+            }
+        }
+        was_resting = rest;
+        seen = idle.seen();
         dropouts.tick(Duration::from_millis(50));
         if wbs_rackio::demand::wait_awake() {
             dropouts.rest();
@@ -226,6 +273,7 @@ pub fn run(kind: &str, n: u32) {
             if let Some(want) = wanted(&slot, link.as_deref()) {
                 if rx.src != want {
                     rx = In { src: want.clone(), ..In::default() };
+                    idle.clear();
                     label.clear();
                     error.clear();
                 }
@@ -245,6 +293,7 @@ pub fn run(kind: &str, n: u32) {
                         Some(r) => {
                             error = if r.rate() != RATE { format!("{slot}: {} Hz (COMS runs at {RATE})", r.rate()) } else { String::new() };
                             label = r.label();
+                            idle.follow(&r);
                             rx.r = Some(r);
                             rx.restart();
                         }
@@ -291,5 +340,25 @@ pub fn run(kind: &str, n: u32) {
             said = now;
             said_at = Instant::now();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_endpoint_with_no_receiver_rests() {
+        let (rx, sel) = (In::default(), Select::new("stn1"));
+        assert!(resting(&rx, &sel), "no reader, no sound card, no backup leg");
+        let wanted = In { src: "wbs-nothing-here".into(), ..In::default() };
+        assert!(resting(&wanted, &sel), "a receiver that is not found yet rests too (the 1 s look still runs)");
+    }
+
+    #[test]
+    fn a_rest_pass_stays_under_the_skip() {
+        // A rest pass writes approx. REST_WAKE of silence in one block: under MAX_BLOCK, or the readers skip ahead.
+        assert!((REST_WAKE.as_secs_f64() * RATE as f64) < MAX_BLOCK as f64);
+        assert!(ACTIVE_WAKE < REST_WAKE);
     }
 }
