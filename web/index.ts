@@ -598,11 +598,12 @@ const m494Extra = (n: number) => {
  * assigned (a click on the cell's red screen).
  * - SP_X: the centres of the two columns; SP_ROW: the tops of the three rows (red screen, keys, tape).
  */
-// SP_KW × SP_KH: a key (the column's width); SP_SH: a key's red screen, two rows of four (user, 2026-12-13: "the dots
+// SP_KW × SP_KH: a key, always square like every key of the kit (user, 2026-12-13: "these should be square", "this
+// style is always a square"); SP_SH: a key's red screen, two rows of four (user, 2026-12-13: "the dots
 // need to be 2 rows of 4", "the keys need to be taller"); SP_UP / SP_LO: TALK's and LISTEN's centres below the
 // screen's top; SP_T0 / SP_T1: the tape's top and bottom below it. SP_RING: the group row, sticky north at the height
 // of every COMS module's top screen (125.5 … 120.5; user: "the group should be sticky north").
-const SP_KW = 18.4, SP_KH = 7.5, SP_SH = 10, SP_UP = 14.75, SP_LO = 23.05, SP_T0 = 27.8, SP_T1 = 35.3;
+const SP_KH = 7.8, SP_KW = SP_KH, SP_SH = 10, SP_UP = 14.75, SP_LO = 23.05, SP_T0 = 27.8, SP_T1 = 35.3;
 const SP_X = [10.6, 30.04], SP_ROW = [118.5, 81.5, 44.5], SP_RING = 123, SP_MODS = 8, SP_GROUPS = 2, SP_PER = 6;
 /**
  * The super panels: two of them, each its own user's line (user, 2026-12-13: "I would like a second super panel created
