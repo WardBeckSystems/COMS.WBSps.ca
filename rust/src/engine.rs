@@ -34,6 +34,8 @@ pub fn start() {
     std::thread::Builder::new().name("coms".into()).spawn(worker).ok();
     // The 24 endpoints (lines, panels, turrets): threads here, or their own processes in a split Tap (endpoint.rs).
     start_local();
+    // In a split Tap the endpoint processes start on their first want (Tap #38).
+    crate::endpoint::wake_split();
     // Wire the turrets' chains when the racks are up and the mic sends exist.
     // Named, so the COMPUTER SPREAD bills it to COMS (Ward-Beck-Audio-Tap#29).
     std::thread::Builder::new()

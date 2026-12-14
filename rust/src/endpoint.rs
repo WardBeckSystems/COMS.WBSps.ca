@@ -1,7 +1,8 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
 //! One intercom endpoint: the receive of one M494 line (LINE n), one M7880 panel (PNL n) or one M7886 announcer
 //! turret (STN n), as its own worker. In a split Tap each endpoint is its own process (ward-beck-line-n,
-//! ward-beck-panel-n, ward-beck-turret-n); in one process it is a thread of its own (coms-<slot>).
+//! ward-beck-panel-n, ward-beck-turret-n), started at its first want: a receiver or a WebRTC backup leg (`wake_split`,
+//! Tap #38); in one process it is a thread of its own (coms-<slot>).
 //!
 //! User, 2026-12-13: "Each turret and each panel and each NMOS and each control should be a process there", "I would
 //! like one PID per thread". The matrix stays one worker (engine.rs): a mix needs every source in one place.
@@ -63,6 +64,50 @@ pub(crate) fn start_local() {
             std::thread::Builder::new().name(format!("coms-{kind}{n}")).spawn(move || run(kind, n)).ok();
         }
     }
+}
+
+/// Tells if an endpoint has something to do: a receiver is set (`rx`: a flow or `hw:` sound card) or its WebRTC
+/// backup leg is open. Why: a worker process of a split Tap starts only then (`wake_split`, Tap #38).
+pub(crate) fn wants_endpoint(rx: &str, backup_open: bool) -> bool {
+    !rx.trim().is_empty() || backup_open
+}
+
+/// In a split Tap, starts the worker process of each endpoint at its first want: each 1 s it looks at each endpoint
+/// that runs elsewhere and is not started yet, and asks the supervisor for it (wbs_plugin::process::wake_worker) once
+/// it has a receiver or a WebRTC backup leg. Ends when all run. Does nothing in one process.
+///
+/// Why: Ward-Beck-Audio-Tap#38: 24 endpoint processes ran with nothing routed to them. The endpoints are lazy in the
+/// plan (host/racks.toml `lazy`); this is their want. Once started, an endpoint runs (and rests) until the Tap stops.
+pub(crate) fn wake_split() {
+    if wbs_plugin::process::rack().is_none() {
+        return;
+    }
+    let krate = env!("CARGO_PKG_NAME");
+    let mut left: Vec<(&'static str, u32)> = ENDPOINT_KINDS.iter().flat_map(|k| (1..=LINES as u32).map(move |n| (*k, n))).filter(|(k, n)| wbs_plugin::process::worker_elsewhere(krate, k, *n)).collect();
+    if left.is_empty() {
+        return;
+    }
+    std::thread::Builder::new()
+        .name("coms-wake".into())
+        .spawn(move || {
+            while !left.is_empty() {
+                std::thread::sleep(Duration::from_secs(1));
+                left.retain(|(kind, n)| {
+                    let slot = format!("{kind}{n}");
+                    let rx = lock(state()).rx.get(&slot).cloned().unwrap_or_default();
+                    let want = wants_endpoint(&rx, rx.trim().is_empty() && Reader::open(&format!("wbs-webrtc-{slot}")).is_some());
+                    if !want {
+                        return true;
+                    }
+                    let up = wbs_plugin::process::wake_worker(krate, kind, *n);
+                    if up {
+                        wbs_log::info("coms", &format!("{slot}: wanted ({}), its process runs", if rx.is_empty() { "WebRTC backup leg" } else { rx.as_str() }));
+                    }
+                    !up
+                });
+            }
+        })
+        .ok();
 }
 
 /// Gives the endpoint `slot`'s part of the state (GET /api/coms/endpoint?slot=): its receiver.
@@ -353,6 +398,15 @@ mod tests {
         assert!(resting(&rx, &sel), "no reader, no sound card, no backup leg");
         let wanted = In { src: "wbs-nothing-here".into(), ..In::default() };
         assert!(resting(&wanted, &sel), "a receiver that is not found yet rests too (the 1 s look still runs)");
+    }
+
+    #[test]
+    fn an_endpoint_process_starts_on_want() {
+        assert!(!wants_endpoint("", false), "nothing routed: no process");
+        assert!(!wants_endpoint("  ", false));
+        assert!(wants_endpoint("wbs-flow-x", false), "a receiver");
+        assert!(wants_endpoint("hw:alsa_input.usb", false), "a sound card");
+        assert!(wants_endpoint("", true), "a WebRTC backup leg");
     }
 
     #[test]
