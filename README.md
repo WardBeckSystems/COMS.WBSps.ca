@@ -1,6 +1,6 @@
 # COMS.WBSps.ca
 
-The COMS rack of the Ward-Beck XTM, shown as **INTERCOM** (the footer's INPUTS drop-up): the talk buses. It has an
+The COMS bucket of the Ward-Beck XTM, shown as **INTERCOM** (the footer's INPUTS drop-up): the talk buses. It has an
 operator mic, the keys that route it, the coms lines, the panels, the announcer turrets, the headphone interrupts and
 the party bus. Each crosspoint and send level can be adjusted.
 
@@ -12,10 +12,10 @@ the party bus. Each crosspoint and send level can be adjusted.
 | **M7887 Coms Line** ×8 | a coms line's (its own model no., not the console's M494; still addressed …/M494.n) receiver (what comes back) and transmitter (`wbs-coms-line1` …). The red screen at the top shows its name, else what it receives; a click names it on the QWERTY dot keyboard (T9 offers the lines' names and what they receive; kept in this browser; the name goes on its strips, the IFB lists and the MATRIX). Under it TALK and CUE LEVEL (the RX and TX lamps at their top right), NDI between them on LINE 1 … 4 (the NDI LINE preset, below; lit while the line's receiver is NDI RX n) and CUE (PROGRAM down the line); below, six intercom keys: one page of three of the nine cells (a cell per coms line and the ninth ALL, every other line at once), stepped by BACK and NEXT or a tap on the red name screen (KEYS 1-3, 4-6, 7-ALL, round again; the page of each line is kept in this browser). The upper key TALKs to that line, the lower LISTENs to it, the line's own cell white (PARTY above, TALK: the M451 down the line, below). BACK or NEXT glows when the page it goes to has a key that is in. A hold or a right click on a third of the red screen assigns that key. The page has a red name screen above and a masking-tape number strip under that follows the page; a click on a yellow cell writes your own label there (Enter keeps it, Escape leaves it; kept in this browser) |
 | **M7880 Panel** ×8 | PANELS tabs: the wide line panel, PNL n, five modules wide, each part twice the size; its own receiver (`pnl<n>`), CUE input (`pnlcue<n>`) and transmit (`wbs-coms-pnl<n>`), with the keys of the M7887 on its own PNL n |
 | **M755 Tally** ×8 | beside each turret: one big lamp (green: mic off; red: mic on; yellow: TALKBACK held) and FLICK (it blinks the lamp while held, three blinks at least). Its lamps are IS-07 tallies |
-| **IFB** ×8 | the headphone interrupt, drawn in the Monitoring rack after the M475As (`ComsView(el, { part: 'ifb' })`): a PROGRAM receiver; INTERRUPT ORDER, five inputs, each a red screen (click or right click assigns it: the buses, TALK, PROGRAM, the lines, the router's MXL67s) with a gate lamp lit while it is open, the first open one heard; how far the program goes DOWN while it talks (down in 10 ms, back in 0.5 s); the INTERRUPT lamp; a RETURN receiver (`ret<n>`, the talent's talkback) with its lamp. Out as `wbs-coms-ifb1` … `8`, two channels |
+| **IFB** ×8 | the headphone interrupt, drawn in the Monitoring bucket after the M475As (`ComsView(el, { part: 'ifb' })`): a PROGRAM receiver; INTERRUPT ORDER, five inputs, each a red screen (click or right click assigns it: the buses, TALK, PROGRAM, the lines, the router's MXL67s) with a gate lamp lit while it is open, the first open one heard; how far the program goes DOWN while it talks (down in 10 ms, back in 0.5 s); the INTERRUPT lamp; a RETURN receiver (`ret<n>`, the talent's talkback) with its lamp. Out as `wbs-coms-ifb1` … `8`, two channels |
 | **MATRIX** ×2 (five wide each) | the 32ME's kind of screen: sources TALK, PROGRAM, LINE 1 … 8, PNL 1 … 8, STN 1 … 8 and, under ROUTER, the router's transmitters MXL67-1 … 6 down; destinations TB 1 … 4, LINE 1 … 8, PNL 1 … 8, STN 1 … 8, PARTY, IFB 1 … 8, AUX 1 … 4, ZONE 1 … 16 across, in groups; a lit cell is on, its send level in it. Click: on / off; wheel or drag: the level; double-click: 0 dB. PROGRAM's (cue) receiver under it |
 | **VU** ×2, Test Meters | two edgewise VUs each (the M466M / M467 movement), on any point of the intercom: a bus, a line's RX (what comes back) or TX (what goes down it), TALK, PROGRAM, the IFBs, the router's transmitters. The red screen over each says what it reads; a click picks (kept in this browser). 0 VU = −18 dBFS |
-| **M7886 Announcer Turret** ×8, each with its mic chain | TURRETS tabs, a rack per turret: the turret (four wide; MIC ON / OFF, TALKBACK, SPEAKER and HEADSET levels, its mic picked at the RX lamp; DIM beside MIC ON: while its patched mic is open the speaker goes down by `dim_db`, -20 dB by default, in 10 ms, the headset does not, COMS#3) then its mic's processing, the insert racks' own modules and DSP: **M467** gate → **M462B** EQ → **M466** compressor (its **M466M** meter beside it), ids `M467.41` / `M462B.41` / `M466.41` for TURRET 1 … `.48` for TURRET 8 (user, 2026-12-10: "turret then channel of processing for the microphone"). The Tap wires them by itself (`wire_chains`: the turret's raw mic out on `wbs-coms-stnin<n>`, each module fed by the one before, `/api/racks`; a module already receiving something is left alone) and hears the turret's mic from the M466's output (`wbs-rack-m466-4n`) while the chain runs, dry while it does not; each module's IN key is its bypass. `GET /api/coms` `stn[i].chain`, `stn[i].chain_live` |
+| **M7886 Announcer Turret** ×8, each with its mic chain | TURRETS tabs, a bucket per turret: the turret (four wide; MIC ON / OFF, TALKBACK, SPEAKER and HEADSET levels, its mic picked at the RX lamp; DIM beside MIC ON: while its patched mic is open the speaker goes down by `dim_db`, -20 dB by default, in 10 ms, the headset does not, COMS#3) then its mic's processing, the insert buckets' own modules and DSP: **M467** gate → **M462B** EQ → **M466** compressor (its **M466M** meter beside it), ids `M467.41` / `M462B.41` / `M466.41` for TURRET 1 … `.48` for TURRET 8 (user, 2026-12-10: "turret then channel of processing for the microphone"). The Tap wires them by itself (`wire_chains`: the turret's raw mic out on `wbs-coms-stnin<n>`, each module fed by the one before, `/api/racks`; a module already receiving something is left alone) and hears the turret's mic from the M466's output (`wbs-rack-m466-4n`) while the chain runs, dry while it does not; each module's IN key is its bypass. `GET /api/coms` `stn[i].chain`, `stn[i].chain_live` |
 | **MICROCOM III** (four wide) | the MicroCOM III Assignment Software of [Microcom-Simulator](https://github.com/WardBeckSystems/Microcom-Simulator) (submodule `Microcom-Simulator/`, `src/mc3`) on its 80 × 25 screen; click it to type (Alt+1 … Alt+0 = F1 … F10). Its matrix engine (150 productions × 64 ports, production n is venue n) runs in the Tap ([Microcom-Simulator](https://github.com/WardBeckSystems/Microcom-Simulator) `rust/`, `/api/microcom`: the software's WebSocket carried over HTTP, open / send / poll / close); without the Tap the simulator's own engine runs in this browser. The software's status panel says which ("Matrix Engine:") |
 
 Each bus is an MXL flow (`wbs-coms-tb1` … `tb4`, `wbs-coms-party`) for the router and each receiver. The
@@ -52,7 +52,7 @@ not transmit refuses it too (409 from NDI).
 
 ### Parameters
 
-Each setting of the rack is in the Tap's parameter registry (`rust/src/plugin.rs` `params()`,
+Each setting of the bucket is in the Tap's parameter registry (`rust/src/plugin.rs` `params()`,
 `GET /api/params?module=coms`): `coms/talkback/op`, `coms/xp/talk/tb1/on`, `coms/ifb/2/order/1`, `coms/stn/3/mic`:
 about 2,700, with each MATRIX crosspoint. Each is an NMOS IS-07 tally and an IS-12 object with the same path, and the
 XTM's API card names it.
@@ -67,7 +67,7 @@ contract).
 
 | File | Job |
 |---|---|
-| `rust/src/lib.rs` | The names of the matrix, the rack's state, `GET`/`POST /api/coms` and the devices list |
+| `rust/src/lib.rs` | The names of the matrix, the bucket's state, `GET`/`POST /api/coms` and the devices list |
 | `rust/src/engine.rs` | The 48 kHz engine: the M451, the matrix, the turrets, the IFBs and the output flows |
 | `rust/src/endpoint.rs` | The 24 endpoints (LINE 1-8, PANEL 1-8, TURRET 1-8): each one's receiver, A/B failover and turret mic chain, written to `wbs-coms-<slot>rx`. In a split Tap (`WBS_PROCESSES=racks`) each is its own process (`ward-beck-turret-3`, `ward-beck-panel-1`, `ward-beck-line-8`); in one process each is a thread `coms-<slot>`. Why: user, 2026-12-13: "Each turret and each panel ... should be a process". The matrix stays in one process: each mix needs all sources. |
 | `rust/src/inputs.rs` | The receivers: an MXL flow or a sound card input (parec) |
@@ -76,7 +76,7 @@ contract).
 | `rust/src/store.rs` | The settings in `coms.json`, and the load of an old layout |
 | `rust/src/plugin.rs` | The plugin for the Tap host: the route, the signal path and the parameters |
 | `rust/build.rs` | Writes the plugin's endpoint catalogue |
-| `web/index.ts` | The face: the modules of the rack, their clicks and their lamps |
+| `web/index.ts` | The face: the modules of the bucket, their clicks and their lamps |
 | `web/coms.ts` | The face's state: the poll of `GET /api/coms` and the `POST`s |
 | `web/names.ts` | The names on the faces: the user's names, the zone names, the matrix groups |
 | `web/test-points.ts` | The points that the TEST VUs read |
