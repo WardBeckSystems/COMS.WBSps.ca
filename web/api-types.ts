@@ -106,6 +106,8 @@ export interface Stn {
   mic: boolean;
   /** TALKBACK (held). */
   talkback: boolean;
+  /** The M755 TALLY beside it blinks now (FLICK is held, or was pushed in the last 0.9 s). */
+  flick: boolean;
   /** The mic is open (MIC ON or TALKBACK). */
   open: boolean;
   /** The speaker level, dB. */
@@ -191,6 +193,8 @@ export interface StnSet {
   mic?: boolean;
   /** The TALKBACK key (momentary). */
   talkback?: boolean;
+  /** The FLICK key of the M755 TALLY beside it (held): its lamp blinks on each console. */
+  flick?: boolean;
   /** The speaker level, dB (−60 … +10). */
   spk_db?: number;
   /** The headset left level, dB (−60 … +10). */

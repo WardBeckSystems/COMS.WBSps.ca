@@ -90,6 +90,13 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
   position: absolute; box-sizing: border-box; padding: 1px 2px; border-radius: 1.5px; pointer-events: auto;
   background: #050505; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 0 1px #000;
 }
+/* the M7888's screens: the letters as large as the window, the two of a row one window, the line between them drawn on it
+   (user, 2026-12-16: "larger less padding", "dividers can be over top") */
+.coms-mod .coms-screen:is(.coms-sp, .coms-sp1) { padding: 0; border-radius: 0; }
+.coms-mod .coms-screen.coms-sp-r::after { content: ''; position: absolute; left: -0.5px; top: 8%; bottom: 8%; width: 1px; background: rgba(255, 255, 255, 0.28); pointer-events: none; }
+/* the ADR-40: the log of the intercom, 22 rows, the newest at the foot (web/anc-log.ts) */
+.coms-mod .coms-anclog { display: flex; flex-direction: column; padding: 2px; }
+.coms-mod .coms-anclog > span { flex: 1 1 0; min-height: 0; display: block; }
 /* no glow: shrunk, a glow smears the dots into a red haze; brighter instead (user, 2026-12-12: "when the dots gets
    shrunk... they should get less glowy and brighter") */
 .coms-mod .coms-screen svg { display: block; width: 100%; height: 100%; filter: brightness(1.25) saturate(1.1); }
@@ -207,5 +214,32 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
 .coms-mod .coms-tally-tb.lit { opacity: 1; }
 .coms-mod .coms-tally:has(.coms-tally-tb.lit) { box-shadow: 0 0 0 calc(var(--u, 1px) * 1.6) #0c0d0e, 0 0 0 calc(var(--u, 1px) * 2.6) #6b6f73, 0 0 calc(var(--u, 1px) * 12) rgba(255, 220, 40, 0.8); }
 .coms-mod .coms-tally.coms-flick { animation: coms-flick 0.3s steps(1, end) infinite; }
+/* ───── the ANC receiver of a turret or a panel (web/anc-screen.ts): a long message screen, and the overlay that a touch
+   opens over the module (the history, the group, the reply) ───── */
+.coms-mod .coms-anc { cursor: pointer; padding: 2px 4px; }
+.coms-mod .coms-anc .dm-run { animation: dm-scroll var(--dm-dur, 6s) linear var(--dm-delay, 0s) infinite; }
+@media (prefers-reduced-motion: reduce) { .coms-mod .coms-anc .dm-run { animation: none; } }
+.coms-mod .coms-anc:is(:hover, :focus-visible) { outline: 1px solid rgba(255, 59, 47, 0.55); outline-offset: 1px; }
+.coms-anc-over {
+  position: fixed; z-index: 900; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+  background: #0b0c0e; color: #f1f1ee; border: 2px solid #ff3b2f; font: 600 16px/1.35 Arial, sans-serif; overflow: hidden;
+}
+.coms-anc-over header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.coms-anc-over header strong { font-size: 20px; margin-right: auto; }
+.coms-anc-over header label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.coms-anc-over select, .coms-anc-over input { font: inherit; color: #f1f1ee; background: #1b1d20; border: 1px solid #6b6f73; border-radius: 4px; min-height: 40px; padding: 4px 8px; min-width: 0; }
+.coms-anc-over select { max-width: 16em; }
+.coms-anc-over .wbs-key { min-height: 40px; min-width: 64px; font-size: 14px; }
+.coms-anc-people { display: flex; gap: 6px; overflow: auto hidden; flex: none; }
+.coms-anc-people .wbs-key { flex: none; padding: 0 12px; }
+.coms-anc-log { list-style: none; margin: 0; padding: 0; flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.coms-anc-log li { display: flex; gap: 10px; padding: 5px 0; border-bottom: 1px solid #26292d; overflow-wrap: anywhere; }
+.coms-anc-log time { color: #a9adb3; font-variant-numeric: tabular-nums; flex: none; }
+.coms-anc-log b { color: #ff7a70; flex: none; max-width: 10em; }
+.coms-anc-log .mine b { color: #ffd21f; }
+.coms-anc-over form { display: flex; gap: 8px; flex: none; }
+.coms-anc-over form input { flex: 1; }
+.coms-anc-err { margin: 0; color: #ffd21f; font-size: 14px; }
+.coms-anc-err:empty { display: none; }
 /* the dark half of FLICK dims the whole lamp, its glow with it: opacity only, the compositor runs it (XTM#74) */
 @keyframes coms-flick { 50% { opacity: 0.22; } }

@@ -77,6 +77,8 @@ import type { InsertFace } from '../../src/modules/insert-rack';
 import { knobDragT, wheelT } from '../../src/modules/knob-drag';
 import { BUSES, dB, DEST_GROUPS, esc, GROUP_START, kindOf, names, nice, ROUTER_NAME, setName, SRC_GROUPS, whatIs, zonesNow } from './names';
 import { hiddenLive, keyPage, keyTarget, keyTargets, pageStep, PER_PAGE, setKeyPage, setKeyTarget } from './keys';
+import { ancPanels, ancScreen, openAnc } from './anc-screen';
+import { ancLog, ancLogHtml } from './anc-log';
 import { onState } from '../../src/state/statebase';
 import { setTest, testChoices, testDbfs, testName, testOn } from './test-points';
 
@@ -206,26 +208,34 @@ const knob = (key: string, label: string, y: number, min: number, max: number, s
   kind: 'knob', key, label, at: [20.3, y], d: 10, min, max, step: 0.5, unit, scale, fmt: (v) => `${dB(v)} dB`,
 });
 
+/**
+ * The heights of the M451. From the top: the user's own line (its name, RX / TX, TALK and CUE levels, NDI, CUE and its
+ * program, the LINE screen), the two mics, THRESHOLD beside LEVEL, SLATE, and the routing keys.
+ *
+ * Why: the user asked for it (user, 2026-12-16: the super panel's TALK / CUE module "should be a part of the M451 … the
+ * M451 should then become all together with the 7888"). One module has the whole talk side of the panel.
+ */
+const M451_Y = { name: 126.2, lamp: 117.6, knob: 108.6, cue: 93.6, line: 88.6, op: 79, prod: 70.6, dyn: 59, slate: 42.6, tb1: 34.8, tb2: 27, party: 19.2, all: 11.4 };
 /** The M451's THRESHOLD knob (the compressor). Why: M451_PANEL. */
-const THRESHOLD = knob('threshold_db', 'THRESHOLD', 88, -40, 0, [[-40, '−40'], [-20, '−20'], [0, '0']]);
+const THRESHOLD = { ...knob('threshold_db', 'THRESHOLD', 0, -40, 0, [[-40, '−40'], [-20, '−20'], [0, '0']]), at: [10.6, M451_Y.dyn], d: 8 } as PanelKnob;
 /** The M451's LEVEL knob. Why: M451_PANEL. */
-const LEVEL = knob('level_db', 'LEVEL', 64, -20, 10, [[-20, '−20'], [0, '0'], [10, '+10']]);
+const LEVEL = { ...knob('level_db', 'LEVEL', 0, -20, 10, [[-20, '−20'], [0, '0'], [10, '+10']]), at: [30, M451_Y.dyn], d: 8 } as PanelKnob;
 /** The routing keys of the M451. Why: each is a crosspoint of the talk; ALL is each bus at once. */
 const M451_ROUTES = ['TB1', 'TB2', 'TB3', 'TB4', 'PARTY', 'ALL'] as const;
 /** Where each routing key of the M451 is: TB 1-4 two to a row, PARTY and ALL a row each. Why: M451_PANEL and its screens. */
 const M451_AT: Record<(typeof M451_ROUTES)[number], [number, number]> = {
-  TB1: [6, 38], TB2: [24.5, 38], TB3: [6, 30], TB4: [24.5, 30], PARTY: [8, 22], ALL: [8, 14],
+  TB1: [6, M451_Y.tb1], TB2: [24.5, M451_Y.tb1], TB3: [6, M451_Y.tb2], TB4: [24.5, M451_Y.tb2], PARTY: [8, M451_Y.party], ALL: [8, M451_Y.all],
 };
-/** The M451 TALKBACK panel. Why: the first module of the rack. */
+/** The M451 TALKBACK panel, without the user's line (m451Line). Why: the first module of the bucket. */
 const M451_PANEL: Panel = {
   w: 40.64, top: 128, bottom: 4,
   items: [
-    ...keyRow('op_talk', 'OPERATOR', 120, 'white'),
-    ...keyRow('prod_talk', 'PRODUCER', 109, 'white'),
-    THRESHOLD, { kind: 'text', at: [20.3, 78.5], s: 'THRESHOLD', size: 2.2 },
-    { kind: 'led', label: 'compressing', at: [35, 94], colour: 'amber', meter: 'gr' },
-    LEVEL, { kind: 'text', at: [20.3, 54.5], s: 'LEVEL', size: 2.2 },
-    ...keyRow('slate', 'SLATE', 46, 'black'),
+    ...keyRow('op_talk', 'OPERATOR', M451_Y.op, 'white'),
+    ...keyRow('prod_talk', 'PRODUCER', M451_Y.prod, 'white'),
+    THRESHOLD, { kind: 'text', at: [10.6, M451_Y.dyn - 9.5], s: 'THRESHOLD', size: 2.1 },
+    { kind: 'led', label: 'compressing', at: [20.3, M451_Y.dyn - 5.5], colour: 'amber', meter: 'gr' },
+    LEVEL, { kind: 'text', at: [30, M451_Y.dyn - 9.5], s: 'LEVEL', size: 2.1 },
+    ...keyRow('slate', 'SLATE', M451_Y.slate, 'black'),
     // The routing keys, one for each talk bus: each is a crosspoint of the talk. ALL (white): each bus at once.
     // Two to a row, each key with its name to its right; PARTY and ALL each a row of their own (user, 2026-12-13: "the
     // all key should be in its own row. one rows of 2 buttons not 3 wide", "wider dot matrix text").
@@ -233,7 +243,7 @@ const M451_PANEL: Panel = {
   ],
 };
 /** The screens of the M451. Why: the names of its rows. */
-const M451_EXTRA = rowScreen('OPERATOR', 120) + rowScreen('PRODUCER', 109) + rowScreen('SLATE', 46)
+const M451_EXTRA = rowScreen('OPERATOR', M451_Y.op) + rowScreen('PRODUCER', M451_Y.prod) + rowScreen('SLATE', M451_Y.slate)
   + (['TB1', 'TB2', 'TB3', 'TB4'] as const).map((k) => { const [x, y] = M451_AT[k]; return screen(x + 4.2, y + 2.4, x + 13.6, y - 2.4, [k], '', 3); }).join('')
   + rowScreen('PARTY', M451_AT.PARTY[1]) + rowScreen('ALL', M451_AT.ALL[1]);
 
@@ -439,7 +449,9 @@ const m494WideExtra = (n: number) => {
         + numbers(x0, WB.nums + 3, x1, WB.nums - 15, ms.map((m) => (m === 'ALL' ? '' : String(m))), `LINE${n}.${k}`).replace('class="coms-nums"', 'class="coms-nums coms-nums3"');
     }).join('')
     + cueScreen('PNL', n, 127, 105, 200, 95)
-    + rxHit('PNL', n, 35, 124, 51, 108);
+    + rxHit('PNL', n, 35, 124, 51, 108)
+    // Its ANC receiver, below the tape, as wide as the module (user, 2026-12-16).
+    + ancScreen(`pnl${n}`, box(1.2, 11.8, WW - 1.2, 4.2), 40);
 };
 /**
  * The M7886 announcer turret (the panel in the photos of the 1994 TV broadcast intercom): four modules wide. Why:
@@ -447,7 +459,7 @@ const m494WideExtra = (n: number) => {
  */
 const SW = W * 4;
 /** Gives a level knob along the foot of the turret. Why: SPEAKER and HEADSET L / R. */
-const STN_KNOB = (key: string, label: string, x: number): PanelItem => ({ ...lineKnob(key, label, 34), at: [x, 34], d: 15 });
+const STN_KNOB = (key: string, label: string, x: number): PanelItem => ({ ...lineKnob(key, label, 41), at: [x, 41], d: 14 });
 /**
  * The turret's SPEAKER DIM knob (−∞ … 0 dB): how far the speaker goes down while its own mic is open. Why: the speaker
  * must not feed the mic (COMS#3, as a console's mic-on dim). It is small, beside MIC ON.
@@ -455,7 +467,7 @@ const STN_KNOB = (key: string, label: string, x: number): PanelItem => ({ ...lin
 const STN_DIM = { ...knob('dim_db', 'SPEAKER DIM: the speaker goes down this much while the mic is open', 0, -60, 0, [[-20, '−20']]), at: [145, 97], d: 10 } as PanelKnob;
 /**
  * The M7886 panel: the speaker grille top left, MIC over its ON key, OFF and TALKBACK under them, the three levels
- * along the foot, the WBS badge bottom right. Why: the turret face.
+ * under the grille, then the long ANC message screen (anc-screen.ts), and the WBS badge below it, bottom right. Why: the turret face.
  */
 const STN_PANEL: Panel = {
   w: SW, top: 128, bottom: 4,
@@ -470,10 +482,10 @@ const STN_PANEL: Panel = {
     { kind: 'text', at: [118, 60.5], s: 'OFF', size: 3.4 },
     { kind: 'push', key: 'talkback', label: 'TALKBACK: hold to talk (momentary)', at: [145, 72], d: 15, colour: 'black' },
     { kind: 'text', at: [145, 60.5], s: 'TALKBACK', size: 3.4 },
-    STN_KNOB('spk_db', 'SPEAKER LEVEL', 20), { kind: 'text', at: [20, 20.5], s: 'SPEAKER LEVEL', size: 3 },
-    STN_KNOB('hs_l_db', 'HEADSET L', 46), { kind: 'text', at: [46, 20.5], s: 'L', size: 3 },
-    STN_KNOB('hs_r_db', 'HEADSET R', 72), { kind: 'text', at: [72, 20.5], s: 'R', size: 3 },
-    { kind: 'text', at: [59, 14], s: 'HEADSET', size: 3 },
+    STN_KNOB('spk_db', 'SPEAKER LEVEL', 20), { kind: 'text', at: [20, 28], s: 'SPEAKER LEVEL', size: 3 },
+    STN_KNOB('hs_l_db', 'HEADSET L', 46), { kind: 'text', at: [46, 28], s: 'L', size: 3 },
+    STN_KNOB('hs_r_db', 'HEADSET R', 72), { kind: 'text', at: [72, 28], s: 'R', size: 3 },
+    { kind: 'text', at: [59, 22], s: 'HEADSET', size: 3 },
   ],
 };
 /**
@@ -495,9 +507,13 @@ const tallyExtra = (n: number) =>
   // its masking tape, fed by the turret (~ = inherited; user, 2026-12-12: "~Turret feeds this")
   numbers(3.2, 24, 37.4, 9.5, [fed(n, 1)], `M755.${n}`, fedCol(n, 1))
   + `<div class="coms-tally" data-ir-lamp="mic" style="${box(4.3, 118, 36.3, 54)}" title="${esc(`TALLY: announcer ${n}'s mic (red on or on program over NDI, yellow talkback, green off)`)}"><i class="coms-tally-tb" data-ir-lamp="tb"></i></div>`;
-/** The shortest flick, in ms: three blinks. Why: a short press still shows. */
+/** The shortest flick without a Tap, in ms: three blinks. Why: a short press still shows. With a Tap, the Tap keeps it. */
 const FLICK_MIN_MS = 900;
-/** Blinks the tally while the FLICK key is held, three blinks at least. Why: the FLICK key; it needs no Tap. */
+/**
+ * Blinks the tally here while the FLICK key is held, three blinks at least. Why: FLICK without a Tap. With one, the
+ * key goes to the Tap and paint() blinks the lamp on each console and in each window (user, 2026-12-16: "the flick is
+ * local only").
+ */
 function flick(lamp: HTMLElement | null, held?: Promise<void>): void {
   if (!lamp) return;
   lamp.classList.add('coms-flick');
@@ -511,16 +527,18 @@ function flick(lamp: HTMLElement | null, held?: Promise<void>): void {
  */
 const stnExtra = (n: number) => {
   const name = names[`STN${n}`] ?? ''; // the turret's own name (not the line's, nor the M7880's)
-  return `<div class="coms-grille" style="${box(9, 118, 93, 50)}" aria-hidden="true"></div>`
+  return `<div class="coms-grille" style="${box(9, 118, 93, 57)}" aria-hidden="true"></div>`
     // Yellow = the label of the user: click it to name the turret (user, 2026-12-09: "if its yellow you can change the
     // name"). It is its own name (STN n), not the name of its line.
     + screenTall(100, 127, 160, 118, name || `TURRET ${n}`, `M7886 turret ${n}${name ? `: ${name}` : ''} (click: name it)`, 16)
       .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="STN${n}" data-coms-max="16" role="button" tabindex="0"`)
     + rxHit('STN', n, 138, 117.5, 152, 105)
+    // The messages of the production, below HEADSET (user, 2026-12-16: "big long dot matrix").
+    + ancScreen(`stn${n}`, box(4, 18.5, SW - 4, 6), 20)
     // A piece of masking tape four rows tall over the badge (user, 2026-12-10: "the turret needs a 4 row piece of tape
     // as well").
-    + numbers(92, 54, 157, 22, [''], `STN${n}.tape`).replace('class="coms-nums"', 'class="coms-nums coms-nums4"')
-    + `<div class="coms-badge" style="${box(131, 17, 157, 9)}" aria-label="Ward-Beck Systems"><svg class="coms-badge-wbs" viewBox="0 0 74 22" aria-hidden="true"><path d="${WBS_LOGO_PATH}" fill="currentColor" fill-rule="evenodd"/></svg>`
+    + numbers(92, 54, 157, 23, [''], `STN${n}.tape`).replace('class="coms-nums"', 'class="coms-nums coms-nums4"')
+    + `<div class="coms-badge" style="${box(141, 4.6, 160, -1.2)}" aria-label="Ward-Beck Systems"><svg class="coms-badge-wbs" viewBox="0 0 74 22" aria-hidden="true"><path d="${WBS_LOGO_PATH}" fill="currentColor" fill-rule="evenodd"/></svg>`
     // The MXL theme shows the MXL logo (user, 2026-12-10: "in the turrets all MXL logos").
     + `<svg class="coms-badge-mxl" viewBox="0 0 74 22" aria-hidden="true"><rect x="1.5" y="1.5" width="71" height="19" rx="2" fill="none" stroke="currentColor" stroke-width="2.4"/><text x="37" y="16.6" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="900" letter-spacing="1" fill="currentColor">MXL</text></svg></div>`; // the logo, not lettering (user, 2026-12-09: "these need logos")
 };
@@ -570,16 +588,16 @@ const shortName = (k: Kind, m: number) => {
   const t = dmText(l).trim().replace(/\s+/g, ' ');
   return t ? t.slice(0, 9) : `${k[0]}${m}`;
 };
-/** Gives the top of a line's face: its yellow name screen, the CUE screen and the RX pick. Why: the M7887 and M7888. */
+/** Gives the top of a line's face: its yellow name screen, the CUE screen and the RX pick. Why: the M451 (its user's line). */
 const topExtra = (n: number) => {
   const rx = coms.s.rx[`line${n}` as RxSlot];
   const input = coms.online ? (rx?.label || rx?.flow || '-') : 'NO TAP';
   const name = names[`LINE${n}`];
   // LINE n when nothing is received, not a lone dash (user, 2026-12-13: "ditto here big letters")
-  return screen(2.5, 125.5, 38.1, 120.5, [(name ?? (input === '-' ? `LINE ${n}` : input)).slice(0, 10)], `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 10, 'yellow')
+  return screen(2.5, M451_Y.name, 38.1, M451_Y.name - 5.4, [(name ?? (input === '-' ? `LINE ${n}` : input)).slice(0, 10)], `LINE ${n}${name ? ` ${name}` : ''} receives: ${input} (click: name it)`, 10, 'yellow')
     .replace('class="coms-screen coms-yellow"', `class="coms-screen coms-yellow coms-name" data-coms-name="LINE${n}" role="button" tabindex="0"`)
-    + cueScreen('LINE', n, 14, CUE_Y + 2.6, 37.6, CUE_Y - 2.6)
-    + rxHit('LINE', n, 6.4, 120, 15.4, 109);
+    + cueScreen('LINE', n, 14, M451_Y.cue + 2.6, 37.6, M451_Y.cue - 2.6)
+    + rxHit('LINE', n, 6.4, M451_Y.lamp + 3, 15.4, M451_Y.lamp - 3);
 };
 /** Gives the screens and strips of the M494. Why: onPanel adds them. */
 const m494Extra = (n: number) => {
@@ -617,8 +635,10 @@ const m494Extra = (n: number) => {
 // need to be 2 rows of 4", "the keys need to be taller"); SP_UP / SP_LO: TALK's and LISTEN's centres below the
 // screen's top; SP_T0 / SP_T1: the tape's top and bottom below it. SP_RING: the group row, sticky north at the height
 // of every COMS module's top screen (125.5 … 120.5; user: "the group should be sticky north").
-const SP_KH = 7.8, SP_KW = SP_KH, SP_SH = 10, SP_UP = 14.75, SP_LO = 23.05, SP_T0 = 27.8, SP_T1 = 35.3;
-const SP_X = [10.6, 30.04], SP_ROW = [118.5, 81.5, 44.5], SP_RING = 123, SP_MODS = 8, SP_GROUPS = 2, SP_PER = 6;
+// Larger, with less round them (user, 2026-12-16: "larger less padding", "dividers can be over top"): the two screens of
+// a row are one window from edge to edge, and the line between them is drawn on it (coms.css .coms-sp).
+const SP_KH = 7.8, SP_KW = SP_KH, SP_SH = 14.2, SP_UP = 18.6, SP_LO = 26.8, SP_T0 = 31, SP_T1 = 38;
+const SP_X = [10.6, 30.04], SP_ROW = [119.6, 81.3, 43], SP_RING = 123.4, SP_RX = [4.6, 36.04], SP_HW = 9.72, SP_MODS = 8, SP_GROUPS = 2, SP_PER = 6;
 /**
  * The super panels: two of them, each its own user's line (user, 2026-12-13: "I would like a second super panel created
  * so there could be two of them"). Panel 0 keeps the keys it had (xtm.coms.super, SPM…, SP.…); panel 1 its own
@@ -667,8 +687,8 @@ const m7888Keys = (n: number, m: number, p = 0): Panel => {
     w: 40.64, top: 128, bottom: 4,
     items: [
       ...[0, 1, 2, 3, 4, 5].flatMap((j) => spKeys(n, spCell(m, g, j), SP_X[j % 2]!, SP_ROW[Math.floor(j / 2)]!)),
-      { kind: 'push', key: 'page_back', label: 'BACK: the other group of keys', at: [RING_X[0]!, SP_RING], d: RING_D, colour: 'black' },
-      { kind: 'push', key: 'page_next', label: 'NEXT: the other group of keys', at: [RING_X[1]!, SP_RING], d: RING_D, colour: 'black' },
+      { kind: 'push', key: 'page_back', label: 'BACK: the other group of keys', at: [SP_RX[0]!, SP_RING], d: RING_D, colour: 'black' },
+      { kind: 'push', key: 'page_next', label: 'NEXT: the other group of keys', at: [SP_RX[1]!, SP_RING], d: RING_D, colour: 'black' },
     ],
   };
 };
@@ -682,23 +702,32 @@ const spLamps = (n: number, m: number, vals: Record<string, number | boolean>, p
 const m7888KeysExtra = (n: number, m: number, p = 0) => {
   const g = spGroup(m, p), gid = `${spPre(p)}${m + 1}.${g}`, grp = names[gid] ?? `GROUP ${g * SP_MODS + m + 1}`;
   // green while a TALK key of the group is open; each key's own screen green while its TALK key is
-  return screen(10, SP_RING + 2.5, 30.6, SP_RING - 2.5, [grp.slice(0, 8)], `${grp} (click: name this group)`, 8, talkInk('LINE', n, [0, 1, 2, 3, 4, 5].map((j) => spCell(m, g, j))))
-    .replace('class="coms-screen"', `class="coms-screen coms-name" data-coms-name="${gid}" data-coms-max="8" role="button" tabindex="0"`)
+  return screen(8.5, SP_RING + 2.9, 32.14, SP_RING - 2.9, [grp.slice(0, 8)], `${grp} (click: name this group)`, 8, talkInk('LINE', n, [0, 1, 2, 3, 4, 5].map((j) => spCell(m, g, j))))
+    .replace('class="coms-screen"', `class="coms-screen coms-name" data-coms-name="${gid}" data-coms-max="8" role="button" tabindex="0"`).replace('class="coms-screen ', 'class="coms-screen coms-sp1 ')
     + [0, 1, 2, 3, 4, 5].map((j) => {
       const i = spCell(m, g, j), cx = SP_X[j % 2]!, yt = SP_ROW[Math.floor(j / 2)]!;
-      return screen(cx - 9.2, yt, cx + 9.2, yt - SP_SH, [spLabel(n, i).slice(0, 8)], '', 4, talkInk('LINE', n, [i]), 2)
-        .replace('class="coms-screen"', `class="coms-screen coms-pick coms-assign" data-coms-assign="LINE${n}:${i}" role="button" tabindex="0" aria-haspopup="listbox"`)
+      return screen(cx - SP_HW, yt, cx + SP_HW, yt - SP_SH, [spLabel(n, i).slice(0, 8)], '', 4, talkInk('LINE', n, [i]), spLabel(n, i).length > 4 ? 2 : 1)
+        .replace('class="coms-screen"', `class="coms-screen coms-pick coms-assign coms-sp${j % 2 ? ' coms-sp-r' : ''}" data-coms-assign="LINE${n}:${i}" role="button" tabindex="0" aria-haspopup="listbox"`)
         .replace(/title="[^"]*"/, `title="${esc(`KEY ${i + 1}: ${spLabel(n, i)} (click: assign this key)`)}"`)
         + numbers(cx - 9.2, yt - SP_T0, cx + 9.2, yt - SP_T1, [''], `${spTape(p)}${i}`);
     }).join('');
 };
-/** The super panel's global module: line n's TALK and CUE levels, CUE and its PROGRAM, NDI, RX and TX. */
-const m7888Global = (n: number): Panel => ({ w: 40.64, top: 128, bottom: 4, items: m494Panel(n).items.filter((it) => 'at' in it && it.at[1] >= 84) });
-/** Gives the screens of the global module: the line's name and CUE, the LINE step screen, the way to the MATRIX. */
-const m7888GlobalExtra = (n: number, p = 0) => topExtra(n)
-  + screen(6, 72, 34.6, 64, [`LINE ${n}`], `Super panel ${p + 1} is LINE ${n}'s (click: the next line)`, 8)
-    .replace('class="coms-screen"', `class="coms-screen coms-pick" data-coms-super="${p}" role="button" tabindex="0"`)
-  + '<button type="button" class="wbs-key coms-jump-key coms-jump-mini" data-coms-jump="2" title="To the Talk Crosspoints">MATRIX →</button>';
+/** The user's line in the M451: line n's TALK and CUE levels, CUE and its PROGRAM, NDI, RX and TX. Its keys stay M7888.<n>'s. */
+const m451Line = (n: number): Panel => {
+  // the M494's own parts, each moved by its height in the M451
+  const dy = (y: number) => (y > LAMP_Y - 1 ? M451_Y.lamp - LAMP_Y : y < CUE_Y + 1 ? M451_Y.cue - CUE_Y : M451_Y.knob - KNOB_Y);
+  return { w: 40.64, top: 128, bottom: 4, items: m494Panel(n).items.filter((it) => 'at' in it && it.at[1] >= 84).map((it) => ({ ...it, at: [(it as { at: [number, number] }).at[0], (it as { at: [number, number] }).at[1] + dy((it as { at: [number, number] }).at[1])] }) as PanelItem) };
+};
+/** Gives the screens of the user's line in the M451: the line's name and CUE, the LINE step screen. */
+const m451LineExtra = (n: number, p = 0) => topExtra(n)
+  + screen(2.5, M451_Y.line, 38.1, M451_Y.line - 4.6, [`LINE ${n}`], `Super panel ${p + 1} is LINE ${n}'s (click: the next line)`, 8)
+    .replace('class="coms-screen"', `class="coms-screen coms-pick" data-coms-super="${p}" role="button" tabindex="0"`);
+/** The ADR-40 of the intercom: the log of every message over the way to the MATRIX. Why: the place that the M451 freed. */
+const ANC_LOG_PANEL: Panel = { w: 40.64, top: 128, bottom: 4, items: [] };
+const ancLogExtra = () => ancLogHtml(box(1.2, 126.5, 39.44, 15))
+  + `<button type="button" class="wbs-key coms-jump-key coms-jump-mini" data-coms-jump="${SP_PANELS + 1}" title="To the Talk Crosspoints">MATRIX →</button>`;
+/** Puts panel `b` on panel `a`, its lamps under the module id `mod`. Why: the M451 has the user's line on its face. */
+const joinPanels = (a: string, b: string, mod: string) => a.replace(/<\/div>$/, `<div data-coms-lamps="${mod}" style="display:contents">${b.replace(/^<div[^>]*>/, '').replace(/<\/div>$/, '')}</div></div>`);
 
 /** The number of inputs of an IFB's INTERRUPT ORDER. Why: the Tap's IFB_ORDER. */
 const IFB_ORDER = 5;
@@ -948,6 +977,7 @@ export class ComsView {
     onState((k) => /^xtm\.(coms|meters)\.tape|^xtm\.coms\.(keys|names)$/.test(k), due);
     onPanels(due); // a line moved out to its own window, or back
     coms.watch(seen);
+    if (this.opts.part !== 'ifb') { ancPanels.watch(seen, this.el); if (!PANEL) ancLog.watch(seen, this.el); }
     racks.onChange(due); // the flows the receivers offer
     addEventListener('xtm-coms-zones', due); // the place's loudspeaker zones named (the MATRIX's ZONE columns)
     racks.watch(seen);
@@ -969,6 +999,7 @@ export class ComsView {
       // its own window
       const po = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-popout]');
       if (po) { e.preventDefault(); popOutPanel(po.dataset.comsPopout!, coms.online); return; }
+      if (this.messages(e)) return;
       if (!this.tape(e) && !this.assign(e) && !this.order(e) && !this.test(e) && !this.rename(e) && !this.pickInput(e)) this.click(e); });
     this.el.addEventListener('contextmenu', (e) => {
       if (onChain(e)) return;
@@ -985,7 +1016,7 @@ export class ComsView {
       return true;
     };
     this.el.addEventListener('keyup', (e) => { tbKey(e, false); });
-    this.el.addEventListener('keydown', (e) => { if (tbKey(e, true)) return; if (!onChain(e) && (e.key === 'Enter' || e.key === ' ') && !this.assign(e) && !this.order(e) && !this.pickInput(e)) this.rename(e); });
+    this.el.addEventListener('keydown', (e) => { if (tbKey(e, true)) return; if ((e.key === 'Enter' || e.key === ' ') && this.messages(e)) return; if (!onChain(e) && (e.key === 'Enter' || e.key === ' ') && !this.assign(e) && !this.order(e) && !this.pickInput(e)) this.rename(e); });
     this.el.addEventListener('change', (e) => {
       if (onChain(e)) return;
       const t = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-coms-rx]');
@@ -1049,6 +1080,16 @@ export class ComsView {
         <div class="wbs-mod-grp ir-panel-grp${dim}">${face}</div>${!PANEL && panelOut(mod) ? `
         <a class="coms-moved" href="${esc(panelUrl(mod, coms.online))}" data-coms-popout="${mod}" title="${esc(`${mod} is out in its own window: bring it forward`)}"><b>MOVED</b><span>${esc(panelUrl(mod, coms.online).replace(/^https?:\/\//, ''))}</span></a>` : ''}
       </section></div>`;
+  }
+
+  /** Handles a touch on a message screen: it opens the history and the reply. Gives true when it handled the event. */
+  private messages(e: Event): boolean {
+    const sc = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-anc]');
+    if (!sc) return false;
+    e.preventDefault();
+    const id = sc.dataset.comsAnc!, n = id.slice(3);
+    openAnc(sc, names[`${id.startsWith('stn') ? 'STN' : 'PNL'}${n}`] || `${id.startsWith('stn') ? 'TURRET' : 'PANEL'} ${n}`);
+    return true;
   }
 
   /**
@@ -1229,12 +1270,11 @@ export class ComsView {
     // the turrets' tapes into the SDP of their streams, when they change (and again when the Tap comes back)
     if (coms.online) { const st = JSON.stringify(turretSdpTapes()); if (st !== this.sdpTapes) { this.sdpTapes = st; coms.tapes(JSON.parse(st)); } } else this.sdpTapes = '';
     const s = coms.s;
-    const m451 = this.slot(this.pick('op', 'OPERATOR MIC') + this.pick('prod', 'PRODUCER MIC'), 'M451', 'M451', 'Talkback',
-      onPanel(keyify(panelHtml({ id: 'M451' }, M451_PANEL, {
-        op_talk: s.op_talk, prod_talk: s.prod_talk, slate: s.slate, threshold_db: s.threshold_db, level_db: s.level_db,
-        ...Object.fromEntries(BUSES.map((b) => [`to_${b}`, coms.xp('TALK', b).on])),
-        to_ALL: BUSES.every((b) => coms.xp('TALK', b).on),
-      })), M451_EXTRA));
+    const talkSide = onPanel(keyify(panelHtml({ id: 'M451' }, M451_PANEL, {
+      op_talk: s.op_talk, prod_talk: s.prod_talk, slate: s.slate, threshold_db: s.threshold_db, level_db: s.level_db,
+      ...Object.fromEntries(BUSES.map((b) => [`to_${b}`, coms.xp('TALK', b).on])),
+      to_ALL: BUSES.every((b) => coms.xp('TALK', b).on),
+    })), M451_EXTRA);
     // a line's face: the M7887 in the rack (LINE n; its own model no., not the console's M494: user, 2026-12-10:
     // "those rack mounted ones need a unique name"), or the M7880 (five wide, everything twice the size; PNL n, its own
     // endpoint) alone or in PANELS. Both keep the module id M494.<n> (its address, …/M494.<n>, its POP OUT, its tab);
@@ -1275,15 +1315,17 @@ export class ComsView {
       const keys = [...Array(SP_MODS).keys()].map((m) => this.slot('', `M7888.${sl}.${m + 1}`, 'M7888', `Super${p ? ' 2 ·' : ''} ${m + 1}`,
         onPanel(keyify(panelHtml({ id: `M7888.${sl}.${m + 1}` }, m7888Keys(sl, m, p), { ...svals, ...spLamps(sl, m, svals, p) }),
           (key) => key.startsWith('from_') || key === 'talk' || key === 'listen_all'), m7888KeysExtra(sl, m, p))));
-      const global = this.slot(this.pick(`line${sl}` as RxSlot, `LINE ${sl} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[sd] ?? '')}">${esc(s.flows[sd] ?? '')}</div>`,
-        `M7888.${sl}`, 'M7888', `Super Panel${p ? ' 2' : ''} Talk · Cue`,
-        onPanel(keyify(panelHtml({ id: `M7888.${sl}` }, m7888Global(sl), svals), (key) => key === 'talk'), m7888GlobalExtra(sl, p)));
-      return { keys, global };
+      // the M451 at the left of its keys, with the user's line on its face (user, 2026-12-16), and the log at the right
+      const m451 = this.slot(this.pick(`line${sl}` as RxSlot, `LINE ${sl} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[sd] ?? '')}">${esc(s.flows[sd] ?? '')}</div>` + this.pick('op', 'OPERATOR MIC') + this.pick('prod', 'PRODUCER MIC'),
+        p ? `M451.${p + 1}` : 'M451', 'M451', `Talkback · Line ${sl}`,
+        joinPanels(talkSide, onPanel(keyify(panelHtml({ id: `M7888.${sl}` }, m451Line(sl), svals)), m451LineExtra(sl, p)), `M7888.${sl}`));
+      const log = this.slot('', p ? `ADR40.${p + 1}` : 'ADR40', 'ADR-40', 'Intercom ANC Receiver', onPanel(panelHtml({ id: 'ADR40' }, ANC_LOG_PANEL, {}), ancLogExtra()));
+      return [m451, ...keys, log];
     };
     const sps = PANEL ? [] : [...Array(SP_PANELS).keys()].map(superOf);
-    const supers = sps[0]?.keys ?? [], superGlobal = sps[0]?.global ?? '';
+    const supers = sps[0] ?? [];
     // the second super panel: a rack page of its own after the first
-    const super2 = sps[1] ? [...sps[1].keys, sps[1].global].map((h, i) => (i ? h : h.replace('data-rack-units="1"', 'data-rack-units="1" data-rack-break="page"'))) : [];
+    const super2 = (sps[1] ?? []).map((h, i) => (i ? h : h.replace('data-rack-units="1"', 'data-rack-units="1" data-rack-break="page"')));
     const modular = supers.length ? lines.map((h, i) => (i ? h : h.replace('data-rack-units="1"', 'data-rack-units="1" data-rack-break="page"'))) : lines;
     // PANELS (user, 2026-12-08: "each of these panels should be on the rack to start", "then a pop out button on the
     // panel"): every M7880 racked, on tabs of their own (the footer's PANELS lists them), each with its POP OUT key
@@ -1364,10 +1406,11 @@ export class ComsView {
       this.mount([...lines.filter((_, i) => `M494.${LINES[i]}` === PANEL), ...stations.filter((_, i) => `M7886.${LINES[i]}` === PANEL)]);
       return;
     }
-    this.mount(this.opts.part === 'ifb' ? ifbs : [m451, ...supers,
-      // the MATRIX a rack of its own (two halves, five wide each), its way back on its right half; the super panel's
-      // global module in the place of the MATRIX jump (its MATRIX key on it)
-      ...(supers.length ? [superGlobal] : [jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→')]), ...super2, matrix, matrix2, ...tests, mc3, ...turrets, ...panels, ...modular]);
+    this.mount(this.opts.part === 'ifb' ? ifbs : [
+      // the M451, its eight key modules and the ADR-40 (the way to the MATRIX is on it); a panel alone: the M451 and the way
+      ...(supers.length ? supers : [this.slot(this.pick('op', 'OPERATOR MIC') + this.pick('prod', 'PRODUCER MIC'), 'M451', 'M451', 'Talkback', talkSide), jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→')]),
+      // the MATRIX a rack of its own (two halves, five wide each), its way back on its right half
+      ...super2, matrix, matrix2, ...tests, mc3, ...turrets, ...panels, ...modular]);
     // the chains' own elements in their places (a new bay came with empty stand-ins)
     // patchRack keeps a chain in its place: it is marked as drawn from the stand-in's HTML (rack-patch.ts markDrawn).
     this.el.querySelectorAll<HTMLElement>('.coms-chain').forEach((ph) => {
@@ -1412,6 +1455,8 @@ export class ComsView {
     this.built = html;
     if (!patchRack(this.el, html)) return;
     this.els = null; // paint() finds its lamps and bars again.
+    ancPanels.paint(this.el); // a face drawn new has a dark message screen
+    ancLog.paint(this.el);
     this.drawn = null; // Paint the lamps again.
   }
 
@@ -1450,7 +1495,8 @@ export class ComsView {
       // below)
     } else if (mod.startsWith('M755.')) {
       // FLICK from the keyboard (a pointer flicks on pointerdown, drag())
-      if (key === 'flick' && (e as MouseEvent).detail === 0) flick(t.closest('.coms-mod')?.querySelector<HTMLElement>('.coms-tally') ?? null);
+      if (key === 'flick' && (e as MouseEvent).detail === 0) { const n = +mod.slice(5); coms.set({ stn: { n, flick: true } }); coms.set({ stn: { n, flick: false } }); }
+      if (key === 'flick' && (e as MouseEvent).detail === 0 && coms.s.stn[+mod.slice(5) - 1]?.flick === undefined) flick(t.closest('.coms-mod')?.querySelector<HTMLElement>('.coms-tally') ?? null);
       return;
     } else if (/^(M494|M7880|M7888)\./.test(mod)) {
       // the M494's (M7887) and M7888's keys on LINE n, the M7880's on PNL n
@@ -1501,11 +1547,19 @@ export class ComsView {
    * Why: the keys that are held and the knobs.
    */
   private drag(e: PointerEvent): void {
-    // a TALLY's FLICK: the lamp blinks while held (it needs no TAP)
+    // a TALLY's FLICK: the lamp blinks while held, on each console (without a TAP, or with an older one, only here)
     const fk = (e.target as HTMLElement).closest<HTMLElement>('button[data-ir-key="flick"][data-ir-mod^="M755."]');
     if (fk) {
       fk.classList.add('active');
       fk.setPointerCapture(e.pointerId);
+      if (coms.online && coms.s.stn[+fk.dataset.irMod!.slice(5) - 1]?.flick !== undefined) {
+        const n = +fk.dataset.irMod!.slice(5);
+        coms.set({ stn: { n, flick: true } });
+        const up = () => { fk.classList.remove('active'); coms.set({ stn: { n, flick: false } }); };
+        fk.addEventListener('pointerup', up, { once: true });
+        fk.addEventListener('pointercancel', up, { once: true });
+        return;
+      }
       flick(fk.closest('.coms-mod')?.querySelector<HTMLElement>('.coms-tally') ?? null, new Promise((done) => {
         const up = () => { fk.classList.remove('active'); done(); };
         fk.addEventListener('pointerup', up, { once: true });
@@ -1598,6 +1652,13 @@ export class ComsView {
       const lit = on && !!lamps[mod]?.[key];
       if (e.classList.contains('lit') !== lit) e.classList.toggle('lit', lit);
     }
+    // FLICK: the Tap says which lamps blink. The blink keeps to the wall clock, so each window blinks at the same time.
+    for (const { e, n } of els.tallies) {
+      const f = s.stn[n - 1]?.flick;
+      if (f === undefined || !on || e.classList.contains('coms-flick') === f) continue;
+      if (f) e.style.animationDelay = `${-(Date.now() % 300)}ms`;
+      e.classList.toggle('coms-flick', f);
+    }
     const bar = (e: HTMLElement, db: number | undefined) => putVar(e, '--h', `${Math.max(0, Math.min(100, (((db ?? -120) + 60) / 60) * 100)).toFixed(0)}%`);
     for (const { e, key } of els.src) bar(e, s.src_dbfs[key]);
     for (const { e, key } of els.dst) bar(e, s.dst_dbfs[key]);
@@ -1607,7 +1668,7 @@ export class ComsView {
    * The lamps and bars that paint() writes, found once for each mount (not ten times a second), and cleared when a
    * module is swapped. Why: speed.
    */
-  private els: { lamps: { e: HTMLElement; mod: string; key: string }[]; src: { e: HTMLElement; key: string }[]; dst: { e: HTMLElement; key: string }[] } | null = null;
+  private els: { tallies: { e: HTMLElement; n: number }[]; lamps: { e: HTMLElement; mod: string; key: string }[]; src: { e: HTMLElement; key: string }[]; dst: { e: HTMLElement; key: string }[] } | null = null;
   /** Finds the lamps and bars that paint() writes. Why: `els`. */
   private paintEls(): NonNullable<ComsView['els']> {
     if (this.els && this.els.lamps.every((l) => l.e.isConnected)) return this.els;
@@ -1615,10 +1676,11 @@ export class ComsView {
     // an M7880 (module id M494.<n>, wide) lights by PNL n: its lamps under M7880.<n>
     this.el.querySelectorAll<HTMLElement>('[data-coms]').forEach((m) => {
       const mod = m.classList.contains('coms-wide') ? m.dataset.coms!.replace(/^M494\./, 'M7880.') : m.dataset.coms!;
-      m.querySelectorAll<HTMLElement>('[data-ir-lamp]').forEach((e) => lamps.push({ e, mod, key: e.dataset.irLamp! }));
+      m.querySelectorAll<HTMLElement>('[data-ir-lamp]').forEach((e) => lamps.push({ e, mod: e.closest<HTMLElement>('[data-coms-lamps]')?.dataset.comsLamps ?? mod, key: e.dataset.irLamp! }));
     });
     const bars = (sel: string, k: 'srcBar' | 'dstBar') => Array.from(this.el.querySelectorAll<HTMLElement>(sel), (e) => ({ e, key: e.dataset[k]! }));
-    return (this.els = { lamps, src: bars('[data-src-bar]', 'srcBar'), dst: bars('[data-dst-bar]', 'dstBar') });
+    const tallies = Array.from(this.el.querySelectorAll<HTMLElement>('[data-coms^="M755."] .coms-tally'), (e) => ({ e, n: +e.closest<HTMLElement>('[data-coms]')!.dataset.coms!.slice(5) }));
+    return (this.els = { tallies, lamps, src: bars('[data-src-bar]', 'srcBar'), dst: bars('[data-dst-bar]', 'dstBar') });
   }
 
   /**
