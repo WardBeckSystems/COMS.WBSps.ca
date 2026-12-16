@@ -6,13 +6,14 @@
  * Why: the user asked for it (user, 2026-12-16: "with the new space … an ANC receiver for all the communications
  * happening in the intercoms"). Each turret and panel has a receiver of its own (anc-screen.ts); this one has them all.
  *
- * It reads the transcript of this Tap's ANC room (GET /api/anc → chat.lines): each typed line and each reply.
+ * It subscribes to each turret and each panel (GET /api/anc/panels?panel=all): the Tap keeps one log of all sixteen
+ * receivers, also while the chat room is off and after a panel gets another stream (user, 2026-12-16: "each panel to be
+ * subscribed to by the ADR-40 … so it can always be connected"). With no message, it shows how many are connected.
  * Used by index.ts: `ancLogHtml` draws the window on the face, `ancLog.paint` writes it.
  */
 import { ShownTimer, isShown } from '../../src/modules/visible-loop';
 import { tapBase } from '../../src/core/tap-base';
 import { dotNameSvg } from '../../src/views/xtm/lib/dot-name';
-import { esc } from './names';
 
 /** One line of the room. */
 interface Line { at: number; name: string; text: string; seq: number; sender: string }
@@ -39,6 +40,8 @@ export const ancLogHtml = (style: string): string => `<div class="coms-screen co
 class AncLog {
   private lines: Line[] = [];
   private state = 'NO TAP';
+  /** The receivers that are not connected, one a row. Why: the title of the window says which. */
+  private lost = '';
   private busy = false;
   private roots = new Set<HTMLElement>();
   private timer = new ShownTimer(1000, () => void this.poll());
@@ -51,10 +54,12 @@ class AncLog {
     if (this.busy) return;
     this.busy = true;
     try {
-      const r = await fetch(`${tapBase()}/api/anc`, { cache: 'no-store' });
-      this.lines = r.ok ? ((await r.json()) as { chat?: { lines?: Line[] } }).chat?.lines ?? [] : [];
-      this.state = r.ok ? 'NO MESSAGES' : 'NO ANC';
-    } catch { this.lines = []; this.state = 'NO TAP'; } finally { this.busy = false; }
+      const r = await fetch(`${tapBase()}/api/anc/panels?panel=all`, { cache: 'no-store' });
+      const d = r.ok ? (await r.json()) as { lines?: Line[]; connected?: number; of?: number; subscriptions?: { id: string; connected: boolean; error: string }[] } : null;
+      this.lines = d?.lines ?? [];
+      this.state = d ? `${d.connected ?? 0}/${d.of ?? 0} PANELS CONNECTED` : 'UPDATE THE TAP';
+      this.lost = (d?.subscriptions ?? []).filter((s) => !s.connected).map((s) => `${s.id.replace('stn', 'TURRET ').replace('pnl', 'PANEL ')}: ${s.error || 'no stream'}`).join('\n');
+    } catch { this.lines = []; this.state = 'NO TAP'; this.lost = ''; } finally { this.busy = false; }
     this.roots.forEach((r) => { if (isShown(r)) this.paint(r); });
   }
 
@@ -63,7 +68,7 @@ class AncLog {
     const wins = root.querySelectorAll<HTMLElement>('[data-coms-anclog]');
     if (!wins.length) return;
     const last = this.lines[this.lines.length - 1];
-    const key = last ? `${this.lines.length}|${last.sender}|${last.seq}` : this.state;
+    const key = `${this.state}|${this.lost}|${last ? `${last.sender}|${last.seq}` : ''}`;
     wins.forEach((w) => {
       if (w.dataset.shown === key && w.firstElementChild) return;
       w.dataset.shown = key;
@@ -73,11 +78,11 @@ class AncLog {
         const l = this.lines[i]!, d = new Date(l.at * 1000), hm = [d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
         rows.unshift({ t: `${(l.name || '?').slice(0, COLS - 6)} ${hm}`, ink: 'yellow' }, ...rowsOf(l.text).map((t) => ({ t, ink: 'red' as const })));
       }
-      if (!rows.length) rows.push({ t: this.state, ink: 'red' });
+      if (!rows.length) rows.push(...rowsOf(this.state).map((t) => ({ t, ink: 'red' as const })));
       const shown = rows.slice(-ROWS);
       while (shown.length < ROWS) shown.unshift({ t: '', ink: 'red' });
       w.innerHTML = shown.map((r) => `<span>${dotNameSvg(r.t, COLS, r.ink)}</span>`).join('');
-      w.title = last ? this.lines.slice(-8).map((l) => `${l.name}: ${l.text}`).join('\n') : esc(this.state);
+      w.title = [this.state, this.lost, ...this.lines.slice(-8).map((l) => `${l.name}: ${l.text}`)].filter(Boolean).join('\n');
     });
   }
 }
