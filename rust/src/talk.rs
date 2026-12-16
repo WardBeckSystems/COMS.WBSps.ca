@@ -3,7 +3,10 @@
 //!
 //! An entry is a line, a panel or a turret with a talk crosspoint on (a turret: with its mic open too). `flow` is its
 //! voice ("" when no mic is patched to it). `to` has each destination, in small letters; PARTY gives each member of the
-//! party bus, less the talker.
+//! party bus, less the talker. `air` (a turret): its MIC is ON, so its words are on the air. Such a turret is here also
+//! when it talks to nobody on the matrix (`to` is then empty). TALKBACK alone is not on the air.
+//!
+//! The C303 of each turret (Captioner.WBSps.ca) writes down what is in here.
 //!
 //! Why: the user asked for it (user, 2026-12-16: "when their mic is open and they talk to that person their intercom
 //! chat and whisper voice to text goes with it"). The captioner and the ANC receivers (ANC.WBSps.ca) read it some times
@@ -33,14 +36,19 @@ pub(crate) fn talking(g: &Coms) -> Value {
                 }
             }
         }
-        if to.is_empty() {
+        let air = turret && g.stn[n - 1].mic;
+        if to.is_empty() && !air {
             continue;
         }
         let slot = s.to_ascii_lowercase();
         let rx = g.rx.get(&slot).cloned().unwrap_or_default();
         // A turret's voice is gated by its keys; a line or a panel is what it receives.
         let flow = if turret && !rx.is_empty() { flow_id(&format!("mic{n}")) } else { rx };
-        out.insert(slot, json!({"flow": flow, "to": to}));
+        let mut one = json!({"flow": flow, "to": to});
+        if turret {
+            one["air"] = air.into();
+        }
+        out.insert(slot, one);
     }
     Value::Object(out)
 }
@@ -75,6 +83,13 @@ mod tests {
         let v = talking(&g);
         assert_eq!(v["stn3"]["flow"], json!("wbs-coms-mic3"));
         assert_eq!(v["stn3"]["to"], json!(["stn2", "pnl1"]), "each person once");
+        assert_eq!(v["stn3"]["air"], json!(false), "TALKBACK is not on the air");
+        // MIC ON and no crosspoint: on the air, to nobody in the intercom.
+        g.xp.retain(|(s, _), _| s != "STN3");
+        assert!(talking(&g)["stn3"].is_null());
+        g.stn[2].mic = true;
+        let v = talking(&g);
+        assert_eq!(v["stn3"], json!({"flow": "wbs-coms-mic3", "to": [], "air": true}));
         assert!(v.get("talk").is_none(), "the M451's own mics are no panel");
     }
 }
