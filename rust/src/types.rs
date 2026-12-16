@@ -77,6 +77,8 @@ pub struct Stn {
     pub mic: bool,
     /// TALKBACK (held).
     pub talkback: bool,
+    /// The M755 TALLY beside it blinks now (FLICK is held, or was pushed in the last 0.9 s).
+    pub flick: bool,
     /// The mic is open (MIC ON or TALKBACK).
     pub open: bool,
     /// The speaker level, dB.

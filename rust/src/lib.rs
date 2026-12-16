@@ -64,7 +64,7 @@
 //! POST /api/coms   {rx: {op|prod|program|line1…8|pnl1…8|stn1…8|ifb1…8|cue1…8|pnlcue1…8|ret1…8: flow}} ·
 //! {op_talk|prod_talk|slate: bool} · {threshold_db: -40…0} · {level_db: -20…10} · {xp: {src, dst, on?, db?: -60…10}}
 //! · {all: bool} · {ifb: {n: 1…8, order?: [5 inputs], slot?: 1…5, input?: TB1…TB4|PARTY|a source|"", depth_db?:
-//! -40…0}} (bus?: the first of the order, as before) · {stn: {n: 1…8, mic?: bool, talkback?: bool,
+//! -40…0}} (bus?: the first of the order, as before) · {stn: {n: 1…8, mic?: bool, talkback?: bool, flick?: bool,
 //! spk_db?|hs_l_db?|hs_r_db?: -60…10, dim_db?: -60…0}} · {ndi_line: {n: 1…4, on: bool, source?: NDI source}} (the
 //! NDI LINE preset, ndi_line.rs: LINE n out on NDI TX n and its receiver NDI RX n, NDI.WBSps.ca#6)
 //!
@@ -90,6 +90,7 @@ mod inputs;
 mod ndi_line;
 mod plugin;
 mod store;
+mod talk;
 mod turret;
 pub mod types;
 #[cfg(test)]
@@ -223,6 +224,8 @@ struct Xp {
 struct Stn {
     mic: bool,
     talkback: bool,
+    /// The FLICK of its M755 TALLY.
+    flick: Flick,
     spk_db: f64,
     hs_l_db: f64,
     hs_r_db: f64,
@@ -241,7 +244,31 @@ const DIM_DB: f64 = -20.0;
 impl Default for Stn {
     fn default() -> Self {
         // The mic is on, so that a line that has no turret talks as it always did.
-        Stn { mic: true, talkback: false, spk_db: 0.0, hs_l_db: 0.0, hs_r_db: 0.0, dim_db: DIM_DB, dim_gain: 1.0, peak: 0.0, chain_live: false }
+        Stn { mic: true, talkback: false, flick: Flick::default(), spk_db: 0.0, hs_l_db: 0.0, hs_r_db: 0.0, dim_db: DIM_DB, dim_gain: 1.0, peak: 0.0, chain_live: false }
+    }
+}
+/// The FLICK key of an M755 TALLY: when it went down, and if it is held. Why: the lamp blinks on each console and each
+/// window, not only where the key is (user, 2026-12-16: "the flick is local only").
+#[derive(Clone, Copy, Default)]
+struct Flick {
+    since: Option<std::time::Instant>,
+    held: bool,
+}
+impl Flick {
+    /// The shortest flick: three blinks. Why: a short press still shows on each console, which asks ten times a second.
+    const MIN: std::time::Duration = std::time::Duration::from_millis(900);
+    /// The longest flick. Why: a window that closes with the key held must not leave the lamp blinking.
+    const MAX: std::time::Duration = std::time::Duration::from_secs(30);
+    /// Sets the key. A key that goes down again starts again. Why: a POST sends it.
+    fn set(&mut self, on: bool) {
+        if on {
+            self.since = Some(std::time::Instant::now());
+        }
+        self.held = on;
+    }
+    /// Tells if the lamp blinks now. Why: GET /api/coms gives it.
+    fn now(&self) -> bool {
+        self.since.is_some_and(|t| t.elapsed() < if self.held { Self::MAX } else { Self::MIN })
     }
 }
 impl Stn {
@@ -373,7 +400,7 @@ impl Coms {
                 open: f.hold.iter().map(|h| *h > 0.0).collect(), live: f.live.map(|j| j + 1), keyed: f.live.is_some(),
                 flow: flow_id(&format!("ifb{}", i + 1)), dbfs: dbfs(self.ifb_peak[i]),
                 ret: self.rx.get(&format!("ret{}", i + 1)).cloned().unwrap_or_default(), ret_dbfs: dbfs(self.ret_peak[i]) }).collect(),
-            stn: self.stn.iter().enumerate().map(|(i, t)| types::Stn { n: i + 1, mic: t.mic, talkback: t.talkback, open: t.open(),
+            stn: self.stn.iter().enumerate().map(|(i, t)| types::Stn { n: i + 1, mic: t.mic, talkback: t.talkback, flick: t.flick.now(), open: t.open(),
                 spk_db: t.spk_db, hs_l_db: t.hs_l_db, hs_r_db: t.hs_r_db, dim_db: t.dim_db, dimmed: t.dim_gain < 0.999,
                 flow: flow_id(&format!("stn{}", i + 1)), dbfs: dbfs(t.peak),
                 rx: self.rx.get(&format!("stn{}", i + 1)).cloned().unwrap_or_default(), mic_flow: flow_id(&format!("mic{}", i + 1)),
@@ -631,6 +658,9 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
                 *x = v;
             }
         }
+        if let Some(v) = t.flick {
+            st.flick.set(v);
+        }
         for (v, x) in [(t.spk_db, &mut st.spk_db), (t.hs_l_db, &mut st.hs_l_db), (t.hs_r_db, &mut st.hs_r_db), (t.dim_db, &mut st.dim_db)] {
             if let Some(v) = v {
                 *x = v;
@@ -649,6 +679,22 @@ mod tests {
     use super::*;
     use crate::engine::mix_block;
     use crate::store::{load, LAYOUT};
+
+    #[test]
+    fn a_short_flick_still_blinks() {
+        let mut f = Flick::default();
+        assert!(!f.now());
+        f.set(true);
+        assert!(f.now());
+        f.set(false);
+        assert!(f.now(), "three blinks at least");
+        f.since = std::time::Instant::now().checked_sub(Flick::MIN);
+        assert!(!f.now());
+        f.held = true;
+        assert!(f.now(), "held: it goes on");
+        f.since = std::time::Instant::now().checked_sub(Flick::MAX);
+        assert!(!f.now(), "a window that closed does not leave it on");
+    }
 
     #[test]
     fn crosspoints_and_keys() {

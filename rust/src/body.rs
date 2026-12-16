@@ -65,6 +65,9 @@ pub struct StnSet {
     /// The TALKBACK key (momentary).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub talkback: Option<bool>,
+    /// The FLICK key of the M755 TALLY beside it (held): its lamp blinks on each console.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flick: Option<bool>,
     /// The speaker level, dB (−60 … +10).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spk_db: Option<f64>,
@@ -207,6 +210,7 @@ pub fn parse(d: &Map<String, Value>) -> Result<ComsPost, String> {
             n: index(t, "n", LINES, format!("stn.n must be 1 … {LINES}"))?,
             mic: switch(t, "mic"),
             talkback: switch(t, "talkback"),
+            flick: switch(t, "flick"),
             spk_db: level_at(t, "spk_db", -60.0, 10.0)?,
             hs_l_db: level_at(t, "hs_l_db", -60.0, 10.0)?,
             hs_r_db: level_at(t, "hs_r_db", -60.0, 10.0)?,

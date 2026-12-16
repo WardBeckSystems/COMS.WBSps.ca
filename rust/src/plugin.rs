@@ -27,6 +27,8 @@ impl Plugin for ComsPlugin {
     fn get(&self, path: &str, _query: &str) -> Option<RouteResult> {
         match path {
             "/api/coms" => Some(Ok(json_reply(&crate::status()))),
+            // Who talks to whom (talk.rs): the captioner and the ANC receivers read it some times a second.
+            "/api/coms/talk" => Some(Ok(json_reply(&crate::talk::talking(&wbs_rackio::lock(crate::state()))))),
             // An endpoint's receiver (endpoint.rs): its own process reads it each 1 s.
             "/api/coms/endpoint" => Some(Ok(json_reply(&crate::endpoint::status(&wbs_plugin::reply::qs_first(_query, "slot").unwrap_or_default())))),
             _ => None,
@@ -212,6 +214,7 @@ pub fn params() -> Vec<wbs_plugin::params::Param> {
         let stn = |key: &str| format!(r#"{{"stn": {{"n": {n}, "{key}": $v}}}}"#);
         v.push(Param::boolean(M, format!("{p}/mic"), format!("{l} · MIC ON")).read(A, format!("/stn/{i}/mic")).write(A, stn("mic")).on_air());
         v.push(Param::boolean(M, format!("{p}/talkback"), format!("{l} · TALKBACK")).read(A, format!("/stn/{i}/talkback")).write(A, stn("talkback")).on_air());
+        v.push(Param::boolean(M, format!("{p}/flick"), format!("{l} · FLICK (the M755 lamp blinks)")).read(A, format!("/stn/{i}/flick")).write(A, stn("flick")));
         for (key, name, what) in [("spk_db", "speaker", "SPEAKER"), ("hs_l_db", "headset_l", "HEADSET L"), ("hs_r_db", "headset_r", "HEADSET R")] {
             v.push(Param::number(M, format!("{p}/{name}"), format!("{l} · {what}"), -60.0, 10.0, "dB", 0.5).read(A, format!("/stn/{i}/{key}")).write(A, stn(key)));
         }

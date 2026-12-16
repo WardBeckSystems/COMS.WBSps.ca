@@ -304,6 +304,7 @@
         "dbfs",
         "dim_db",
         "dimmed",
+        "flick",
         "flow",
         "hs_l_db",
         "hs_r_db",
@@ -329,6 +330,10 @@
         },
         "talkback": {
           "description": "TALKBACK (held).",
+          "type": "boolean"
+        },
+        "flick": {
+          "description": "The M755 TALLY beside it blinks now (FLICK is held, or was pushed in the last 0.9 s).",
           "type": "boolean"
         },
         "open": {

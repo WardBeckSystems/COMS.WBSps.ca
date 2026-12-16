@@ -139,6 +139,10 @@
           "description": "The TALKBACK key (momentary).",
           "type": "boolean"
         },
+        "flick": {
+          "description": "The FLICK key of the M755 TALLY beside it (held): its lamp blinks on each console.",
+          "type": "boolean"
+        },
         "spk_db": {
           "description": "The speaker level, dB (−60 … +10).",
           "type": "number",
