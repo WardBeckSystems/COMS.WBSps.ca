@@ -36,6 +36,10 @@
  *   big lamp, and FLICK (it blinks the lamp while held, three blinks at least). Its lamps are IS-07 tallies
  *   (NMOS-IS-07 tally.ts). It lights red also while an NDI transmitter sends the turret's voice and the far end
  *   puts it on program (stn.program, NDI.WBSps.ca#4).
+ * - C303 CAPTIONING ×24 (Captioner.WBSps.ca; user, 2026-12-16: "I would like each announcer to go through a closed
+ *   caption module", "each whisper module should be independent"): the last module of each turret's bucket, after the
+ *   M466M, and a bucket each for the panels and the lines. Its C304 remote is a strip on the M7886 and the M7880
+ *   ("the C304 is a remote for this and should be on the terminal").
  * - MATRIX ×2: the 32ME's kind of screen, five modules wide each, a whole rack together: each source × destination.
  *   The rows go over the two (TALK · PROGRAM · LINES · PANELS, then TURRETS · ROUTER); the columns are in groups
  *   (TALK BUSES · LINES · PANELS · TURRETS · PARTY · IFB · AUX · ZONE). A crosspoint is lit when on, with its send
@@ -71,6 +75,7 @@ import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../.
 import { openDotKeyboard, type DotKeyboard } from '../../src/views/xtm/lib/dot-keyboard';
 import { editTape, maskingTape, tapeBusy, tapeStore, type TapeStore } from '../../src/modules/masking-tape';
 import { mountMc3, setMcrVenue, venuePickerHtml } from './mc3';
+import { captioner, c303Html, c304Html, paintCaptions, pressCaptions, captionsApiOf } from '../../src/app/captioner-feed';
 import { PANEL, popOutPanel, panelOut, onPanels, panelUrl } from '../../src/app/lower-unit-switcher';
 import { M462B, M466, m466m, M467, inY } from '../../src/modules/insert-faces';
 import type { InsertFace } from '../../src/modules/insert-rack';
@@ -450,6 +455,8 @@ const m494WideExtra = (n: number) => {
     }).join('')
     + cueScreen('PNL', n, 127, 105, 200, 95)
     + rxHit('PNL', n, 35, 124, 51, 108)
+    // the C304: the remote of its captioner (user, 2026-12-16)
+    + c304Html(`pnl${n}`, box(100, 91, 200, 81))
     // Its ANC receiver, below the tape, as wide as the module (user, 2026-12-16).
     + ancScreen(`pnl${n}`, box(1.2, 11.8, WW - 1.2, 4.2), 40);
 };
@@ -527,7 +534,9 @@ function flick(lamp: HTMLElement | null, held?: Promise<void>): void {
  */
 const stnExtra = (n: number) => {
   const name = names[`STN${n}`] ?? ''; // the turret's own name (not the line's, nor the M7880's)
-  return `<div class="coms-grille" style="${box(9, 118, 93, 57)}" aria-hidden="true"></div>`
+  return `<div class="coms-grille" style="${box(9, 118, 93, 70)}" aria-hidden="true"></div>`
+    // the C304 under the grille: the remote of its captioner, on the terminal (user, 2026-12-16)
+    + c304Html(`stn${n}`, box(9, 67.5, 93, 56.5))
     // Yellow = the label of the user: click it to name the turret (user, 2026-12-09: "if its yellow you can change the
     // name"). It is its own name (STN n), not the name of its line.
     + screenTall(100, 127, 160, 118, name || `TURRET ${n}`, `M7886 turret ${n}${name ? `: ${name}` : ''} (click: name it)`, 16)
@@ -977,7 +986,7 @@ export class ComsView {
     onState((k) => /^xtm\.(coms|meters)\.tape|^xtm\.coms\.(keys|names)$/.test(k), due);
     onPanels(due); // a line moved out to its own window, or back
     coms.watch(seen);
-    if (this.opts.part !== 'ifb') { ancPanels.watch(seen, this.el); if (!PANEL) ancLog.watch(seen, this.el); }
+    if (this.opts.part !== 'ifb') { captioner.watch(seen, this.el, () => paintCaptions(this.el)); ancPanels.watch(seen, this.el); if (!PANEL) ancLog.watch(seen, this.el); }
     racks.onChange(due); // the flows the receivers offer
     addEventListener('xtm-coms-zones', due); // the place's loudspeaker zones named (the MATRIX's ZONE columns)
     racks.watch(seen);
@@ -999,7 +1008,7 @@ export class ComsView {
       // its own window
       const po = (e.target as HTMLElement).closest<HTMLElement>('[data-coms-popout]');
       if (po) { e.preventDefault(); popOutPanel(po.dataset.comsPopout!, coms.online); return; }
-      if (this.messages(e)) return;
+      if (this.messages(e) || pressCaptions(e)) return;
       if (!this.tape(e) && !this.assign(e) && !this.order(e) && !this.test(e) && !this.rename(e) && !this.pickInput(e)) this.click(e); });
     this.el.addEventListener('contextmenu', (e) => {
       if (onChain(e)) return;
@@ -1016,7 +1025,7 @@ export class ComsView {
       return true;
     };
     this.el.addEventListener('keyup', (e) => { tbKey(e, false); });
-    this.el.addEventListener('keydown', (e) => { if (tbKey(e, true)) return; if ((e.key === 'Enter' || e.key === ' ') && this.messages(e)) return; if (!onChain(e) && (e.key === 'Enter' || e.key === ' ') && !this.assign(e) && !this.order(e) && !this.pickInput(e)) this.rename(e); });
+    this.el.addEventListener('keydown', (e) => { if (tbKey(e, true)) return; if ((e.key === 'Enter' || e.key === ' ') && (this.messages(e) || pressCaptions(e))) return; if (!onChain(e) && (e.key === 'Enter' || e.key === ' ') && !this.assign(e) && !this.order(e) && !this.pickInput(e)) this.rename(e); });
     this.el.addEventListener('change', (e) => {
       if (onChain(e)) return;
       const t = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-coms-rx]');
@@ -1400,7 +1409,9 @@ export class ComsView {
         .replace('class="wbs-mod ir-mod coms-mod"', 'class="wbs-mod ir-mod coms-mod coms-stn"') + tally);
     });
     // each turret then its chain (its own element, put in after the mount)
-    const turrets = stations.flatMap((h, i) => (this.chains[i] ? [h, `<div class="coms-chain" data-coms-chain="${i + 1}"></div>`] : [h]));
+    const turrets = stations.flatMap((h, i) => (this.chains[i] ? [h, `<div class="coms-chain" data-coms-chain="${i + 1}"></div>`, c303Html(`stn${i + 1}`, names[`STN${i + 1}`] ?? '')] : [h]));
+    // the captioners of the panels and of the lines: a tab, a bucket each
+    const captions = (['PNL', 'LINE'] as const).flatMap((k) => LINES.map((n) => c303Html(`${k.toLowerCase()}${n}`, names[`${k}${n}`] ?? '', n === 1 ? (k === 'PNL' ? 'page' : 'rack') : '')));
     // a lone panel at its own address: only that module
     if (PANEL && this.opts.part !== 'ifb') {
       this.mount([...lines.filter((_, i) => `M494.${LINES[i]}` === PANEL), ...stations.filter((_, i) => `M7886.${LINES[i]}` === PANEL)]);
@@ -1410,7 +1421,7 @@ export class ComsView {
       // the M451, its eight key modules and the ADR-40 (the way to the MATRIX is on it); a panel alone: the M451 and the way
       ...(supers.length ? supers : [this.slot(this.pick('op', 'OPERATOR MIC') + this.pick('prod', 'PRODUCER MIC'), 'M451', 'M451', 'Talkback', talkSide), jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→')]),
       // the MATRIX a rack of its own (two halves, five wide each), its way back on its right half
-      ...super2, matrix, matrix2, ...tests, mc3, ...turrets, ...panels, ...modular]);
+      ...super2, matrix, matrix2, ...tests, mc3, ...turrets, ...panels, ...modular, ...captions]);
     // the chains' own elements in their places (a new bay came with empty stand-ins)
     // patchRack keeps a chain in its place: it is marked as drawn from the stand-in's HTML (rack-patch.ts markDrawn).
     this.el.querySelectorAll<HTMLElement>('.coms-chain').forEach((ph) => {
@@ -1457,6 +1468,7 @@ export class ComsView {
     this.els = null; // paint() finds its lamps and bars again.
     ancPanels.paint(this.el); // a face drawn new has a dark message screen
     ancLog.paint(this.el);
+    paintCaptions(this.el);
     this.drawn = null; // Paint the lamps again.
   }
 
@@ -1690,6 +1702,8 @@ export class ComsView {
   private apiOf(el: Element): ApiTarget | null {
     if (!this.el.contains(el) || onChain(el)) return null;
     const h = el as HTMLElement;
+    const cc = captionsApiOf(h);
+    if (cc) return cc;
     const mod = h.closest<HTMLElement>('[data-coms]') ?? h.closest('.ir-slot')?.querySelector<HTMLElement>('[data-coms]');
     const module = mod?.getAttribute('aria-label') ?? 'INTERCOM';
     const does = 'Ward-Beck INTERCOM: talk buses TB 1–4, lines (M7887) 1–8, panels (M7880) 1–8, turrets (M7886) 1–8, the party bus, eight IFBs and AUX 1–4, every one an MXL flow (wbs-coms-…)';
