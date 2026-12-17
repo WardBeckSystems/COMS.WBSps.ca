@@ -955,13 +955,6 @@ export class ComsView {
   private fedDrawn = '';
   /** The tapes last sent to the Tap for the SDPs. Why: send only on a change. */
   private sdpTapes = '';
-  /**
-   * The turrets whose chain shows the deep settings of a module. Why: the turret makes way for them (the first place
-   * of its rack).
-   */
-  private deepChain = new Set<number>();
-  /** Each turret as last drawn. Why: it is kept while the deep settings of its chain stand in its place. */
-  private stnParts: string[] = [];
   /** Makes the view on an element. Why: build() then draws it. */
   constructor(private el: HTMLElement, private opts: ComsViewOptions = {}) {}
 
@@ -996,8 +989,7 @@ export class ComsView {
         const c = document.createElement('div');
         c.className = 'coms-chain';
         c.dataset.comsChain = String(n);
-        this.chainRacks[n - 1] = new InsertRack(c, chainFaces(n), 'TR', { seen, rack: n, places: 4, deepBreak: n === 1 ? 'page' : 'rack',
-          onDeep: (id) => { if (id) this.deepChain.add(n); else this.deepChain.delete(n); this.hideTurrets(); } }).build();
+        this.chainRacks[n - 1] = new InsertRack(c, chainFaces(n), 'TR', { seen, rack: n, places: 4 }).build();
         return c;
       });
     }
@@ -1392,8 +1384,6 @@ export class ComsView {
         <div class="wbs-mod-grp ir-panel-grp mc3-face"><div class="mc3-crt"><div class="mc3-glass" data-mc3></div></div></div>
       </section></div>`;
     const stations = LINES.map((n) => {
-      // its chain's deep settings in its place: the turret as it was (hidden, hideTurrets), not swapped for a new one
-      if (this.deepChain.has(n) && this.stnParts[n - 1]) return this.stnParts[n - 1]!;
       const t = s.stn[n - 1]!;
       faceW = SW;
       const out = this.slot(PANEL ? '' : this.pick(`stn${n}` as RxSlot, `ANNOUNCER ${n} MIC`) + `<div class="ir-tx" title="hears ${esc(t.flow)}">${esc(t.flow)}</div>`,
@@ -1405,7 +1395,7 @@ export class ComsView {
       // the TALLY beside it (M755): its big lamp and FLICK
       const tally = PANEL ? '' : this.slot('', `M755.${n}`, 'M755', `Tally ${n}`, onPanel(keyify(panelHtml({ id: `M755.${n}` }, TALLY_PANEL, { flick: false })), tallyExtra(n)));
       // the stations start a tab of their own, each a rack of its own: the turret, its TALLY, then its mic's chain
-      return (this.stnParts[n - 1] = out.replace('data-rack-units="4"', `data-rack-units="4" data-rack-break="${n === 1 ? 'page' : 'rack'}"`)
+      return (out.replace('data-rack-units="4"', `data-rack-units="4" data-rack-break="${n === 1 ? 'page' : 'rack'}"`)
         .replace('class="wbs-mod ir-mod coms-mod"', 'class="wbs-mod ir-mod coms-mod coms-stn"') + tally);
     });
     // each turret then its chain (its own element, put in after the mount)
@@ -1428,7 +1418,6 @@ export class ComsView {
       const c = this.chains[+ph.dataset.comsChain! - 1];
       if (c && ph !== c) { markDrawn(c, ph.outerHTML); ph.replaceWith(c); }
     });
-    this.hideTurrets();
     const glass = this.el.querySelector<HTMLElement>('[data-mc3]');
     if (glass) mountMc3(glass);
     const venue = this.el.querySelector<HTMLSelectElement>('[data-mc3-venue]');
@@ -1436,15 +1425,6 @@ export class ComsView {
       venue.dataset.wired = '1';
       venue.addEventListener('change', () => { void setMcrVenue(Number(venue.value)).then((said) => console.info(`[microcom] ${said}`)); });
     }
-  }
-
-  /**
-   * Hides each turret whose chain shows the deep settings of a module (they stand in the first place of its rack).
-   * The element stays with its tab (data-rack-page), so TURRETS still names that tab. Why: the deep settings need
-   * the space.
-   */
-  private hideTurrets(): void {
-    LINES.forEach((n) => [`M7886.${n}`, `M755.${n}`].forEach((m) => this.el.querySelector(`[data-coms="${m}"]`)?.closest('.ir-slot')?.classList.toggle('coms-deep-hide', this.deepChain.has(n))));
   }
 
   /** The HTML of the rack at the last mount. Why: mount() does nothing when it is the same. */
