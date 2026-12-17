@@ -72,39 +72,63 @@ pub(crate) fn wants_endpoint(rx: &str, backup_open: bool) -> bool {
     !rx.trim().is_empty() || backup_open
 }
 
-/// In a split Tap, starts the worker process of each endpoint at its first want: each 1 s it looks at each endpoint
-/// that runs elsewhere and is not started yet, and asks the supervisor for it (wbs_plugin::process::wake_worker) once
-/// it has a receiver or a WebRTC backup leg. Ends when all run. Does nothing in one process.
+/// How long an endpoint process runs on after its last want: 10 s. Why: a receiver that is changed, or taken out and
+/// put back, must not cost a start of the process.
+const SLEEP_AFTER: Duration = Duration::from_secs(10);
+
+/// What `wake_split` knows of one endpoint process. Why: `Want::step` is the rule, testable without processes.
+#[derive(Default)]
+struct Want {
+    /// What the supervisor took last: awake, asleep, or nothing yet (after a start of COMS the process may run).
+    awake: Option<bool>,
+    /// Since when nothing wants it.
+    idle: Option<Instant>,
+}
+
+impl Want {
+    /// Gives what to ask of the supervisor now: Some(true) wake it, Some(false) put it to sleep, None nothing.
+    fn step(&mut self, want: bool, now: Instant) -> Option<bool> {
+        if want {
+            self.idle = None;
+            return (self.awake != Some(true)).then_some(true);
+        }
+        let idle = *self.idle.get_or_insert(now);
+        (self.awake != Some(false) && now - idle >= SLEEP_AFTER).then_some(false)
+    }
+}
+
+/// In a split Tap, starts the worker process of each endpoint when it is wanted and puts it to sleep when it is not:
+/// each 1 s it looks at each endpoint that runs elsewhere, and asks the supervisor (wbs_plugin::process::wake_worker)
+/// once it has a receiver or a WebRTC backup leg, and to stop it (`sleep_worker`) when it had neither for
+/// `SLEEP_AFTER`. Does nothing in one process.
 ///
 /// Why: Ward-Beck-Audio-Tap#38: 24 endpoint processes ran with nothing routed to them. The endpoints are lazy in the
-/// plan (host/racks.toml `lazy`); this is their want. Once started, an endpoint runs (and rests) until the Tap stops.
+/// plan (host/racks.toml `lazy`); this is their want.
 pub(crate) fn wake_split() {
     if wbs_plugin::process::rack().is_none() {
         return;
     }
     let krate = env!("CARGO_PKG_NAME");
-    let mut left: Vec<(&'static str, u32)> = ENDPOINT_KINDS.iter().flat_map(|k| (1..=LINES as u32).map(move |n| (*k, n))).filter(|(k, n)| wbs_plugin::process::worker_elsewhere(krate, k, *n)).collect();
-    if left.is_empty() {
+    let mut slots: Vec<(&'static str, u32, Want)> = ENDPOINT_KINDS.iter().flat_map(|k| (1..=LINES as u32).map(move |n| (*k, n, Want::default()))).filter(|(k, n, _)| wbs_plugin::process::worker_elsewhere(krate, k, *n)).collect();
+    if slots.is_empty() {
         return;
     }
     std::thread::Builder::new()
         .name("coms-wake".into())
-        .spawn(move || {
-            while !left.is_empty() {
-                std::thread::sleep(Duration::from_secs(1));
-                left.retain(|(kind, n)| {
-                    let slot = format!("{kind}{n}");
-                    let rx = lock(state()).rx.get(&slot).cloned().unwrap_or_default();
-                    let want = wants_endpoint(&rx, rx.trim().is_empty() && Reader::open(&format!("wbs-webrtc-{slot}")).is_some());
-                    if !want {
-                        return true;
-                    }
-                    let up = wbs_plugin::process::wake_worker(krate, kind, *n);
-                    if up {
+        .spawn(move || loop {
+            std::thread::sleep(Duration::from_secs(1));
+            for (kind, n, w) in &mut slots {
+                let slot = format!("{kind}{n}");
+                let rx = lock(state()).rx.get(&slot).cloned().unwrap_or_default();
+                let want = wants_endpoint(&rx, rx.trim().is_empty() && Reader::open(&format!("wbs-webrtc-{slot}")).is_some());
+                match w.step(want, Instant::now()) {
+                    Some(true) if wbs_plugin::process::wake_worker(krate, kind, *n) => {
+                        w.awake = Some(true);
                         wbs_log::info("coms", &format!("{slot}: wanted ({}), its process runs", if rx.is_empty() { "WebRTC backup leg" } else { rx.as_str() }));
                     }
-                    !up
-                });
+                    Some(false) if wbs_plugin::process::sleep_worker(krate, kind, *n) => w.awake = Some(false),
+                    _ => {}
+                }
             }
         })
         .ok();
@@ -407,6 +431,28 @@ mod tests {
         assert!(wants_endpoint("wbs-flow-x", false), "a receiver");
         assert!(wants_endpoint("hw:alsa_input.usb", false), "a sound card");
         assert!(wants_endpoint("", true), "a WebRTC backup leg");
+    }
+
+    /// Why: Ward-Beck-Audio-Tap#38: an endpoint that is unrouted goes back to sleep, after its tail, one time.
+    #[test]
+    fn an_endpoint_process_sleeps_when_unrouted() {
+        let (t, s) = (Instant::now(), Duration::from_secs(1));
+        let mut w = Want::default();
+        assert_eq!(w.step(true, t), Some(true));
+        assert_eq!(w.step(true, t), Some(true), "not taken yet: asked again");
+        w.awake = Some(true);
+        assert_eq!(w.step(true, t + s), None);
+        assert_eq!(w.step(false, t + 2 * s), None, "its tail");
+        assert_eq!(w.step(true, t + 9 * s), None, "routed again within the tail: it ran on");
+        assert_eq!(w.step(false, t + 10 * s), None);
+        assert_eq!(w.step(false, t + 20 * s), Some(false));
+        w.awake = Some(false);
+        assert_eq!(w.step(false, t + 99 * s), None);
+        assert_eq!(w.step(true, t + 100 * s), Some(true));
+        // COMS started again: a process that nobody wants is put to sleep too.
+        let mut w = Want::default();
+        assert_eq!(w.step(false, t), None);
+        assert_eq!(w.step(false, t + SLEEP_AFTER), Some(false));
     }
 
     #[test]
