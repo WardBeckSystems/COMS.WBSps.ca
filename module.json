@@ -56,12 +56,12 @@
       ]
     },
     {
-      "model": "MATRIX",
-      "name": "Talk Crosspoints",
+      "model": "M712M",
+      "name": "Talk Matrix",
       "does": "EVERY SOURCE TO EVERY DESTINATION, WITH A LEVEL",
       "view": "coms",
       "archive": null,
-      "from": null,
+      "from": "M712",
       "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
       "engine": { "plugin": "coms", "device": "matrix" },
       "io": { "in": "audio", "out": "audio" },
@@ -74,12 +74,12 @@
       ]
     },
     {
-      "model": "VU",
+      "model": "M405F",
       "name": "Test Meters",
       "foot": "Test Meters",
       "does": "TWO VUS ON ANY POINT OF THE INTERCOM",
       "view": "coms",
-      "archive": null,
+      "archive": "M405F",
       "from": null,
       "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "web/test-points.ts", "crate": null },
       "engine": null,
@@ -88,16 +88,16 @@
       "guide": [
         "PICK a point at the top screen.",
         "PICK another point at the bottom screen.",
-        "WATCH both needles. 0 VU is −18 dBFS."
+        "WATCH both needles. 0 is −18 dBFS."
       ]
     },
     {
-      "model": "MICROCOM III",
-      "name": "Assignment Software",
+      "model": "M7003",
+      "name": "MICROCOM III",
       "does": "THE INTERCOM MATRIX SOFTWARE ON ITS SCREEN",
       "view": "coms",
       "archive": null,
-      "from": null,
+      "from": "M7000",
       "core": { "repo": "WardBeckSystems/Microcom-Simulator", "path": "rust/src", "crate": "wbs-microcom" },
       "engine": { "plugin": "microcom", "device": "microcom" },
       "io": { "in": "data", "out": "data" },
@@ -182,12 +182,12 @@
       ]
     },
     {
-      "model": "IFB",
+      "model": "M7889",
       "name": "Headphone Interrupt",
       "does": "TALK OVER THE PROGRAM, WHICH GOES DOWN",
       "view": "ifb",
       "archive": null,
-      "from": null,
+      "from": "M7880",
       "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
       "engine": { "plugin": "coms", "device": "ifb*" },
       "io": { "in": "audio", "out": "audio" },

@@ -2,7 +2,7 @@
   "view": "ifb",
   "modules": [
     {
-      "model": "IFB 1",
+      "model": "M7889",
       "keys": 7,
       "lit": [],
       "dm": [
@@ -54,7 +54,7 @@
       ]
     },
     {
-      "model": "IFB 2",
+      "model": "M7889",
       "keys": 7,
       "lit": [],
       "dm": [
@@ -106,7 +106,7 @@
       ]
     },
     {
-      "model": "IFB 3",
+      "model": "M7889",
       "keys": 7,
       "lit": [],
       "dm": [
@@ -158,7 +158,7 @@
       ]
     },
     {
-      "model": "IFB 4",
+      "model": "M7889",
       "keys": 7,
       "lit": [],
       "dm": [
@@ -210,7 +210,7 @@
       ]
     },
     {
-      "model": "IFB 5",
+      "model": "M7889",
       "keys": 7,
       "lit": [],
       "dm": [
@@ -262,7 +262,7 @@
       ]
     },
     {
-      "model": "IFB 6",
+      "model": "M7889",
       "keys": 7,
       "lit": [],
       "dm": [
@@ -314,7 +314,7 @@
       ]
     },
     {
-      "model": "IFB 7",
+      "model": "M7889",
       "keys": 7,
       "lit": [],
       "dm": [
@@ -366,7 +366,7 @@
       ]
     },
     {
-      "model": "IFB 8",
+      "model": "M7889",
       "keys": 7,
       "lit": [],
       "dm": [

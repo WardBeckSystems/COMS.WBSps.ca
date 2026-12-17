@@ -13,7 +13,7 @@
   font: 800 0.5rem 'Helvetica Neue', Helvetica, Arial, sans-serif; color: var(--wbs-ink, #e6eaee);
 }
 .coms-matrix th { font-weight: 800; letter-spacing: 0.03em; padding: 0; position: relative; }
-.coms-matrix thead th { height: 40px; vertical-align: bottom; overflow: hidden; }
+.coms-matrix thead th { height: 46px; vertical-align: bottom; overflow: hidden; }
 .coms-matrix thead th span { display: block; writing-mode: vertical-rl; transform: rotate(180deg); margin: 0 auto 4px; white-space: nowrap; }
 .coms-matrix thead th:first-child { width: 78px; }
 /* the destination groups over the columns: TB · LINES · PANELS · TURRETS · PTY · IFB · AUX */
