@@ -56,12 +56,13 @@ Open the XTM at [#coms](https://xtm.wbsps.ca/#coms), [#coms-3](https://xtm.wbsps
 
 **M451 Talkback Module**
 
-1. PUSH the bottom screw. PICK the OPERATOR microphone.
-2. PUSH the screw again to close it.
-3. PUSH TB1, or ALL, until it lights.
-4. PUSH OPERATOR to open the microphone.
-5. TURN LEVEL to set the talk level.
-6. WATCH TB1 at an M405F: its needle moves.
+1. PUSH the bottom screw.
+2. PICK the OPERATOR microphone.
+3. PUSH the screw again to close it.
+4. PUSH TB1, or ALL, until it lights.
+5. PUSH OPERATOR to open the microphone.
+6. TURN LEVEL to set the talk level.
+7. WATCH TB1 at an M405F: its needle moves.
 
 **M7888 Super Panel**
 
@@ -137,7 +138,7 @@ Open the XTM at [#coms](https://xtm.wbsps.ca/#coms), [#coms-3](https://xtm.wbsps
 1. PICK the program at IFB PROGRAM.
 2. PICK who talks at INTERRUPT ORDER 1.
 3. TURN PROGRAM DOWN for how far it drops.
-4. PICK the talent's microphone: RET lights with it.
+4. PICK the talent's microphone at IFB RETURN.
 5. WATCH INTERRUPT light when someone talks.
 <!-- /made:use -->
 

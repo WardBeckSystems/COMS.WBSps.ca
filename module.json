@@ -11,7 +11,8 @@
       "engine": { "plugin": "coms", "device": "m451" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
-        "PUSH the bottom screw. PICK the OPERATOR microphone.",
+        "PUSH the bottom screw.",
+        "PICK the OPERATOR microphone.",
         "PUSH the screw again to close it.",
         "PUSH TB1, or ALL, until it lights.",
         "PUSH OPERATOR to open the microphone.",
@@ -195,7 +196,7 @@
         "PICK the program at IFB PROGRAM.",
         "PICK who talks at INTERRUPT ORDER 1.",
         "TURN PROGRAM DOWN for how far it drops.",
-        "PICK the talent's microphone: RET lights with it.",
+        "PICK the talent's microphone at IFB RETURN.",
         "WATCH INTERRUPT light when someone talks."
       ]
     }
