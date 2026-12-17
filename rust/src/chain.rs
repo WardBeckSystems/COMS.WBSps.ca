@@ -167,7 +167,7 @@ mod order_tests {
     fn old_order_is_wired_again() {
         // the old order of turret 1
         assert!(needs_wiring(1, 1, &flow_id("stnin1")), "M462B fed by the mic send");
-        assert!(needs_wiring(1, 2, "wbs-rack-m462b-41") == false, "M466 after the M462B is right");
+        assert!(!needs_wiring(1, 2, "wbs-rack-m462b-41"), "M466 after the M462B is right");
         assert!(needs_wiring(1, 0, "wbs-rack-m466-41"), "M467 after the M466");
         // the right order
         assert!(!needs_wiring(1, 0, &flow_id("stnin1")));
