@@ -155,7 +155,7 @@ impl Select {
     /// Makes the select of a receiver slot, on A, with its backup leg wbs-webrtc-<slot> (stn1 → wbs-webrtc-stn1),
     /// not yet open. Why: the WebRTC module writes each peer under this name; the engine opens it when it exists.
     pub(crate) fn new(slot: &str) -> Select {
-        Select { backup: In { src: format!("wbs-webrtc-{slot}"), ..In::default() }, ..Select::default() }
+        Select { backup: In { name: format!("{slot} backup"), src: format!("wbs-webrtc-{slot}"), ..In::default() }, ..Select::default() }
     }
 
     /// Takes the block of the backup leg (always, so that it stays at its head) and mixes the leg that is heard into

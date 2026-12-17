@@ -82,16 +82,16 @@ fn worker() {
     // The raw mic of each turret goes out to its chain, and comes back, in its endpoint (endpoint.rs).
     wbs_log::info("coms", "COMS: talk buses, lines, party bus and IFBs transmitting");
     // Each receiver in the order of RX, with its block (two channels: mono in [0], or stereo), kept from pass to pass.
-    let mut ins: Vec<In> = RX.iter().map(|_| In::default()).collect();
+    let mut ins: Vec<In> = RX.iter().map(|k| In { name: k.to_string(), ..In::default() }).collect();
     let mut rx_buf: Vec<[Vec<f64>; 2]> = RX.iter().map(|_| [Vec::new(), Vec::new()]).collect();
     // The router's transmitters: always read (a missing one is silence, not an error).
-    let mut rtr: Vec<In> = ROUTER.iter().map(|(_, f)| In { src: f.to_string(), ..In::default() }).collect();
+    let mut rtr: Vec<In> = ROUTER.iter().map(|(k, f)| In { name: k.to_string(), src: f.to_string(), ..In::default() }).collect();
     let mut rtr_buf: Vec<[Vec<f64>; 2]> = ROUTER.iter().map(|_| [Vec::new(), Vec::new()]).collect();
     // The receiver slot of each panel: line1 … 8, pnl1 … 8, stn1 … 8 (the order of SOURCES), and its place in RX.
     let slots: Vec<String> = KINDS.iter().flat_map(|k| (1..=LINES).map(move |i| format!("{}{i}", k.to_ascii_lowercase()))).collect();
     // Each panel's receive comes from its endpoint (its own thread or process): wbs-coms-<slot>rx, in the order of
     // `slots`. A missing one is silence.
-    let mut ep: Vec<In> = slots.iter().map(|k| In { src: rx_flow(k), ..In::default() }).collect();
+    let mut ep: Vec<In> = slots.iter().map(|k| In { name: k.clone(), src: rx_flow(k), ..In::default() }).collect();
     let mut ep_buf: Vec<[Vec<f64>; 2]> = slots.iter().map(|_| [Vec::new(), Vec::new()]).collect();
     // The program and the return of each IFB, the own CUE input of each destination, in RX; the IFB destinations.
     let ifb_rx: Vec<usize> = (1..=IFBS).map(|i| rx_index(&format!("ifb{i}"))).collect();
@@ -141,7 +141,7 @@ fn worker() {
                     let want = g.rx.get(*k).cloned().unwrap_or_default();
                     let i = &mut ins[j];
                     if i.src != want {
-                        *i = In { src: want.clone(), ..In::default() };
+                        *i = In { name: k.to_string(), src: want.clone(), ..In::default() };
                     }
                     if let Some(dev) = want.strip_prefix("hw:") {
                         if i.hw.is_none() {

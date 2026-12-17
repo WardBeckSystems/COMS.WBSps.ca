@@ -15,6 +15,8 @@ use wbs_rackio::{lock, Reader, MAX_BLOCK};
 /// Why: the engine keeps one for each receiver slot and opens it again when the slot changes.
 #[derive(Default)]
 pub(crate) struct In {
+    /// The name of this input in the log: its receiver slot or router input. Why: which input jumped (Tap #62).
+    pub(crate) name: String,
     pub(crate) src: String,
     pub(crate) r: Option<Reader>,
     pub(crate) cursor: usize,
@@ -137,7 +139,27 @@ pub(crate) fn land(cursor: usize, a: usize, n: usize, len: usize) -> (usize, boo
     }
 }
 
+/// The level under which a skipped sample is silence (-100 dBFS), as at rest in apps/racks worker.rs.
+const SILENT: f32 = 1e-5;
+
 impl In {
+    /// Counts the jump of `a` frames from the read position, in a ring of `len`. It reads what is skipped (a late reader
+    /// only): silence alone is a quiet skip, not a dropout.
+    ///
+    /// Why: a resting source writes its silence in 80 ms blocks, so a block 25 ms late passes the jump line, and
+    /// nothing is lost (Ward-Beck-Audio-Tap#62). The log names the input and the distance.
+    fn jumped(&mut self, a: usize, to: usize, len: usize) {
+        let Some(r) = &self.r else { return };
+        let ms = wbs_rackio::dropouts::distance_ms(a, len, r.rate());
+        let skip = (to + len - self.cursor) % len;
+        let quiet = ms >= 0.0 && skip <= RATE as usize && {
+            r.read_into(self.cursor, skip, &mut self.buf);
+            !self.buf.is_empty() && self.buf.iter().flatten().all(|v| v.abs() <= SILENT)
+        };
+        let input = if self.name.is_empty() { self.src.clone() } else { format!("{} ({})", self.name, self.src) };
+        wbs_rackio::dropouts::counter("coms").jump_on(&input, ms, quiet);
+    }
+
     /// Starts reading from the writer's head now, and marks the next `SETTLE` as a resync. Why: see `SETTLE`; the
     /// engine and the endpoints call it when they open a reader and when the Tap is awake again.
     pub(crate) fn restart(&mut self) {
@@ -186,8 +208,9 @@ impl In {
         let (cursor, jumped) = land(self.cursor, a, n, len);
         if jumped && self.settle.is_none_or(|t| Instant::now() >= t) {
             self.settle = None;
-            wbs_rackio::dropouts::counter("coms").jump(None);
+            self.jumped(a, cursor, len);
         }
+        let Some(r) = &self.r else { return };
         self.cursor = cursor;
         let a = ((head + len - cursor) % len).min(n);
         if a == 0 {
@@ -236,6 +259,33 @@ mod tests {
         assert_eq!(land(1000, MAX_BLOCK + LAND, MAX_BLOCK, len), (1000, false));
         // A writer that writes 40 ms at once (the capture bridge), right after a landing: no jump.
         assert!(!land(c, n + LAND + 1920, n, len).1);
+    }
+
+    /// A jump over silence loses nothing and is no dropout; one over sound is, and so is a writer that went back
+    /// (Ward-Beck-Audio-Tap#62).
+    #[test]
+    fn a_jump_over_silence_is_no_dropout() {
+        let dir = std::env::temp_dir().join(format!("wbs-coms-quiet-{}", std::process::id()));
+        let f = Arc::new(wbs_mxl::MxlFlow::new(&dir.to_string_lossy(), "dom", "wbs-coms-test-quiet", "TEST", RATE, 1, 480_000, 256, "rack"));
+        f.set_clock_locked(false);
+        f.birth();
+        let c = wbs_rackio::dropouts::counter("coms");
+        let count = || (c.jumps.load(std::sync::atomic::Ordering::Relaxed), c.quiet.load(std::sync::atomic::Ordering::Relaxed));
+        let mut i = In { name: "stn2".into(), src: f.flow_id.clone(), r: Some(Reader::Own(f.clone())), cursor: f.write_head(), ..In::default() };
+        let (j, q) = count();
+        // A resting source writes 80 ms at a time, and one block comes 30 ms late.
+        wbs_mxl::write_planar(&f, &[vec![0.0; 3840 + 1440]]);
+        i.take(240, false);
+        assert_eq!(count(), (j, q + 1), "silence");
+        i.cursor = f.write_head();
+        wbs_mxl::write_planar(&f, &[vec![0.25; 5280]]);
+        i.take(240, false);
+        assert_eq!(count(), (j + 1, q + 1), "sound was lost");
+        // The writer's head is set back behind the read position.
+        i.cursor = (f.write_head() + 480) % f.buffer_length;
+        i.take(240, false);
+        assert_eq!(count(), (j + 2, q + 1), "the writer went back");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A restart marks one `SETTLE` as a resync (the wake of the Tap is no dropout), and keeps the place of a reader

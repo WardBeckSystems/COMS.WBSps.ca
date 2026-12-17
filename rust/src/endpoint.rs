@@ -259,7 +259,7 @@ pub fn run(kind: &str, n: u32) {
     // A turret's raw mic goes out to its chain, and the end of the chain comes back.
     let send: Option<Arc<MxlFlow>> = turret.then(|| crate::engine::open(&format!("stnin{n}"), &format!("M7886 Announcer {n} Mic Send"), 1));
     let mut ret: Option<Ret> = turret.then(|| Ret::new(rack_out(&chain_module(n as usize, CHAIN.len() - 1))));
-    let mut rx = In::default();
+    let mut rx = In { name: slot.clone(), ..In::default() };
     let mut sel = Select::new(&slot);
     let mut buf: [Vec<f64>; 2] = [Vec::new(), Vec::new()];
     let dropouts = wbs_rackio::dropouts::counter("coms");
@@ -317,7 +317,7 @@ pub fn run(kind: &str, n: u32) {
             tries = Instant::now();
             if let Some(want) = wanted(&slot, link.as_deref()) {
                 if rx.src != want {
-                    rx = In { src: want.clone(), ..In::default() };
+                    rx = In { name: slot.clone(), src: want.clone(), ..In::default() };
                     idle.clear();
                     label.clear();
                     error.clear();
