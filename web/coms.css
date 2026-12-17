@@ -94,7 +94,7 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
    (user, 2026-12-16: "larger less padding", "dividers can be over top") */
 .coms-mod .coms-screen:is(.coms-sp, .coms-sp1) { padding: 0; border-radius: 0; }
 .coms-mod .coms-screen.coms-sp-r::after { content: ''; position: absolute; left: -0.5px; top: 8%; bottom: 8%; width: 1px; background: rgba(255, 255, 255, 0.28); pointer-events: none; }
-/* the ADR-40: the log of the intercom, 22 rows, the newest at the foot (web/anc-log.ts) */
+/* the M5040R: the log of the intercom, 22 rows, the newest at the foot (web/anc-log.ts) */
 .coms-mod .coms-anclog { display: flex; flex-direction: column; padding: 2px; }
 .coms-mod .coms-anclog > span { flex: 1 1 0; min-height: 0; display: block; }
 /* no glow: shrunk, a glow smears the dots into a red haze; brighter instead (user, 2026-12-12: "when the dots gets
