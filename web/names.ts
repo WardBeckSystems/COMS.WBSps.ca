@@ -59,6 +59,8 @@ export const whatIs = (d: string) => (kindOf(d) ? ` · ${KIND_MODEL[kindOf(d)![0
  * the lists show them.
  */
 export const ROUTER_NAME: Record<string, string> = { 'MXL67-1': 'Repeater', 'MXL67-2': '1 kHz', 'MXL67-3': '400 Hz', 'MXL67-4': 'Bit Spitter', 'MXL67-5': 'Network', 'MXL67-6': 'MoIP' };
+/** Gives the number to show for a router source: its key MXL67-n is the X67-n. Why: the key is stored, the number is new. */
+export const routerNo = (key: string): string => key.replace(/^MXL67-/, 'X67-');
 /**
  * The rows of the MATRIX in sections: the M451's two, then each kind of panel, then the router. The rows go over the
  * two halves of the matrix after the panels.

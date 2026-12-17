@@ -11,7 +11,7 @@
 //!   TALK key is down (the muting switches of the module). The sum goes through a 5:1 compressor above THRESHOLD (1
 //!   ms attack, 1 s release, max. 30 dB), then LEVEL. SLATE adds the 25 Hz slating oscillator, 20 dB under nominal.
 //!   Its keys are its crosspoints: TB 1 … 4, PARTY, ALL (each destination at once).
-//! - M494 LINE ×8 (the remote line talkback / cue module): a coms line. It has its receiver (what comes back), TALK
+//! - M7887 LINE ×8 (after the M494, the remote line talkback / cue module): a coms line. It has its receiver (what comes back), TALK
 //!   (the M451 down the line), CUE (PROGRAM down the line) and PARTY (the line joins the party bus and hears it,
 //!   minus its own voice: mix-minus).
 //! - IFB ×8 (user, 2026-12-08: "make 8 IFBs"): the headphone interrupt. A program receiver goes down by DEPTH while
@@ -25,13 +25,13 @@
 //!   hears (its own STN n mix) on a three-channel flow, wbs-coms-stn1 … (1 speaker, 2 headset L, 3 headset R). Its
 //!   voice (gated by its MIC keys) goes on wbs-coms-mic1 …, the default inputs of the POD16s of the P160.
 //! - M7880 ×8: PNL n, the wide line panel. It has its own receive (pnl<n>) and transmit (wbs-coms-pnl<n>), and the
-//!   same keys as the M494.
+//!   same keys as the M7887.
 //!
 //! Each panel is its own endpoint on the matrix (user, 2026-12-09: "the intercom matrix should be much larger", "the
 //! announcer turrets and the panels and the intercoms are all different panels", "8 announce turrets, then 8 panels
 //! then 8 module panels"). There are three kinds, eight of each. Each has its own row (what it says: its own receive)
 //! and its own column (what it hears: its own transmit). They do not share LINE n:
-//! - LINE n: the M494 line module (receiver line<n>, CUE input cue<n>; it transmits wbs-coms-line<n>, "COMS Line n
+//! - LINE n: the M7887 line module (receiver line<n>, CUE input cue<n>; it transmits wbs-coms-line<n>, "COMS Line n
 //!   Transmit").
 //! - PNL n: the M7880 wide line panel (receiver pnl<n>, CUE input pnlcue<n>; it transmits wbs-coms-pnl<n>, "COMS
 //!   Panel n Transmit").
@@ -81,6 +81,21 @@
 //! processing chains), store.rs (coms.json), turret.rs (a turret's output and its speaker dim), plugin.rs (the plugin for the Tap host),
 //! types.rs (the typed GET reply; its JSON Schema is schema/coms.schema.json, the XTM makes the faces' TypeScript types
 //! from it: XTM.WBSps.ca#22).
+//!
+//! Example: read and check a POST body, with no engine and no Tap.
+//!
+//! ```
+//! use wbs_coms::{body, flow_id};
+//!
+//! let d = serde_json::json!({"xp": {"src": "TALK", "dst": "TB1", "on": true, "db": -6}});
+//! let change = body::parse(d.as_object().unwrap()).unwrap();
+//! let xp = change.xp.unwrap();
+//! assert_eq!((xp.src.as_str(), xp.on, xp.db), ("TALK", Some(true), Some(-6.0)));
+//! assert_eq!(flow_id(&xp.dst), "wbs-coms-tb1");
+//!
+//! let bad = serde_json::json!({"xp": {"src": "TALK", "dst": "NOWHERE"}});
+//! assert!(body::parse(bad.as_object().unwrap()).is_err());
+//! ```
 
 mod chain;
 mod endpoint;
@@ -110,7 +125,7 @@ use std::sync::{Mutex, OnceLock};
 
 /// The sample rate of the engine and of each flow, in Hz. Why: all COMS flows run at 48 kHz.
 pub const RATE: u32 = 48000;
-/// The three kinds of panel, eight of each: the M494 lines, the M7880 panels, the M7886 turrets.
+/// The three kinds of panel, eight of each: the M7887 lines, the M7880 panels, the M7886 turrets.
 ///
 /// Why: each panel has its own row and column (user, 2026-12-09: "8 announce turrets, then 8 panels then 8 module
 /// panels").
@@ -455,7 +470,7 @@ pub fn status() -> Value {
     lock(state()).json(&out)
 }
 
-/// Gives the devices of the COMS engine (GET /api/plugins): the M451 master, the eight M494 lines, the eight M7880
+/// Gives the devices of the COMS engine (GET /api/plugins): the M451 master, the eight M7887 lines, the eight M7880
 /// panels, the eight M7886 turrets, the eight IFBs and the matrix.
 ///
 /// Why: the Tap lists each plugin's devices. It is fast: it reads the state under its lock (no sound-card scan).
@@ -479,7 +494,7 @@ fn devices_of(g: &Coms) -> Vec<wbs_plugin::Device> {
         endpoints: ep("m451"),
         extra: json!({"op_talk": g.op_talk, "prod_talk": g.prod_talk, "slate": g.slate, "threshold_db": g.threshold_db, "level_db": g.level_db}),
     }];
-    for (kind, model, label) in [("LINE", "intercom-line", "M494 LINE"), ("PNL", "intercom-panel", "M7880 PANEL")] {
+    for (kind, model, label) in [("LINE", "intercom-line", "M7887 LINE"), ("PNL", "intercom-panel", "M7880 PANEL")] {
         for n in 1..=LINES {
             let id = format!("{}{n}", kind.to_ascii_lowercase());
             let ks = [id.clone(), cue_slot(&format!("{kind}{n}")).unwrap_or_default()];

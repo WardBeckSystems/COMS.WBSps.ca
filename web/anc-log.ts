@@ -1,6 +1,6 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The ADR-40 of the INTERCOM: one ANC receiver that shows every message of the intercom, the newest at the foot: who,
+ * The M5040R of the INTERCOM: one ANC receiver that shows every message of the intercom, the newest at the foot: who,
  * when, and the words.
  *
  * Why: the user asked for it (user, 2026-12-16: "with the new space … an ANC receiver for all the communications
@@ -8,7 +8,7 @@
  *
  * It subscribes to each turret and each panel (GET /api/anc/panels?panel=all): the Tap keeps one log of all sixteen
  * receivers, also while the chat room is off and after a panel gets another stream (user, 2026-12-16: "each panel to be
- * subscribed to by the ADR-40 … so it can always be connected"). With no message, it shows how many are connected.
+ * subscribed to by the M5040R … so it can always be connected"). With no message, it shows how many are connected.
  * Used by index.ts: `ancLogHtml` draws the window on the face, `ancLog.paint` writes it.
  */
 import { ShownTimer, isShown } from '../../src/modules/visible-loop';

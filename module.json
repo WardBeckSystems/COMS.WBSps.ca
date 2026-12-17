@@ -1,0 +1,203 @@
+{
+  "modules": [
+    {
+      "model": "M451",
+      "name": "Talkback Module",
+      "does": "OPERATOR AND PRODUCER MICS TO THE TALK BUSES",
+      "view": "coms",
+      "archive": "M451",
+      "from": null,
+      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "engine": { "plugin": "coms", "device": "m451" },
+      "io": { "in": "audio", "out": "audio" },
+      "guide": [
+        "PUSH the bottom screw to open RECEIVERS.",
+        "PICK your microphone for OPERATOR.",
+        "PUSH TB1, or ALL for every bus.",
+        "PUSH OPERATOR to open the microphone.",
+        "TURN LEVEL to set the talk level.",
+        "LISTEN on TB1: you hear the microphone."
+      ]
+    },
+    {
+      "model": "M7888",
+      "name": "Super Panel",
+      "does": "SIX KEYS: TALK OVER LISTEN, TWO GROUPS",
+      "view": "coms",
+      "archive": null,
+      "from": "M7880",
+      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "engine": { "plugin": "coms", "device": "line*" },
+      "io": { "in": "audio", "out": "audio" },
+      "guide": [
+        "PICK a line at a red screen.",
+        "PUSH the upper key to talk to it.",
+        "PUSH the lower key to listen to it.",
+        "PUSH a top key for the other GROUP.",
+        "WATCH the screen turn green while you talk."
+      ]
+    },
+    {
+      "model": "M5040R",
+      "name": "Intercom ANC Receiver",
+      "foot": "Intercom ANC Receiver",
+      "does": "EVERY MESSAGE OF THE INTERCOM, NEWEST LAST",
+      "view": "coms",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/ANC.WBSps.ca", "path": "rust/src", "crate": "wbs-anc" },
+      "engine": { "plugin": "anc", "device": "anc-*" },
+      "io": { "in": "data", "out": "none" },
+      "guide": [
+        "PUSH the message screen of a turret.",
+        "TYPE your reply.",
+        "PUSH the send key beside it.",
+        "WATCH it come in at the foot."
+      ]
+    },
+    {
+      "model": "MATRIX",
+      "name": "Talk Crosspoints",
+      "does": "EVERY SOURCE TO EVERY DESTINATION, WITH A LEVEL",
+      "view": "coms",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "engine": { "plugin": "coms", "device": "matrix" },
+      "io": { "in": "audio", "out": "audio" },
+      "guide": [
+        "PICK a source at the left.",
+        "PICK a destination at the top.",
+        "PUSH the cell where they meet.",
+        "HOLD the cell and slide for its level.",
+        "WATCH the cell: lit means on."
+      ]
+    },
+    {
+      "model": "VU",
+      "name": "Test Meters",
+      "foot": "Test Meters",
+      "does": "TWO VUS ON ANY POINT OF THE INTERCOM",
+      "view": "coms",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "web/test-points.ts", "crate": null },
+      "engine": null,
+      "meter": "page",
+      "io": { "in": "audio", "out": "none" },
+      "guide": [
+        "PICK a point at the top screen.",
+        "PICK another point at the bottom screen.",
+        "WATCH both needles. 0 VU is −18 dBFS."
+      ]
+    },
+    {
+      "model": "MICROCOM III",
+      "name": "Assignment Software",
+      "does": "THE INTERCOM MATRIX SOFTWARE ON ITS SCREEN",
+      "view": "coms",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/Microcom-Simulator", "path": "rust/src", "crate": "wbs-microcom" },
+      "engine": { "plugin": "microcom", "device": "microcom" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "PICK the venue at MASTER CONTROL.",
+        "PUSH the screen to type on it.",
+        "PICK a menu with the arrow keys.",
+        "PUSH Enter to open it.",
+        "WATCH the menu open. F1 gives help."
+      ]
+    },
+    {
+      "model": "M7886",
+      "name": "Announcer Turret",
+      "does": "MIC, TALKBACK, SPEAKER AND HEADSET OF ONE ANNOUNCER",
+      "view": "coms",
+      "archive": null,
+      "from": "M7880",
+      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "engine": { "plugin": "coms", "device": "stn*" },
+      "io": { "in": "audio", "out": "audio" },
+      "guide": [
+        "PUSH RX to pick the microphone.",
+        "TURN HEADSET L and R for the level.",
+        "HOLD TALKBACK to talk off the air.",
+        "PUSH ON to open the MIC.",
+        "WATCH the tally beside it turn red."
+      ]
+    },
+    {
+      "model": "M755",
+      "name": "Tally",
+      "does": "ONE BIG LAMP FOR THE ANNOUNCER'S MIC",
+      "view": "coms",
+      "archive": "M755",
+      "from": null,
+      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "engine": { "plugin": "coms", "device": "stn*" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "PUSH the on key of the turret.",
+        "WATCH the lamp turn red: on air.",
+        "HOLD FLICK to blink the lamp.",
+        "WATCH it blink in every window."
+      ]
+    },
+    {
+      "model": "M7880",
+      "name": "Line Panel",
+      "does": "NINE KEY PAIRS: TALK OVER LISTEN",
+      "view": "coms",
+      "archive": "M7880",
+      "from": null,
+      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "engine": { "plugin": "coms", "device": "pnl*" },
+      "io": { "in": "audio", "out": "audio" },
+      "guide": [
+        "PUSH RX to pick what it receives.",
+        "PICK a panel at a red screen.",
+        "PUSH the upper key to talk to it.",
+        "PUSH the lower key to listen to it.",
+        "PUSH CUE to send PROGRAM to the panel.",
+        "WATCH RX turn green when the panel talks."
+      ]
+    },
+    {
+      "model": "M7887",
+      "name": "Coms Line",
+      "does": "ONE LINE: TALK AND LISTEN, THREE KEYS A PAGE",
+      "view": "coms",
+      "archive": null,
+      "from": "M494",
+      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "engine": { "plugin": "coms", "device": "line*" },
+      "io": { "in": "audio", "out": "audio" },
+      "guide": [
+        "PUSH RX to pick the far end.",
+        "PUSH NEXT to find the line to call.",
+        "PUSH the upper key to talk to it.",
+        "PUSH the lower key to listen to it.",
+        "WATCH RX turn green when the line talks."
+      ]
+    },
+    {
+      "model": "IFB",
+      "name": "Headphone Interrupt",
+      "does": "TALK OVER THE PROGRAM, WHICH GOES DOWN",
+      "view": "ifb",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "engine": { "plugin": "coms", "device": "ifb*" },
+      "io": { "in": "audio", "out": "audio" },
+      "guide": [
+        "PICK the program at IFB PROGRAM.",
+        "PICK who talks at INTERRUPT ORDER 1.",
+        "TURN PROGRAM DOWN for how far it drops.",
+        "PICK the talent's microphone: RET lights with it.",
+        "WATCH INTERRUPT light when someone talks."
+      ]
+    }
+  ]
+}

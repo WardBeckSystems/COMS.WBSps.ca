@@ -146,15 +146,19 @@ export interface ComsPost {
   prod_talk?: boolean;
   /** The SLATE key (a tone on the talk). */
   slate?: boolean;
-  /** The threshold of the talk gate, dB (−40 … 0). */
+  /** The threshold of the talk compressor, dB (−40 … 0). */
   threshold_db?: number;
   /** The talk level, dB (−20 … +10). */
   level_db?: number;
+  /** One crosspoint of the MATRIX. */
   xp?: XpSet;
   /** The ALL key of the M451: TALK to TB1 … TB4 and PARTY at once. */
   all?: boolean;
+  /** One IFB. */
   ifb?: IfbSet;
+  /** One turret and its M755. */
   stn?: StnSet;
+  /** One line on or off NDI. */
   ndi_line?: NdiLineSet;
 }
 
@@ -164,6 +168,7 @@ export interface XpSet {
   src: string;
   /** The destination (TB1 … TB4, PARTY, LINE1 …), in capitals. Not the source. */
   dst: string;
+  /** On or off. */
   on?: boolean;
   /** The level, dB (−60 … +10). */
   db?: number;
@@ -205,7 +210,7 @@ export interface StnSet {
   dim_db?: number;
 }
 
-/** The NDI LINE preset of one coms line (ndi_line.rs, NDI.WBSps.ca#6). Why: the NDI key on the M494 sends it. */
+/** The NDI LINE preset of one coms line (ndi_line.rs, NDI.WBSps.ca#6). Why: the NDI key on the M7887 sends it. */
 export interface NdiLineSet {
   /** The line number, 1 … 8 (NDI has 4 transmitters, so 1 … 4 work). */
   n: number;

@@ -25,6 +25,7 @@ pub struct XpSet {
     pub src: String,
     /// The destination (TB1 … TB4, PARTY, LINE1 …), in capitals. Not the source.
     pub dst: String,
+    /// On or off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on: Option<bool>,
     /// The level, dB (−60 … +10).
@@ -82,7 +83,7 @@ pub struct StnSet {
     pub dim_db: Option<f64>,
 }
 
-/// The NDI LINE preset of one coms line (ndi_line.rs, NDI.WBSps.ca#6). Why: the NDI key on the M494 sends it.
+/// The NDI LINE preset of one coms line (ndi_line.rs, NDI.WBSps.ca#6). Why: the NDI key on the M7887 sends it.
 #[derive(Serialize, JsonSchema, Debug, PartialEq, Clone, Default)]
 pub struct NdiLineSet {
     /// The line number, 1 … 8 (NDI has 4 transmitters, so 1 … 4 work).
@@ -110,21 +111,25 @@ pub struct ComsPost {
     /// The SLATE key (a tone on the talk).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub slate: Option<bool>,
-    /// The threshold of the talk gate, dB (−40 … 0).
+    /// The threshold of the talk compressor, dB (−40 … 0).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub threshold_db: Option<f64>,
     /// The talk level, dB (−20 … +10).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub level_db: Option<f64>,
+    /// One crosspoint of the MATRIX.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub xp: Option<XpSet>,
     /// The ALL key of the M451: TALK to TB1 … TB4 and PARTY at once.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub all: Option<bool>,
+    /// One IFB.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ifb: Option<IfbSet>,
+    /// One turret and its M755.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stn: Option<StnSet>,
+    /// One line on or off NDI.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ndi_line: Option<NdiLineSet>,
 }

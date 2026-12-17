@@ -1,5 +1,5 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The NDI LINE preset: an M494 coms line patched to NDI RX n and back out on NDI TX n (NDI.WBSps.ca#6).
+//! The NDI LINE preset: an M7887 coms line patched to NDI RX n and back out on NDI TX n (NDI.WBSps.ca#6).
 //!
 //! Why: a coms line to a far end over NDI took three settings in two racks (the line's receiver, the transmitter's
 //! input, the receiver's source). The NDI key on the line's face does them in one push. POST /api/coms

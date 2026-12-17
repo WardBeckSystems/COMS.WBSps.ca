@@ -117,7 +117,7 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
         let what = match kind {
             "STN" => format!("M7886 Announcer {n} Receive: its mic (A/B failover), after its GATE, EQ and COMPRESSOR when they run"),
             "PNL" => format!("M7880 Panel {n} Receive (A/B failover)"),
-            _ => format!("M494 Line {n} Receive (A/B failover)"),
+            _ => format!("M7887 Line {n} Receive (A/B failover)"),
         };
         return Some(idle_if_unfed(Hop::new().flow(rx(&slot)).step(what)));
     }
