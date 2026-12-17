@@ -212,7 +212,7 @@ Clone with `--recursive` (or `git submodule update --init`) for `Microcom-Simula
 | M7889 | in | the audio that you pick on the face | – | – |
 | M7889 | out | `wbs-coms-ifb1`, `wbs-coms-ifb2`, `wbs-coms-ifb3`, `wbs-coms-ifb4`, `wbs-coms-ifb5`, `wbs-coms-ifb6`, `wbs-coms-ifb7`, `wbs-coms-ifb8` | – | – |
 
-Control by a protocol: each line of [Parameters](#parameters) has the same path in NMOS IS-12, NMOS IS-07 (a tally), Ember+ and SMPTE ST 2138. By RPC, `coms/talkback/threshold` is `GetComsTalkbackThreshold` and `SetComsTalkbackThreshold`.
+Control by a protocol: each line of [Parameters](#parameters) has the same path in NMOS IS-12, NMOS IS-07 (a tally), Ember+ and SMPTE ST 2138. By RPC, `coms/talkback/threshold` is `GetComsTalkbackThreshold` and `SetComsTalkbackThreshold`; by OSC, the address `/coms/talkback/threshold`.
 <!-- /made:io -->
 
 ## API
