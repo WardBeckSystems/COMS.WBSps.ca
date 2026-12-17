@@ -56,12 +56,12 @@ Open the XTM at [#coms](https://xtm.wbsps.ca/#coms), [#coms-3](https://xtm.wbsps
 
 **M451 Talkback Module**
 
-1. PUSH the bottom screw to open RECEIVERS.
-2. PICK your microphone for OPERATOR.
-3. PUSH TB1, or ALL for every bus.
+1. PUSH the bottom screw. PICK the OPERATOR microphone.
+2. PUSH the screw again to close it.
+3. PUSH TB1, or ALL, until it lights.
 4. PUSH OPERATOR to open the microphone.
 5. TURN LEVEL to set the talk level.
-6. LISTEN on TB1: you hear the microphone.
+6. WATCH TB1 at an M405F: its needle moves.
 
 **M7888 Super Panel**
 
@@ -110,7 +110,7 @@ Open the XTM at [#coms](https://xtm.wbsps.ca/#coms), [#coms-3](https://xtm.wbsps
 
 **M755 Tally**
 
-1. PUSH the on key of the turret.
+1. PUSH ON at the M7886 beside it.
 2. WATCH the lamp turn red: on air.
 3. HOLD FLICK to blink the lamp.
 4. WATCH it blink in every window.

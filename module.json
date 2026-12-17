@@ -11,12 +11,12 @@
       "engine": { "plugin": "coms", "device": "m451" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
-        "PUSH the bottom screw to open RECEIVERS.",
-        "PICK your microphone for OPERATOR.",
-        "PUSH TB1, or ALL for every bus.",
+        "PUSH the bottom screw. PICK the OPERATOR microphone.",
+        "PUSH the screw again to close it.",
+        "PUSH TB1, or ALL, until it lights.",
         "PUSH OPERATOR to open the microphone.",
         "TURN LEVEL to set the talk level.",
-        "LISTEN on TB1: you hear the microphone."
+        "WATCH TB1 at an M405F: its needle moves."
       ]
     },
     {
@@ -138,7 +138,7 @@
       "engine": { "plugin": "coms", "device": "stn*" },
       "io": { "in": "data", "out": "data" },
       "guide": [
-        "PUSH the on key of the turret.",
+        "PUSH ON at the M7886 beside it.",
         "WATCH the lamp turn red: on air.",
         "HOLD FLICK to blink the lamp.",
         "WATCH it blink in every window."
