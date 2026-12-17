@@ -1,19 +1,19 @@
-# COMS.WBSps.ca
+# M451-COMS.WBSps.ca
 
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|
-| **M451 Talkback Module** | OPERATOR AND PRODUCER MICS TO THE TALK BUSES | [#coms](https://xtm.wbsps.ca/#coms) | [M451](https://github.com/WardBeckSystems/MODULES.MONITORING.M451-Talkback-Module) | [wbs-coms](https://github.com/WardBeckSystems/COMS.WBSps.ca/tree/main/rust/src) |
-| **M7888 Super Panel** | SIX KEYS: TALK OVER LISTEN, TWO GROUPS | [#coms](https://xtm.wbsps.ca/#coms) | new; from [M7880](https://github.com/WardBeckSystems/MODULES.COMMUNICATION.M7880-Intercom-System) | [wbs-coms](https://github.com/WardBeckSystems/COMS.WBSps.ca/tree/main/rust/src) |
-| **M5040R Intercom ANC Receiver** | EVERY MESSAGE OF THE INTERCOM, NEWEST LAST | [#coms](https://xtm.wbsps.ca/#coms) | new module | [wbs-anc](https://github.com/WardBeckSystems/ANC.WBSps.ca/tree/main/rust/src) |
-| **M712M Talk Matrix** | EVERY SOURCE TO EVERY DESTINATION, WITH A LEVEL | [#coms-3](https://xtm.wbsps.ca/#coms-3) | new; from [M712](https://github.com/WardBeckSystems/MODULES.COMMUNICATION.M712-Intercom-Matrix-Switching-Board) | [wbs-coms](https://github.com/WardBeckSystems/COMS.WBSps.ca/tree/main/rust/src) |
-| **M405F Test Meters** | TWO VUS ON ANY POINT OF THE INTERCOM | [#coms-4](https://xtm.wbsps.ca/#coms-4) | [M405F](https://github.com/WardBeckSystems/MODULES.METER.M405F-Test-Meter) | [web/test-points.ts](https://github.com/WardBeckSystems/COMS.WBSps.ca/blob/main/web/test-points.ts) |
+| **M451 Talkback Module** | OPERATOR AND PRODUCER MICS TO THE TALK BUSES | [#coms](https://xtm.wbsps.ca/#coms) | [M451](https://github.com/WardBeckSystems/MODULES.MONITORING.M451-Talkback-Module) | [wbs-coms](https://github.com/WardBeckSystems/M451-COMS.WBSps.ca/tree/main/rust/src) |
+| **M7888 Super Panel** | SIX KEYS: TALK OVER LISTEN, TWO GROUPS | [#coms](https://xtm.wbsps.ca/#coms) | new; from [M7880](https://github.com/WardBeckSystems/MODULES.COMMUNICATION.M7880-Intercom-System) | [wbs-coms](https://github.com/WardBeckSystems/M451-COMS.WBSps.ca/tree/main/rust/src) |
+| **M5040R Intercom ANC Receiver** | EVERY MESSAGE OF THE INTERCOM, NEWEST LAST | [#coms](https://xtm.wbsps.ca/#coms) | new module | [wbs-anc](https://github.com/WardBeckSystems/M5040-ANC.WBSps.ca/tree/main/rust/src) |
+| **M712M Talk Matrix** | EVERY SOURCE TO EVERY DESTINATION, WITH A LEVEL | [#coms-3](https://xtm.wbsps.ca/#coms-3) | new; from [M712](https://github.com/WardBeckSystems/MODULES.COMMUNICATION.M712-Intercom-Matrix-Switching-Board) | [wbs-coms](https://github.com/WardBeckSystems/M451-COMS.WBSps.ca/tree/main/rust/src) |
+| **M405F Test Meters** | TWO VUS ON ANY POINT OF THE INTERCOM | [#coms-4](https://xtm.wbsps.ca/#coms-4) | [M405F](https://github.com/WardBeckSystems/MODULES.METER.M405F-Test-Meter) | [web/test-points.ts](https://github.com/WardBeckSystems/M451-COMS.WBSps.ca/blob/main/web/test-points.ts) |
 | **M7003 MICROCOM III** | THE INTERCOM MATRIX SOFTWARE ON ITS SCREEN | [#coms-4](https://xtm.wbsps.ca/#coms-4) | new; from [M7000](https://github.com/WardBeckSystems/MODULES.COMMUNICATION.M7000-7000-Series-Intercom) | [wbs-microcom](https://github.com/WardBeckSystems/Microcom-Simulator/tree/main/rust/src) |
-| **M7886 Announcer Turret** | MIC, TALKBACK, SPEAKER AND HEADSET OF ONE ANNOUNCER | [#coms-5](https://xtm.wbsps.ca/#coms-5) | new; from [M7880](https://github.com/WardBeckSystems/MODULES.COMMUNICATION.M7880-Intercom-System) | [wbs-coms](https://github.com/WardBeckSystems/COMS.WBSps.ca/tree/main/rust/src) |
-| **M755 Tally** | ONE BIG LAMP FOR THE ANNOUNCER'S MIC | [#coms-5](https://xtm.wbsps.ca/#coms-5) | [M755](https://github.com/WardBeckSystems/MODULES.COMMUNICATION.M755-Lamp-Driver-Module) | [wbs-coms](https://github.com/WardBeckSystems/COMS.WBSps.ca/tree/main/rust/src) |
-| **M7880 Line Panel** | NINE KEY PAIRS: TALK OVER LISTEN | [#coms-13](https://xtm.wbsps.ca/#coms-13) | [M7880](https://github.com/WardBeckSystems/MODULES.COMMUNICATION.M7880-Intercom-System) | [wbs-coms](https://github.com/WardBeckSystems/COMS.WBSps.ca/tree/main/rust/src) |
-| **M7887 Coms Line** | ONE LINE: TALK AND LISTEN, THREE KEYS A PAGE | [#coms-17](https://xtm.wbsps.ca/#coms-17) | new; from [M494](https://github.com/WardBeckSystems/MODULES.COMMUNICATION.M494-Remote-Line-Talkback-Cue-Module) | [wbs-coms](https://github.com/WardBeckSystems/COMS.WBSps.ca/tree/main/rust/src) |
-| **M7889 Headphone Interrupt** | TALK OVER THE PROGRAM, WHICH GOES DOWN | [#ifb](https://xtm.wbsps.ca/#ifb) | new; from [M7880](https://github.com/WardBeckSystems/MODULES.COMMUNICATION.M7880-Intercom-System) | [wbs-coms](https://github.com/WardBeckSystems/COMS.WBSps.ca/tree/main/rust/src) |
+| **M7886 Announcer Turret** | MIC, TALKBACK, SPEAKER AND HEADSET OF ONE ANNOUNCER | [#coms-5](https://xtm.wbsps.ca/#coms-5) | new; from [M7880](https://github.com/WardBeckSystems/MODULES.COMMUNICATION.M7880-Intercom-System) | [wbs-coms](https://github.com/WardBeckSystems/M451-COMS.WBSps.ca/tree/main/rust/src) |
+| **M755 Tally** | ONE BIG LAMP FOR THE ANNOUNCER'S MIC | [#coms-5](https://xtm.wbsps.ca/#coms-5) | [M755](https://github.com/WardBeckSystems/MODULES.COMMUNICATION.M755-Lamp-Driver-Module) | [wbs-coms](https://github.com/WardBeckSystems/M451-COMS.WBSps.ca/tree/main/rust/src) |
+| **M7880 Line Panel** | NINE KEY PAIRS: TALK OVER LISTEN | [#coms-13](https://xtm.wbsps.ca/#coms-13) | [M7880](https://github.com/WardBeckSystems/MODULES.COMMUNICATION.M7880-Intercom-System) | [wbs-coms](https://github.com/WardBeckSystems/M451-COMS.WBSps.ca/tree/main/rust/src) |
+| **M7887 Coms Line** | ONE LINE: TALK AND LISTEN, THREE KEYS A PAGE | [#coms-17](https://xtm.wbsps.ca/#coms-17) | new; from [M494](https://github.com/WardBeckSystems/MODULES.COMMUNICATION.M494-Remote-Line-Talkback-Cue-Module) | [wbs-coms](https://github.com/WardBeckSystems/M451-COMS.WBSps.ca/tree/main/rust/src) |
+| **M7889 Headphone Interrupt** | TALK OVER THE PROGRAM, WHICH GOES DOWN | [#ifb](https://xtm.wbsps.ca/#ifb) | new; from [M7880](https://github.com/WardBeckSystems/MODULES.COMMUNICATION.M7880-Intercom-System) | [wbs-coms](https://github.com/WardBeckSystems/M451-COMS.WBSps.ca/tree/main/rust/src) |
 <!-- /made:top -->
 
 The **INTERCOM** of the Ward-Beck XTM: talk from anyone to anyone, over one 48 kHz matrix in the Ward-Beck Audio Tap.
@@ -174,7 +174,7 @@ Good to know:
 | **M7889 Headphone IFB** ×8 | the headphone interrupt, drawn in the Monitoring bucket after the M475As (`ComsView(el, { part: 'ifb' })`): a PROGRAM receiver; INTERRUPT ORDER, five inputs, each a red screen (click or right click assigns it: the buses, TALK, PROGRAM, the lines, the router's X67s) with a gate lamp lit while it is open, the first open one heard; how far the program goes DOWN while it talks (down in 10 ms, back in 0.5 s); the INTERRUPT lamp; a RETURN receiver (`ret<n>`, the talent's talkback) with its lamp. Out as `wbs-coms-ifb1` … `8`, two channels |
 | **M712M Talk Matrix** ×2 (five wide each) | the 32ME's kind of screen: sources TALK, PROGRAM, LINE 1 … 8, PNL 1 … 8, STN 1 … 8 and, under ROUTER, the router's transmitters X67-1 … 6 (their keys in the API: `MXL67-1` … `MXL67-6`) down; destinations TB 1 … 4, LINE 1 … 8, PNL 1 … 8, STN 1 … 8, PARTY, IFB 1 … 8, AUX 1 … 4, ZONE 1 … 16 across, in groups; a lit cell is on, its send level in it. Click: on / off; wheel or drag: the level; double-click: 0 dB. PROGRAM's (cue) receiver under it |
 | **M405F Test Meters** ×2 | two edgewise VUs each (the M466M / M467 movement), on any point of the intercom: a bus, a line's RX (what comes back) or TX (what goes down it), TALK, PROGRAM, the IFBs, the router's transmitters. The red screen over each says what it reads; a click picks (kept in this browser). 0 VU = −18 dBFS |
-| **C303 Captioning** ×24 ([Captioner](https://github.com/WardBeckSystems/Captioner.WBSps.ca)) | The last module of each turret's bucket, after the M466M; CC PANELS and CC LINES tabs for the panels and the lines. Each has its own Whisper and its own process. Its remote, the **C304**, is a strip on the M7886 and the M7880: CAPTION, a lamp and the last words (user, 2026-12-16) |
+| **C303 Captioning** ×24 ([Captioner](https://github.com/WardBeckSystems/C303-Captioner.WBSps.ca)) | The last module of each turret's bucket, after the M466M; CC PANELS and CC LINES tabs for the panels and the lines. Each has its own Whisper and its own process. Its remote, the **C304**, is a strip on the M7886 and the M7880: CAPTION, a lamp and the last words (user, 2026-12-16) |
 | **M7886 Announcer Turret** ×8, each with its mic chain | TURRETS tabs, a bucket per turret: the turret (four wide; MIC ON / OFF, TALKBACK, SPEAKER and HEADSET levels, its mic picked at the RX lamp; DIM beside MIC ON: while its patched mic is open the speaker goes down by `dim_db`, -20 dB by default, in 10 ms, the headset does not, COMS#3) then its mic's processing, the insert buckets' own modules and DSP: **M467** gate → **M462B** EQ → **M466** compressor (its **M466M** meter beside it), ids `M467.41` / `M462B.41` / `M466.41` for TURRET 1 … `.48` for TURRET 8 (user, 2026-12-10: "turret then channel of processing for the microphone"). The Tap wires them by itself (`wire_chains`: the turret's raw mic out on `wbs-coms-stnin<n>`, each module fed by the one before, `/api/racks`; a module already receiving something is left alone) and hears the turret's mic from the M466's output (`wbs-rack-m466-4n`) while the chain runs, dry while it does not; each module's IN key is its bypass. `GET /api/coms` `stn[i].chain`, `stn[i].chain_live` |
 | **M7003 MICROCOM III** (four wide) | the MicroCOM III Assignment Software of [Microcom-Simulator](https://github.com/WardBeckSystems/Microcom-Simulator) (submodule `Microcom-Simulator/`, `src/mc3`) on its 80 × 25 screen; click it to type (Alt+1 … Alt+0 = F1 … F10). Its matrix engine (150 productions × 64 ports, production n is venue n) runs in the Tap ([Microcom-Simulator](https://github.com/WardBeckSystems/Microcom-Simulator) `rust/`, `/api/microcom`: the software's WebSocket carried over HTTP, open / send / poll / close); without the Tap the simulator's own engine runs in this browser. The software's status panel says which ("Matrix Engine:") |
 
@@ -684,7 +684,7 @@ All of them, with their values now: `GET /api/params`.
 <!-- made:hooks -->
 ### DSP and engine
 
-Crate [`wbs-coms`](https://github.com/WardBeckSystems/COMS.WBSps.ca/tree/main/rust/src)
+Crate [`wbs-coms`](https://github.com/WardBeckSystems/M451-COMS.WBSps.ca/tree/main/rust/src)
 
 <details>
 <summary>37 public items</summary>
@@ -731,7 +731,7 @@ Crate [`wbs-coms`](https://github.com/WardBeckSystems/COMS.WBSps.ca/tree/main/ru
 
 </details>
 
-Crate [`wbs-anc`](https://github.com/WardBeckSystems/ANC.WBSps.ca/tree/main/rust/src)
+Crate [`wbs-anc`](https://github.com/WardBeckSystems/M5040-ANC.WBSps.ca/tree/main/rust/src)
 
 | Public item | What it does |
 |---|---|
@@ -1116,7 +1116,7 @@ cargo test -p wbs-coms
 
 <!-- made:reuse -->
 - **As a Tap plugin**: `wbs-coms` plugs into the Audio Tap. Put it in the dependencies of `host/`; the host finds its `plug()`. Leave it out, and the Tap runs without it.
-- **As a crate**: the DSP is [`wbs-anc`](https://github.com/WardBeckSystems/ANC.WBSps.ca/tree/main/rust/src) and [`wbs-microcom`](https://github.com/WardBeckSystems/Microcom-Simulator/tree/main/rust/src), in repos of their own.
+- **As a crate**: the DSP is [`wbs-anc`](https://github.com/WardBeckSystems/M5040-ANC.WBSps.ca/tree/main/rust/src) and [`wbs-microcom`](https://github.com/WardBeckSystems/Microcom-Simulator/tree/main/rust/src), in repos of their own.
 - **Its engine** is the plugin `anc` of the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap): use it through the routes above.
 - **Its engine** is the plugin `microcom` of the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap): use it through the routes above.
 - **As a face**: the XTM mounts this repo as `COMS.WBSps.ca/`. The face imports the parts that it shares (the module shell, the dot screens) from the `src/` of the XTM, so it runs inside the XTM or a page with that folder. The XTM uses it so (`src/app.ts`):

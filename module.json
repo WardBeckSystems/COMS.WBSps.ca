@@ -7,7 +7,7 @@
       "view": "coms",
       "archive": "M451",
       "from": null,
-      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "core": { "repo": "WardBeckSystems/M451-COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
       "engine": { "plugin": "coms", "device": "m451" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
@@ -26,7 +26,7 @@
       "view": "coms",
       "archive": null,
       "from": "M7880",
-      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "core": { "repo": "WardBeckSystems/M451-COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
       "engine": { "plugin": "coms", "device": "line*" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
@@ -45,7 +45,7 @@
       "view": "coms",
       "archive": null,
       "from": null,
-      "core": { "repo": "WardBeckSystems/ANC.WBSps.ca", "path": "rust/src", "crate": "wbs-anc" },
+      "core": { "repo": "WardBeckSystems/M5040-ANC.WBSps.ca", "path": "rust/src", "crate": "wbs-anc" },
       "engine": { "plugin": "anc", "device": "anc-*" },
       "io": { "in": "data", "out": "none" },
       "guide": [
@@ -62,7 +62,7 @@
       "view": "coms",
       "archive": null,
       "from": "M712",
-      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "core": { "repo": "WardBeckSystems/M451-COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
       "engine": { "plugin": "coms", "device": "matrix" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
@@ -81,7 +81,7 @@
       "view": "coms",
       "archive": "M405F",
       "from": null,
-      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "web/test-points.ts", "crate": null },
+      "core": { "repo": "WardBeckSystems/M451-COMS.WBSps.ca", "path": "web/test-points.ts", "crate": null },
       "engine": null,
       "meter": "page",
       "io": { "in": "audio", "out": "none" },
@@ -116,7 +116,7 @@
       "view": "coms",
       "archive": null,
       "from": "M7880",
-      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "core": { "repo": "WardBeckSystems/M451-COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
       "engine": { "plugin": "coms", "device": "stn*" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
@@ -134,7 +134,7 @@
       "view": "coms",
       "archive": "M755",
       "from": null,
-      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "core": { "repo": "WardBeckSystems/M451-COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
       "engine": { "plugin": "coms", "device": "stn*" },
       "io": { "in": "data", "out": "data" },
       "guide": [
@@ -151,7 +151,7 @@
       "view": "coms",
       "archive": "M7880",
       "from": null,
-      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "core": { "repo": "WardBeckSystems/M451-COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
       "engine": { "plugin": "coms", "device": "pnl*" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
@@ -170,7 +170,7 @@
       "view": "coms",
       "archive": null,
       "from": "M494",
-      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "core": { "repo": "WardBeckSystems/M451-COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
       "engine": { "plugin": "coms", "device": "line*" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
@@ -188,7 +188,7 @@
       "view": "ifb",
       "archive": null,
       "from": "M7880",
-      "core": { "repo": "WardBeckSystems/COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
+      "core": { "repo": "WardBeckSystems/M451-COMS.WBSps.ca", "path": "rust/src", "crate": "wbs-coms" },
       "engine": { "plugin": "coms", "device": "ifb*" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
