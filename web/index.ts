@@ -1056,14 +1056,16 @@ export class ComsView {
 
   /**
    * Gives one module in its slot: the receivers in the bottom screw's drawer (or, for an IFB in the Monitoring rack,
-   * on its face), the face, POP OUT and MOVED. Why: each module of the rack.
+   * on its face), the face, POP OUT and MOVED. `label` is its stored name when the number on the face is newer: the
+   * tallies (IS-07, LOGIC) are kept under the aria-label (ifb/IFB 1 Headphone Interrup/KEYED). Why: each module of
+   * the rack.
    */
-  private slot(hat: string, mod: string, model: string, does: string, face: string, units = 1): string {
+  private slot(hat: string, mod: string, model: string, does: string, face: string, units = 1, label = `${model} ${does}`): string {
     // without the TAP: drawn in colour all the same, nothing lit (user, 2026-12-04); the receivers say 'no TAP'
     const dim = coms.online ? '' : ' ir-idle';
     // in the Monitoring rack an IFB is a module like the M475As beside it: its program receiver on its face, at the top
     if (this.opts.part === 'ifb') {
-      return `<section class="wbs-mod ir-mod coms-mod coms-ifb" data-coms="${mod}" aria-label="${esc(`${model} ${does}`)}" title="${esc(does)}">
+      return `<section class="wbs-mod ir-mod coms-mod coms-ifb" data-coms="${mod}" aria-label="${esc(label)}" title="${esc(`${model} ${label}`)}">
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${esc(model)}</span></div>
         <div class="wbs-mod-does">${esc(does)}</div>
         <div class="wbs-mod-grp ir-rx coms-rx">${hat}</div>
@@ -1075,7 +1077,7 @@ export class ComsView {
     return `<div class="ir-slot coms-slot${hat ? rxSlotOpen(`coms.${mod}`) : ''}" data-rack-units="${units}">${hat ? `
       <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}${(model === 'M7887' || model === 'M7886') && !PANEL ? `
         <button type="button" class="coms-popout" data-coms-popout="${mod}" title="${esc(`${mod} alone in its own window, at its own address (…/${mod})`)}">POP OUT</button>` : ''}</div>${rxScrew(`coms.${mod}`, coms.online ? `${model} receivers` : 'needs the Ward-Beck Audio Tap')}` : ''}
-      <section class="wbs-mod ir-mod coms-mod" data-coms="${mod}" aria-label="${esc(`${model} ${does}`)}" title="${esc(does)}">
+      <section class="wbs-mod ir-mod coms-mod" data-coms="${mod}" aria-label="${esc(label)}" title="${esc(does)}">
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${esc(model)}</span></div>
         <div class="wbs-mod-does">${esc(does)}</div>
         <div class="wbs-mod-grp ir-panel-grp${dim}">${face}</div>${!PANEL && panelOut(mod) ? `
@@ -1337,14 +1339,14 @@ export class ComsView {
     const ifbs = IFBS.map((n) => {
       const f = s.ifb[n - 1];
       return this.slot(this.pick(`ifb${n}` as RxSlot, `IFB ${n} PROGRAM`) + this.pick(`ret${n}` as RxSlot, `IFB ${n} RETURN`) + `<div class="ir-tx" title="transmits ${esc(f?.flow ?? '')}">${esc(f?.flow ?? '')}</div>`,
-        `IFB${n}`, `IFB ${n}`, 'Headphone Interrupt',
-        onPanel(panelHtml({ id: `IFB${n}` }, IFB_PANEL, { depth_db: f?.depth_db ?? -24 }), ifbOrder(n)));
+        `IFB${n}`, 'M7889', `Headphone IFB ${n}`,
+        onPanel(panelHtml({ id: `IFB${n}` }, IFB_PANEL, { depth_db: f?.depth_db ?? -24 }), ifbOrder(n)), 1, `IFB ${n} Headphone Interrupt`);
     });
     // the router's own crosspoints (WebRouter .wr-matrix-btn: the same button, lamp and colours in every theme;
     // user, 2026-12-04: "a matrix that matches and includes the router"), the send level under a made one.
     // Every panel its own row and column (user, 2026-12-09: "the intercom matrix should be much larger"): 32 × 41, two
     // modules five wide (a whole rack), the rows split over them, each with every column, the columns grouped
-    const groups = DEST_GROUPS.map(([g, ds]) => `<th scope="colgroup" colspan="${ds.length}" class="coms-grp" title="${esc(g)}">${g}</th>`).join('');
+    const groups = DEST_GROUPS.map(([g, ds]) => `<th scope="colgroup" colspan="${ds.length}" aria-label="${g}" class="coms-grp" title="${esc(g)}">${ds.length > 1 ? g : ''}</th>`).join('');
     const head = DESTS.map((d) => `<th scope="col" data-dst-head="${d}"${GROUP_START.has(d) ? ' class="coms-g0"' : ''} title="${esc(nice(d) + whatIs(d))}"><span>${esc(nice(d))}</span><i class="coms-bar" data-dst-bar="${d}"></i></th>`).join('');
     const row = (src: string) => `<tr class="${src in ROUTER_NAME ? 'coms-router' : ''}"><th scope="row" data-src-head="${src}" title="${esc(src in ROUTER_NAME ? `the router's ${routerNo(src)} (${s.router?.[src] ?? ''})` : nice(src) + whatIs(src))}"><span>${src in ROUTER_NAME ? `<b>${routerNo(src)}</b> ${ROUTER_NAME[src]}` : esc(nice(src))}</span><i class="coms-bar" data-src-bar="${src}"></i></th>${DESTS.map((dst) => {
       const g0 = GROUP_START.has(dst) ? ' coms-g0' : '';
@@ -1358,12 +1360,12 @@ export class ComsView {
     const table = (part: (typeof SRC_GROUPS)[number][], what: string) =>
       `<table class="coms-matrix" aria-label="${esc(`INTERCOM crosspoints, ${what}: sources down, destinations across`)}"><thead><tr class="coms-grps"><th></th>${groups}</tr><tr><th></th>${head}</tr></thead><tbody>${rowsOf(part)}</tbody></table>`;
     const matrix = this.slot(this.pick('program', 'PROGRAM (CUE)') + `<div class="ir-tx${s.error ? ' ir-tx-err' : ''}" title="${esc(s.error)}">${esc(s.error)}</div>`,
-      'MATRIX', 'MATRIX', 'Talk Crosspoints · Lines · Panels', table(SRC_GROUPS.slice(0, 3), 'the M451, the program, the lines and the panels'), 5);
+      'MATRIX', 'M712M', 'Talk Matrix · Lines · Panels', table(SRC_GROUPS.slice(0, 3), 'the M451, the program, the lines and the panels'), 5, 'MATRIX Talk Crosspoints · Lines · Panels');
     // the second half: the turrets and the router; the way back to the panels on it (user, 2026-12-06: "panels button
     // should be on this panel on the right")
-    const matrix2 = this.slot('', 'MATRIX2', 'MATRIX', 'Talk Crosspoints · Turrets · Router',
+    const matrix2 = this.slot('', 'MATRIX2', 'M712M', 'Talk Matrix · Turrets · Router',
       table(SRC_GROUPS.slice(3), 'the turrets and the router')
-      + '<button type="button" class="wbs-key coms-jump-key coms-jump-mini" data-coms-jump="1" title="Back to the Panels">← PANELS</button>', 5);
+      + '<button type="button" class="wbs-key coms-jump-key coms-jump-mini" data-coms-jump="1" title="Back to the Panels">← PANELS</button>', 5, 'MATRIX Talk Crosspoints · Turrets · Router');
     // the IFBs: into the Monitoring rack's bay as they are (their element is display: contents)
     // the last panel of the lines jumps to the MATRIX on the next tab, and the MATRIX has one back (user, 2026-12-05:
     // "the last panel on the intercom should be a jump to the matrix and the matrix needs a jump back to the panels")
@@ -1373,13 +1375,13 @@ export class ComsView {
         <div class="wbs-mod-does">${esc(does)}</div>
         <div class="wbs-mod-grp ir-panel-grp"><button type="button" class="wbs-key coms-jump-key" data-coms-jump="${to}" title="${esc(does)}">${key}</button></div>
       </section></div>`;
-    const tests = [0, 1].map((m) => this.slot('', `TVU${m + 1}`, 'VU', 'Test Meters', onPanel(panelHtml({ id: `TVU${m + 1}` }, testPanel(m), {}), testExtra(m))));
+    const tests = [0, 1].map((m) => this.slot('', `TVU${m + 1}`, 'M405F', 'Test Meters', onPanel(panelHtml({ id: `TVU${m + 1}` }, testPanel(m), {}), testExtra(m)), 1, 'VU Test Meters'));
     // MICROCOM III: the assignment software's screen, four modules wide (an 80 × 25 screen is 1.6 : 1)
     // (a fifth module where its row has one free: the screen as big as the 3U height allows, rack-ratio.ts)
     const mc3 = `<div class="ir-slot coms-slot coms-mc3" data-rack-units="4" data-rack-grow="5">
       <section class="wbs-mod ir-mod coms-mod" data-coms="MC3" aria-label="MICROCOM III Assignment Software" title="MicroCOM III: the intercom matrix's assignment software (click the screen to type; Alt+1 … Alt+0 = F1 … F10)">
-        <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>MICROCOM III</span></div>
-        <div class="wbs-mod-does">Assignment Software</div>
+        <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>M7003</span></div>
+        <div class="wbs-mod-does">MICROCOM III</div>
         <div class="wbs-mod-grp mc3-mcr" data-title="MASTER CONTROL">${venuePickerHtml()}</div>
         <div class="wbs-mod-grp ir-panel-grp mc3-face"><div class="mc3-crt"><div class="mc3-glass" data-mc3></div></div></div>
       </section></div>`;
