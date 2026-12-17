@@ -1,6 +1,6 @@
 [package]
 name = "wbs-coms"
-description = "The COMS rack (the XTM's INTERCOM tab): M451 talkback, M494 lines, IFBs and the matrix over MXL flows"
+description = "The COMS bucket (the XTM's INTERCOM tab): M451 talkback, M7887 lines, IFBs and the matrix over MXL flows"
 version.workspace = true
 edition.workspace = true
 license-file.workspace = true

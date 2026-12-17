@@ -24,7 +24,7 @@
       "type": "boolean"
     },
     "threshold_db": {
-      "description": "The threshold of the talk gate, dB (−40 … 0).",
+      "description": "The threshold of the talk compressor, dB (−40 … 0).",
       "type": "number",
       "format": "double"
     },
@@ -34,20 +34,40 @@
       "format": "double"
     },
     "xp": {
-      "$ref": "#/definitions/XpSet"
+      "description": "One crosspoint of the MATRIX.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/XpSet"
+        }
+      ]
     },
     "all": {
       "description": "The ALL key of the M451: TALK to TB1 … TB4 and PARTY at once.",
       "type": "boolean"
     },
     "ifb": {
-      "$ref": "#/definitions/IfbSet"
+      "description": "One IFB.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/IfbSet"
+        }
+      ]
     },
     "stn": {
-      "$ref": "#/definitions/StnSet"
+      "description": "One turret and its M755.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/StnSet"
+        }
+      ]
     },
     "ndi_line": {
-      "$ref": "#/definitions/NdiLineSet"
+      "description": "One line on or off NDI.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/NdiLineSet"
+        }
+      ]
     }
   },
   "definitions": {
@@ -68,6 +88,7 @@
           "type": "string"
         },
         "on": {
+          "description": "On or off.",
           "type": "boolean"
         },
         "db": {
@@ -166,7 +187,7 @@
       }
     },
     "NdiLineSet": {
-      "description": "The NDI LINE preset of one coms line (ndi_line.rs, NDI.WBSps.ca#6). Why: the NDI key on the M494 sends it.",
+      "description": "The NDI LINE preset of one coms line (ndi_line.rs, NDI.WBSps.ca#6). Why: the NDI key on the M7887 sends it.",
       "type": "object",
       "required": [
         "n",

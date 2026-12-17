@@ -1,5 +1,5 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! One intercom endpoint: the receive of one M494 line (LINE n), one M7880 panel (PNL n) or one M7886 announcer
+//! One intercom endpoint: the receive of one M7887 line (LINE n), one M7880 panel (PNL n) or one M7886 announcer
 //! turret (STN n), as its own worker. In a split Tap each endpoint is its own process (ward-beck-line-n,
 //! ward-beck-panel-n, ward-beck-turret-n), started at its first want: a receiver or a WebRTC backup leg (`wake_split`,
 //! Tap #38); in one process it is a thread of its own (coms-<slot>).
@@ -49,7 +49,7 @@ fn rx_label(slot: &str) -> String {
     match slot.trim_end_matches(|c: char| c.is_ascii_digit()) {
         "stn" => format!("M7886 Announcer {n} Receive"),
         "pnl" => format!("M7880 Panel {n} Receive"),
-        _ => format!("M494 Line {n} Receive"),
+        _ => format!("M7887 Line {n} Receive"),
     }
 }
 

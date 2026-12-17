@@ -12,7 +12,7 @@
  * The modules:
  * - M451 TALKBACK (1977): the OPERATOR and PRODUCER mics, each heard while its TALK key is in; THRESHOLD (the 5:1
  *   compressor), LEVEL; SLATE (the 25 Hz slating oscillator); the routing keys TB 1 … 4, PARTY, ALL.
- * - M494 LINE ×8: a coms line: what comes back (its receiver), TALK (the M451 down the line), CUE (PROGRAM down the
+ * - M7887 LINE ×8 (its ids stay M494.<n>): a coms line: what comes back (its receiver), TALK (the M451 down the line), CUE (PROGRAM down the
  *   line), PARTY (on the party bus, which it hears minus its own voice), the TALK and CUE send levels.
  * - M7880 PNL ×8: the wide line panel (PANELS tabs; POP OUT at …/M494.<n>), with the keys of the M494 on its own PNL
  *   n.
@@ -47,7 +47,7 @@
  *
  * Each panel is its own endpoint (user, 2026-12-09: "the intercom matrix should be much larger", "the announcer
  * turrets and the panels and the intercoms are all different panels", "8 announce turrets, then 8 panels then 8
- * module panels"). LINE n (M494), PNL n (M7880) and STN n (M7886) each have their own receiver (line<n> / pnl<n> /
+ * module panels"). LINE n (M7887), PNL n (M7880) and STN n (M7886) each have their own receiver (line<n> / pnl<n> /
  * stn<n>, picked at its RX lamp), their own row and column on the MATRIX, and their own transmit. The keys of a
  * panel work its own crosspoints: the M494's to the other LINEs, the M7880's to the other PNLs. The lines and panels
  * each have their own CUE input.
@@ -80,7 +80,7 @@ import { PANEL, popOutPanel, panelOut, onPanels, panelUrl } from '../../src/app/
 import { M462B, M466, m466m, M467, inY } from '../../src/modules/insert-faces';
 import type { InsertFace } from '../../src/modules/insert-rack';
 import { knobDragT, wheelT } from '../../src/modules/knob-drag';
-import { BUSES, dB, DEST_GROUPS, esc, GROUP_START, kindOf, names, nice, ROUTER_NAME, setName, SRC_GROUPS, whatIs, zonesNow } from './names';
+import { BUSES, dB, DEST_GROUPS, esc, GROUP_START, kindOf, names, nice, ROUTER_NAME, routerNo, setName, SRC_GROUPS, whatIs, zonesNow } from './names';
 import { hiddenLive, keyPage, keyTarget, keyTargets, pageStep, PER_PAGE, setKeyPage, setKeyTarget } from './keys';
 import { ancPanels, ancScreen, openAnc } from './anc-screen';
 import { ancLog, ancLogHtml } from './anc-log';
@@ -731,7 +731,7 @@ const m451Line = (n: number): Panel => {
 const m451LineExtra = (n: number, p = 0) => topExtra(n)
   + screen(2.5, M451_Y.line, 38.1, M451_Y.line - 4.6, [`LINE ${n}`], `Super panel ${p + 1} is LINE ${n}'s (click: the next line)`, 8)
     .replace('class="coms-screen"', `class="coms-screen coms-pick" data-coms-super="${p}" role="button" tabindex="0"`);
-/** The ADR-40 of the intercom: the log of every message over the way to the MATRIX. Why: the place that the M451 freed. */
+/** The M5040R of the intercom: the log of every message over the way to the MATRIX. Why: the place that the M451 freed. */
 const ANC_LOG_PANEL: Panel = { w: 40.64, top: 128, bottom: 4, items: [] };
 const ancLogExtra = () => ancLogHtml(box(1.2, 126.5, 39.44, 15))
   + `<button type="button" class="wbs-key coms-jump-key coms-jump-mini" data-coms-jump="${SP_PANELS + 1}" title="To the Talk Crosspoints">MATRIX →</button>`;
@@ -1328,7 +1328,7 @@ export class ComsView {
       const m451 = this.slot(this.pick(`line${sl}` as RxSlot, `LINE ${sl} RX`) + `<div class="ir-tx" title="transmits ${esc(s.flows[sd] ?? '')}">${esc(s.flows[sd] ?? '')}</div>` + this.pick('op', 'OPERATOR MIC') + this.pick('prod', 'PRODUCER MIC'),
         p ? `M451.${p + 1}` : 'M451', 'M451', `Talkback · Line ${sl}`,
         joinPanels(talkSide, onPanel(keyify(panelHtml({ id: `M7888.${sl}` }, m451Line(sl), svals)), m451LineExtra(sl, p)), `M7888.${sl}`));
-      const log = this.slot('', p ? `ADR40.${p + 1}` : 'ADR40', 'ADR-40', 'Intercom ANC Receiver', onPanel(panelHtml({ id: 'ADR40' }, ANC_LOG_PANEL, {}), ancLogExtra()));
+      const log = this.slot('', p ? `ADR40.${p + 1}` : 'ADR40', 'M5040R', 'Intercom ANC Receiver', onPanel(panelHtml({ id: 'ADR40' }, ANC_LOG_PANEL, {}), ancLogExtra()));
       return [m451, ...keys, log];
     };
     const sps = PANEL ? [] : [...Array(SP_PANELS).keys()].map(superOf);
@@ -1354,7 +1354,7 @@ export class ComsView {
     // modules five wide (a whole rack), the rows split over them, each with every column, the columns grouped
     const groups = DEST_GROUPS.map(([g, ds]) => `<th scope="colgroup" colspan="${ds.length}" class="coms-grp" title="${esc(g)}">${g}</th>`).join('');
     const head = DESTS.map((d) => `<th scope="col" data-dst-head="${d}"${GROUP_START.has(d) ? ' class="coms-g0"' : ''} title="${esc(nice(d) + whatIs(d))}"><span>${esc(nice(d))}</span><i class="coms-bar" data-dst-bar="${d}"></i></th>`).join('');
-    const row = (src: string) => `<tr class="${src in ROUTER_NAME ? 'coms-router' : ''}"><th scope="row" data-src-head="${src}" title="${esc(src in ROUTER_NAME ? `the router's ${src} (${s.router?.[src] ?? ''})` : nice(src) + whatIs(src))}"><span>${src in ROUTER_NAME ? `<b>${src}</b> ${ROUTER_NAME[src]}` : esc(nice(src))}</span><i class="coms-bar" data-src-bar="${src}"></i></th>${DESTS.map((dst) => {
+    const row = (src: string) => `<tr class="${src in ROUTER_NAME ? 'coms-router' : ''}"><th scope="row" data-src-head="${src}" title="${esc(src in ROUTER_NAME ? `the router's ${routerNo(src)} (${s.router?.[src] ?? ''})` : nice(src) + whatIs(src))}"><span>${src in ROUTER_NAME ? `<b>${routerNo(src)}</b> ${ROUTER_NAME[src]}` : esc(nice(src))}</span><i class="coms-bar" data-src-bar="${src}"></i></th>${DESTS.map((dst) => {
       const g0 = GROUP_START.has(dst) ? ' coms-g0' : '';
       if (src === dst) return `<td class="wr-td-crosspoint coms-xp-none${g0}"></td>`;
       const x = coms.xp(src, dst);
@@ -1418,7 +1418,7 @@ export class ComsView {
       return;
     }
     this.mount(this.opts.part === 'ifb' ? ifbs : [
-      // the M451, its eight key modules and the ADR-40 (the way to the MATRIX is on it); a panel alone: the M451 and the way
+      // the M451, its eight key modules and the M5040R (the way to the MATRIX is on it); a panel alone: the M451 and the way
       ...(supers.length ? supers : [this.slot(this.pick('op', 'OPERATOR MIC') + this.pick('prod', 'PRODUCER MIC'), 'M451', 'M451', 'Talkback', talkSide), jump(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→')]),
       // the MATRIX a rack of its own (two halves, five wide each), its way back on its right half
       ...super2, matrix, matrix2, ...tests, mc3, ...turrets, ...panels, ...modular, ...captions]);
