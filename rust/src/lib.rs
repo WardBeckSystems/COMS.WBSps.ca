@@ -132,11 +132,12 @@ pub const RATE: u32 = 48000;
 pub const KINDS: [&str; 3] = ["LINE", "PNL", "STN"];
 /// The sources of the matrix (the rows): TALK, PROGRAM, each panel, and the router's transmitters. Why: the
 /// crosspoints and the face list them in this order.
-pub const SOURCES: [&str; 32] = ["TALK", "PROGRAM",
+pub const SOURCES: [&str; 40] = ["TALK", "PROGRAM",
     "LINE1", "LINE2", "LINE3", "LINE4", "LINE5", "LINE6", "LINE7", "LINE8",
     "PNL1", "PNL2", "PNL3", "PNL4", "PNL5", "PNL6", "PNL7", "PNL8",
     "STN1", "STN2", "STN3", "STN4", "STN5", "STN6", "STN7", "STN8",
-    "MXL67-1", "MXL67-2", "MXL67-3", "MXL67-4", "MXL67-5", "MXL67-6"];
+    "MXL67-1", "MXL67-2", "MXL67-3", "MXL67-4", "MXL67-5", "MXL67-6",
+    "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8"];
 /// Gives the kind and the number of a panel endpoint (LINE n, PNL n, STN n). Why: the engine and the signal path
 /// treat the panels as one group.
 pub fn panel(s: &str) -> Option<(&'static str, usize)> {
@@ -146,9 +147,14 @@ pub fn panel(s: &str) -> Option<(&'static str, usize)> {
 ///
 /// Why: the user asked for it (user, 2026-12-04: "a matrix that matches and includes the router"). These are the Web
 /// Router's MXL67 columns.
-pub const ROUTER: [(&str, &str); 6] = [
+///
+/// Then the console's eight AUX buses, A1 … A8 (Faders.WBSps.ca's on-demand wbs-faders-a<n>; user, 2026-12-17: "we need
+/// to pre-route the aux to the announcers", "8 auxiliaries"): A n is on STN n from the start (Coms::new).
+pub const ROUTER: [(&str, &str); 14] = [
     ("MXL67-1", "wbs-flow-master-stereo"), ("MXL67-2", "wbs-flow-ref-tone"), ("MXL67-3", "wbs-flow-ref-tone-low"),
     ("MXL67-4", "wbs-flow-bit-spitter"), ("MXL67-5", "wbs-network-ams81"), ("MXL67-6", "wbs-moip-ams81"),
+    ("A1", "wbs-faders-a1"), ("A2", "wbs-faders-a2"), ("A3", "wbs-faders-a3"), ("A4", "wbs-faders-a4"),
+    ("A5", "wbs-faders-a5"), ("A6", "wbs-faders-a6"), ("A7", "wbs-faders-a7"), ("A8", "wbs-faders-a8"),
 ];
 /// The destinations of the matrix (the columns): the talk buses, each panel, PARTY, the eight IFBs, AUX 1 … 4 and
 /// ZONE 1 … 16.
@@ -352,7 +358,8 @@ impl Coms {
             slate: false,
             threshold_db: -20.0,
             level_db: 0.0,
-            xp: BTreeMap::new(),
+            // AUX n pre-routed to announcer n: A n on STN n at 0 dB (user, 2026-12-17: "pre-route the aux to the announcers")
+            xp: (1..=LINES).map(|n| ((format!("A{n}"), format!("STN{n}")), Xp { on: true, db: 0.0 })).collect(),
             // IFB n is interrupted first by TB n (TB 1 … 4, then again for 5 … 8).
             ifb: std::array::from_fn(|i| Ifb { order: ifb_default(IFB_BUSES[i % 4]), ..ifb.clone() }),
             stn: [Stn::default(); LINES],
