@@ -31,7 +31,7 @@ export type Kind = typeof KINDS[number];
 /** Gives the eight endpoint names of one kind (LINE1 … LINE8). Why: SOURCES and DESTS list each kind. */
 const each = <K extends string>(k: K) => LINES.map((n) => `${k}${n}` as `${K}${typeof LINES[number]}`);
 /** The sources of the matrix (the rows), in the Tap's order. Why: the matrix and the lists show them. */
-export const SOURCES = ['TALK', 'PROGRAM', ...each('LINE'), ...each('PNL'), ...each('STN'), 'MXL67-1', 'MXL67-2', 'MXL67-3', 'MXL67-4', 'MXL67-5', 'MXL67-6'] as const;
+export const SOURCES = ['TALK', 'PROGRAM', ...each('LINE'), ...each('PNL'), ...each('STN'), 'MXL67-1', 'MXL67-2', 'MXL67-3', 'MXL67-4', 'MXL67-5', 'MXL67-6', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8'] as const;
 /**
  * The numbers of the IFBs (user, 2026-12-08: "make 8 IFBs"), each with a RETURN ("Each IFB needs a return"). Why:
  * the Tap's IFBS.

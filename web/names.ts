@@ -58,7 +58,9 @@ export const whatIs = (d: string) => (kindOf(d) ? ` · ${KIND_MODEL[kindOf(d)![0
  * The names of the router's transmitters on the matrix (the router's names, WebRouter SHORT_OUT). Why: the matrix and
  * the lists show them.
  */
-export const ROUTER_NAME: Record<string, string> = { 'MXL67-1': 'Repeater', 'MXL67-2': '1 kHz', 'MXL67-3': '400 Hz', 'MXL67-4': 'Bit Spitter', 'MXL67-5': 'Network', 'MXL67-6': 'MoIP' };
+export const ROUTER_NAME: Record<string, string> = { 'MXL67-1': 'Repeater', 'MXL67-2': '1 kHz', 'MXL67-3': '400 Hz', 'MXL67-4': 'Bit Spitter', 'MXL67-5': 'Network', 'MXL67-6': 'MoIP',
+  // the console's AUX buses, pre-routed to the announcers (A n → STN n)
+  A1: 'AUX 1', A2: 'AUX 2', A3: 'AUX 3', A4: 'AUX 4', A5: 'AUX 5', A6: 'AUX 6', A7: 'AUX 7', A8: 'AUX 8' };
 /** Gives the number to show for a router source: its key MXL67-n is the X67-n. Why: the key is stored, the number is new. */
 export const routerNo = (key: string): string => key.replace(/^MXL67-/, 'X67-');
 /**
