@@ -46,12 +46,14 @@ pub(crate) struct Ret {
     /// The head that was last seen, and when it last moved.
     head: Option<usize>,
     moved: Instant,
+    /// The reader waits for a writer that went back (inputs.rs `wait`).
+    holding: bool,
 }
 
 impl Ret {
     /// Makes a reader of a chain output that is not open yet. Why: the engine opens it when the flow exists.
     pub(crate) fn new(src: String) -> Ret {
-        Ret { src, r: None, cursor: 0, head: None, moved: Instant::now() }
+        Ret { src, r: None, cursor: 0, head: None, moved: Instant::now(), holding: false }
     }
     /// Tells if the MXL engine made this flow again (a rack module's output was built again). Our reader then has the
     /// old flow, and the caller lets it go without a read.
@@ -89,8 +91,12 @@ impl Ret {
             return None;
         };
         let len = r.len().max(1);
-        // The same landing rule as the receivers (inputs.rs `land`, Ward-Beck-Audio-Tap#35).
-        self.cursor = crate::inputs::land(self.cursor, (head + len - self.cursor) % len, n, len).0;
+        // The same waiting and landing rules as the receivers (inputs.rs `wait`, `land`, Ward-Beck-Audio-Tap#35, #62).
+        let a = (head + len - self.cursor) % len;
+        if crate::inputs::wait(a, n, len, &mut self.holding).is_some() {
+            return None;
+        }
+        self.cursor = crate::inputs::land(self.cursor, a, n, len).0;
         let a = ((head + len - self.cursor) % len).min(n);
         if a == 0 {
             return None;

@@ -26,6 +26,8 @@ pub(crate) struct In {
     pub(crate) buf: Vec<Vec<f32>>,
     /// Until when a jump is a resync, not a dropout: one `SETTLE` after the reader starts from the head.
     pub(crate) settle: Option<Instant>,
+    /// The reader waits for a writer that went back (`wait`).
+    pub(crate) holding: bool,
 }
 
 /// How long after a start from the head (an open, the Tap awake again) a jump is a resync, not a dropout: 1 s.
@@ -139,6 +141,28 @@ pub(crate) fn land(cursor: usize, a: usize, n: usize, len: usize) -> (usize, boo
     }
 }
 
+/// Tells whether a reader with `a` frames between it and its writer's head (ring of `len`) must wait this block of
+/// `n`: Some(true) when the writer just went back behind it (by up to `MAX_BLOCK`: a new hold), Some(false) while it
+/// holds and the writer is not yet `n + LAND` ahead (where a landing puts it), None to read. A writer that went back
+/// further started again: `land` jumps to it.
+///
+/// Why: a reader ahead of its writer's head jumped back and played that audio again, counted as a dropout: 337 of 345
+/// warnings in 8 h were MXL67-5, "its writer went back" 17 … 29 ms (Ward-Beck-Audio-Tap#62). To wait plays each
+/// sample once, in order. The writer's head should not go back at all (wbs_mxl `ClockedWriter::burst`).
+pub(crate) fn wait(a: usize, n: usize, len: usize, holding: &mut bool) -> Option<bool> {
+    let back = len - a;
+    if a > len / 2 && back <= MAX_BLOCK {
+        let new = !*holding;
+        *holding = true;
+        return Some(new);
+    }
+    if *holding && a < n + LAND && a <= len / 2 {
+        return Some(false);
+    }
+    *holding = false;
+    None
+}
+
 /// The level under which a skipped sample is silence (-100 dBFS), as at rest in apps/racks worker.rs.
 const SILENT: f32 = 1e-5;
 
@@ -156,8 +180,13 @@ impl In {
             r.read_into(self.cursor, skip, &mut self.buf);
             !self.buf.is_empty() && self.buf.iter().flatten().all(|v| v.abs() <= SILENT)
         };
-        let input = if self.name.is_empty() { self.src.clone() } else { format!("{} ({})", self.name, self.src) };
+        let input = self.input();
         wbs_rackio::dropouts::counter("coms").jump_on(&input, ms, quiet);
+    }
+
+    /// Gives the name of this input in the log: "<name> (<flow>)". Why: which input jumped or held (Tap #62).
+    fn input(&self) -> String {
+        if self.name.is_empty() { self.src.clone() } else { format!("{} ({})", self.name, self.src) }
     }
 
     /// Starts reading from the writer's head now, and marks the next `SETTLE` as a resync. Why: see `SETTLE`; the
@@ -167,6 +196,7 @@ impl In {
             self.cursor = h;
         }
         self.settle = Some(Instant::now() + SETTLE);
+        self.holding = false;
     }
 
     /// Gives `n` samples: the samples that it has, then silence. The two channels stay apart when `stereo`.
@@ -205,6 +235,13 @@ impl In {
         };
         let len = r.len().max(1);
         let a = (head + len - self.cursor) % len;
+        if let Some(new) = wait(a, n, len, &mut self.holding) {
+            if new && self.settle.is_none_or(|t| Instant::now() >= t) {
+                let ms = wbs_rackio::dropouts::distance_ms(a, len, r.rate());
+                wbs_rackio::dropouts::counter("coms").held_on(&self.input(), ms);
+            }
+            return;
+        }
         let (cursor, jumped) = land(self.cursor, a, n, len);
         if jumped && self.settle.is_none_or(|t| Instant::now() >= t) {
             self.settle = None;
@@ -261,10 +298,14 @@ mod tests {
         assert!(!land(c, n + LAND + 1920, n, len).1);
     }
 
-    /// A jump over silence loses nothing and is no dropout; one over sound is, and so is a writer that went back
+    /// The tests that read the process's "coms" counter run one at a time. Why: the counter is one for the process.
+    static COUNTER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// A jump over silence loses nothing and is no dropout; one over sound is; a writer that went back is waited for
     /// (Ward-Beck-Audio-Tap#62).
     #[test]
     fn a_jump_over_silence_is_no_dropout() {
+        let _one = COUNTER.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("wbs-coms-quiet-{}", std::process::id()));
         let f = Arc::new(wbs_mxl::MxlFlow::new(&dir.to_string_lossy(), "dom", "wbs-coms-test-quiet", "TEST", RATE, 1, 480_000, 256, "rack"));
         f.set_clock_locked(false);
@@ -281,11 +322,74 @@ mod tests {
         wbs_mxl::write_planar(&f, &[vec![0.25; 5280]]);
         i.take(240, false);
         assert_eq!(count(), (j + 1, q + 1), "sound was lost");
-        // The writer's head is set back behind the read position.
+        // The writer's head is set back behind the read position: the reader holds, no jump.
         i.cursor = (f.write_head() + 480) % f.buffer_length;
+        let held = c.held.load(std::sync::atomic::Ordering::Relaxed);
         i.take(240, false);
-        assert_eq!(count(), (j + 2, q + 1), "the writer went back");
+        assert_eq!(count(), (j + 1, q + 1), "the writer went back: no jump");
+        assert_eq!(c.held.load(std::sync::atomic::Ordering::Relaxed), held + 1, "one hold");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A reader whose writer goes back waits for it: no jump, no sample played twice, and it reads again once the
+    /// writer is a block and `LAND` ahead; every sample comes once and in order (Ward-Beck-Audio-Tap#62).
+    #[test]
+    fn a_writer_that_goes_back_is_waited_for() {
+        let _one = COUNTER.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("wbs-coms-hold-{}", std::process::id()));
+        let f = Arc::new(wbs_mxl::MxlFlow::new(&dir.to_string_lossy(), "dom", "wbs-coms-test-hold", "TEST", RATE, 1, 480_000, 256, "rack"));
+        f.set_clock_locked(false);
+        f.birth();
+        let c = wbs_rackio::dropouts::counter("coms");
+        let jumps = || c.jumps.load(std::sync::atomic::Ordering::Relaxed) + c.quiet.load(std::sync::atomic::Ordering::Relaxed);
+        let mut i = In { name: "MXL67-5".into(), src: f.flow_id.clone(), r: Some(Reader::Own(f.clone())), cursor: f.write_head(), ..In::default() };
+        let j0 = jumps();
+        // A ramp: sample k has the value k, so that a repeat or a skip shows.
+        let mut k = 0usize;
+        let write = |n: usize, k: &mut usize| {
+            let v: Vec<f64> = (0..n).map(|x| (*k + x) as f64).collect();
+            wbs_mxl::write_planar(&f, &[v]);
+            *k += n;
+        };
+        let mut got = Vec::new();
+        write(240 + LAND, &mut k);
+        for _ in 0..20 {
+            write(240, &mut k);
+            got.extend(i.take(240, false)[0].iter().copied());
+        }
+        // The writer goes back 25 ms (1200 frames) behind the reader and writes on from there.
+        let back = (f.write_head() + 480_000 - 240 - LAND - 1200) % 480_000;
+        f.write_head.store(back, std::sync::atomic::Ordering::Release);
+        k -= 240 + LAND + 1200;
+        let mut silent = 0;
+        for _ in 0..40 {
+            write(240, &mut k);
+            let b = i.take(240, false)[0].clone();
+            silent += b.iter().filter(|v| **v == 0.0).count();
+            got.extend(b.into_iter().filter(|v| *v != 0.0));
+        }
+        assert_eq!(jumps(), j0, "no jump");
+        assert!(i.holding || silent > 0);
+        assert!(silent >= 1200, "it waited: {silent}");
+        // The samples that came are in order, none twice.
+        let got: Vec<f64> = got.into_iter().filter(|v| *v != 0.0).collect();
+        assert!(got.windows(2).all(|p| p[1] > p[0]), "in order, none twice");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `wait`: a writer behind by up to `MAX_BLOCK` holds; further back is a restart (land jumps); a holding reader
+    /// waits until the writer is `n + LAND` ahead.
+    #[test]
+    fn wait_holds_only_for_a_writer_a_little_behind() {
+        let (len, n) = (480_000, 240);
+        let mut h = false;
+        assert_eq!(wait(n, n, len, &mut h), None);
+        assert_eq!(wait(len - 1200, n, len, &mut h), Some(true));
+        assert_eq!(wait(len - 600, n, len, &mut h), Some(false));
+        assert_eq!(wait(n, n, len, &mut h), Some(false), "not yet a block and LAND ahead");
+        assert_eq!(wait(n + LAND, n, len, &mut h), None);
+        assert!(!h);
+        assert_eq!(wait(len - MAX_BLOCK - 1, n, len, &mut h), None, "far back: a restart, land jumps");
     }
 
     /// A restart marks one `SETTLE` as a resync (the wake of the Tap is no dropout), and keeps the place of a reader
