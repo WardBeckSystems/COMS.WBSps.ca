@@ -114,8 +114,13 @@ fn worker() {
     let mut cursor = 0usize;
     let (mut env, mut phase) = (0.0f64, 0.0f64);
     let (atk, rel) = (1.0 - (-1.0 / (0.001 * RATE as f64)).exp(), 1.0 - (-1.0 / (1.0 * RATE as f64)).exp());
+    // The pace: 5 ms while sound comes in or goes out, 20 ms once all was silent for 4 s (Ward-Beck-Audio-Tap#38).
+    // Why: with nothing routed the matrix mixed silence 200 times a second, 4-7 % of one core on an idle Tap.
+    let mut pace = wbs_rackio::pace::Pace::new(Instant::now(), Duration::from_millis(5), wbs_rackio::pace::MIXER_REST);
+    let mut wait = Duration::from_millis(5);
     loop {
-        std::thread::sleep(Duration::from_millis(5));
+        std::thread::sleep(wait);
+        wait = pace.after(false, Instant::now());
         // A pass is due each 5 ms; one 50 ms late has lost its margin (docs/ELASTIC-DSP.md step 1).
         dropouts.tick(Duration::from_millis(50));
         // Asleep (#36: nothing needs the Tap): wait here, then start from now, with each receiver at its head.
@@ -130,6 +135,9 @@ fn worker() {
         {
             let mut g = lock(state());
             if g.dirty || tries.elapsed() >= Duration::from_secs(1) {
+                if g.dirty {
+                    pace.wake(Instant::now()); // a change by the user runs at the short pace at once
+                }
                 g.dirty = false;
                 tries = Instant::now();
                 let mut errs = Vec::new();
@@ -204,9 +212,11 @@ fn worker() {
         }
         let mut g = lock(state());
         // The mic of each turret: its own receive is heard only while MIC ON is latched or TALKBACK held.
+        let mut mic_heard = false;
         for i in 0..LINES {
             let l = &mut ep_buf[2 * LINES + i][0];
             if !g.stn[i].open() { l.fill(0.0); }
+            mic_heard |= peak(l) > wbs_rackio::pace::QUIET;
             wbs_mxl::write_planar(&mic_out[i], std::slice::from_ref(l));
         }
         // The M451: the keyed mics, the compressor, the level and the slate.
@@ -217,7 +227,13 @@ fn worker() {
         silent.resize(n, 0.0);
         let (op, prod) = (&rx_buf[rx_index("op")][0], &rx_buf[rx_index("prod")][0]);
         let mut gr_max = 0.0f64;
-        for i in 0..n {
+        // No key held and no slate: the talk is silence, and the envelope only falls. Why: a log10 for each sample
+        // of silence, 48,000 a second, on an idle Tap (Tap #38). The fall is the same as sample by sample.
+        let keyed = g.op_talk || g.prod_talk || g.slate;
+        if !keyed {
+            env *= (1.0 - rel).powi(n as i32);
+        }
+        for i in (0..n).filter(|_| keyed) {
             let mut v = 0.0;
             if g.op_talk { v += op[i]; }
             if g.prod_talk { v += prod[i]; }
@@ -305,6 +321,11 @@ fn worker() {
             g.ifb_peak[k] = peak(&ifb_buf[0]).max(peak(&ifb_buf[1]));
             wbs_mxl::write_planar(&ifb_out[k], &ifb_buf);
         }
+        // Sound out (a destination, an IFB, an announcer's mic) or a slate keeps the short pace; the next sleep
+        // follows it. Why outputs only: a source that no crosspoint takes (a tone on a router transmitter) is no work.
+        let quiet = wbs_rackio::pace::QUIET;
+        let heard = g.slate || mic_heard || mix.iter().any(|m| peak(m) > quiet) || g.ifb_peak.iter().any(|p| *p > quiet);
+        wait = pace.after(heard, Instant::now());
     }
 }
 
@@ -353,13 +374,22 @@ pub(crate) fn mix_into<'a>(
         m.clear();
         m.resize(n, 0.0);
     }
-    // Only the crosspoints that are on (most of the 32 × 57 are off).
+    // Only the crosspoints that are on (most of the 32 × 57 are off), and only sources that carry a sample: adding a
+    // block of zeros changes nothing. Why: the pre-routed crosspoints summed silence for every frame on an idle Tap
+    // (Ward-Beck-Audio-Tap#38). Each source is looked at once a pass.
+    let zero = |v: &[f64]| v.iter().all(|x| *x == 0.0);
+    let silent: Vec<bool> = (0..SOURCES.len()).map(|k| zero(src(k))).collect();
     for ((s, d), x) in g.xp.iter().filter(|(_, x)| x.on) {
         if s == d {
             continue;
         }
         let (Some(di), Some(si)) = (DESTS.iter().position(|x| x == d), SOURCES.iter().position(|x| x == s)) else { continue };
-        let v = if s == "PROGRAM" { cue(di).unwrap_or_else(|| src(si)) } else { src(si) };
+        let v = match (s == "PROGRAM").then(|| cue(di)).flatten() {
+            Some(c) if zero(c) => continue,
+            Some(c) => c,
+            None if silent[si] => continue,
+            None => src(si),
+        };
         let k = lin(x.db);
         for (o, v) in mix[di].iter_mut().zip(v.iter()) {
             *o += k * v;
@@ -371,6 +401,9 @@ pub(crate) fn mix_into<'a>(
         let x = g.xp(l, "PARTY");
         if !x.on {
             continue;
+        }
+        if silent[si] && zero(party) {
+            continue; // the party and this voice are silence: nothing to add
         }
         let (k, own) = (lin(x.db), src(si));
         let m = &mut mix[dst_index(l)];
